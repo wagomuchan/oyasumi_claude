@@ -1,0 +1,1886 @@
+/* ==========================================================================
+   おやすみコーディング — トップページスタイルシート
+   絵本のようなベタ塗り＋やわらかい影・控えめな線で構成
+   ========================================================================== */
+
+:root {
+  --font-rounded: "Hiragino Maru Gothic ProN", "Zen Maru Gothic", "M PLUS Rounded 1c",
+    "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Menlo", "Consolas", "BIZ UDGothic", monospace;
+
+  /* 既定テーマ（夜：20:00–3:59） */
+  --wall-top: #1b1f3b;
+  --wall-bottom: #2a2f5a;
+  --wall-stripe: rgba(255, 255, 255, 0.025);
+  --baseboard: #161931;
+  --floor-top: #231f39;
+  --floor-bottom: #1b182e;
+  --floor-seam: rgba(255, 244, 200, 0.045);
+  --rug-fill: #343052;
+  --rug-border: #4a446c;
+
+  --sky-top: #10142c;
+  --sky-mid: #1a2148;
+  --sky-bottom: #262e5c;
+  --hills-fill: #131836;
+  --stars-opacity: 1;
+  --clouds-opacity: 0;
+  --moon-opacity: 1;
+  --sunbeams-opacity: 0;
+
+  --win-frame: #3a3f6b;
+  --win-sill: #464c7d;
+  --win-mullion: #333861;
+  --curtain-main: #3e4373;
+  --curtain-fold: #303560;
+  --curtain-tie: #c8b68c;
+  --curtain-rod: #635361;
+
+  --wood-dark: #543e42;
+  --wood-mid: #6e5251;
+  --sheet-main: #e6dfd5;
+  --sheet-shadow: #cfc6b9;
+  --pillow-main: #efe9df;
+  --pillow-crease: #d3cabd;
+  --duvet-main: #6a829e;
+  --duvet-shadow: #576d87;
+  --duvet-stitch: rgba(255, 255, 255, 0.16);
+  --duvet-cuff: #e8dfd0;
+
+  --lamp-glow-opacity: 1;
+  --lamp-shade: #ffe4b5;
+  --lamp-bulb: #ffc27a;
+  --lamp-stem: #c7a97e;
+  --lamp-base: #8a6c5c;
+  --lamp-cone-opacity: 0.24;
+
+  --title-color: #faf5ea;
+  --subtitle-color: #cbd0e6;
+  --slot-color: rgba(255, 244, 200, 0.56);
+  --slot-bg: rgba(255, 244, 200, 0.04);
+
+  /* 下部セクション */
+  --page-bg: #181c34;
+  --page-text: #ebe7de;
+  --page-muted: #b7bdd6;
+  --card-bg: #23284a;
+  --card-border: rgba(255, 244, 200, 0.11);
+  --card-shadow: 0 12px 28px rgba(10, 12, 26, 0.34);
+  --accent-warm: #ffc27a;
+  --accent-moon: #fff4c8;
+
+  --badge-bg: rgba(20, 24, 48, 0.62);
+  --badge-text: #ece7db;
+  --badge-border: rgba(255, 244, 200, 0.2);
+  --badge-dot: #fff4c8;
+}
+
+/* 明け方（4:00–6:59）：窓の外が朝焼け（桃〜橙）、星が薄れる */
+html[data-time="dawn"] {
+  --wall-top: #373257;
+  --wall-bottom: #5a4663;
+  --baseboard: #2c2642;
+  --floor-top: #3a2d40;
+  --floor-bottom: #2c2233;
+  --rug-fill: #54425c;
+  --rug-border: #705975;
+
+  --sky-top: #565282;
+  --sky-mid: #d9878c;
+  --sky-bottom: #f7c593;
+  --hills-fill: #473957;
+  --stars-opacity: 0.32;
+  --clouds-opacity: 0.2;
+  --moon-opacity: 0.65;
+  --sunbeams-opacity: 0.25;
+
+  --win-frame: #5e4f6e;
+  --win-sill: #6e5c7d;
+  --win-mullion: #524461;
+  --curtain-main: #6a5575;
+  --curtain-fold: #564461;
+  --curtain-tie: #e8cfa6;
+
+  --wood-dark: #66494a;
+  --wood-mid: #825f5b;
+  --sheet-main: #f3ece2;
+  --sheet-shadow: #dfd3c6;
+  --pillow-main: #faf4ec;
+  --duvet-main: #7b90ab;
+  --duvet-shadow: #667b96;
+
+  --lamp-glow-opacity: 0.55;
+  --lamp-shade: #ffe9c4;
+  --lamp-cone-opacity: 0.14;
+
+  --title-color: #fff6ee;
+  --subtitle-color: #edd8d6;
+
+  --page-bg: #2a2438;
+  --page-text: #f6efe9;
+  --page-muted: #d2c1c9;
+  --card-bg: #39304a;
+  --card-border: rgba(255, 226, 198, 0.14);
+
+  --badge-bg: rgba(45, 34, 58, 0.62);
+  --badge-dot: #f7c593;
+}
+
+/* 昼（7:00–16:59）：明るい部屋、ふとんは空っぽでめくれている */
+html[data-time="day"] {
+  --wall-top: #efe9dc;
+  --wall-bottom: #e4dac6;
+  --wall-stripe: rgba(130, 110, 82, 0.045);
+  --baseboard: #d2c5ae;
+  --floor-top: #cda97e;
+  --floor-bottom: #bf996e;
+  --floor-seam: rgba(94, 65, 36, 0.1);
+  --rug-fill: #e7d8c1;
+  --rug-border: #d4bf9f;
+
+  --sky-top: #7bb9e2;
+  --sky-mid: #add7f0;
+  --sky-bottom: #def0f9;
+  --hills-fill: #8bb09a;
+  --stars-opacity: 0;
+  --clouds-opacity: 1;
+  --moon-opacity: 0.32;
+  --sunbeams-opacity: 1;
+
+  --win-frame: #f7f2e7;
+  --win-sill: #ede4d3;
+  --win-mullion: #e6dcc8;
+  --curtain-main: #d8c7af;
+  --curtain-fold: #c4b197;
+  --curtain-tie: #9f8a6e;
+  --curtain-rod: #8e735b;
+
+  --wood-dark: #8c6548;
+  --wood-mid: #a97f5d;
+  --sheet-main: #fdfaf3;
+  --sheet-shadow: #e8e0d2;
+  --pillow-main: #ffffff;
+  --pillow-crease: #e2d9cb;
+  --duvet-main: #82a3bf;
+  --duvet-shadow: #6e8fa9;
+  --duvet-cuff: #f7f1e6;
+
+  --lamp-glow-opacity: 0;
+  --lamp-shade: #f5ecdc;
+  --lamp-bulb: #e5d8c0;
+  --lamp-cone-opacity: 0;
+
+  --title-color: #292e47;
+  --subtitle-color: #5b6078;
+  --slot-color: rgba(74, 58, 42, 0.56);
+  --slot-bg: rgba(255, 255, 255, 0.22);
+
+  --page-bg: #f6f1e6;
+  --page-text: #2a2f47;
+  --page-muted: #5c6178;
+  --card-bg: #fffdf8;
+  --card-border: rgba(42, 47, 71, 0.1);
+  --card-shadow: 0 10px 24px rgba(84, 66, 44, 0.1);
+
+  --badge-bg: rgba(255, 252, 245, 0.82);
+  --badge-text: #2c3148;
+  --badge-border: rgba(44, 49, 72, 0.16);
+  --badge-dot: #f2b45a;
+}
+
+/* 夕方（17:00–19:59）：窓が夕焼け */
+html[data-time="dusk"] {
+  --wall-top: #322c4f;
+  --wall-bottom: #4d3955;
+  --baseboard: #27213d;
+  --floor-top: #362a3d;
+  --floor-bottom: #281f2f;
+  --rug-fill: #513e56;
+  --rug-border: #6c5470;
+
+  --sky-top: #3a3d6e;
+  --sky-mid: #c7686d;
+  --sky-bottom: #f2a466;
+  --hills-fill: #352b48;
+  --stars-opacity: 0.48;
+  --clouds-opacity: 0.12;
+  --moon-opacity: 0.78;
+  --sunbeams-opacity: 0.22;
+
+  --win-frame: #574868;
+  --win-sill: #675577;
+  --win-mullion: #4b3d5c;
+  --curtain-main: #5d4768;
+  --curtain-fold: #4a3754;
+  --curtain-tie: #e0be8d;
+
+  --wood-dark: #634648;
+  --wood-mid: #7d5b58;
+  --sheet-main: #efe7dc;
+  --sheet-shadow: #d9cdc0;
+  --pillow-main: #f6efe6;
+  --duvet-main: #748aa6;
+  --duvet-shadow: #607591;
+
+  --lamp-glow-opacity: 0.78;
+  --lamp-shade: #ffe4b5;
+  --lamp-cone-opacity: 0.19;
+
+  --title-color: #fdf3e7;
+  --subtitle-color: #e6cfc6;
+
+  --page-bg: #272136;
+  --page-text: #f3ece5;
+  --page-muted: #ccbbc6;
+  --card-bg: #352c47;
+  --card-border: rgba(255, 218, 185, 0.14);
+
+  --badge-bg: rgba(42, 31, 56, 0.66);
+  --badge-dot: #f2a466;
+}
+
+/* ベースリセット */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  max-width: 100%;
+  overflow-x: hidden;
+  background-color: var(--page-bg);
+}
+
+body {
+  margin: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  font-family: var(--font-rounded);
+  color: var(--page-text);
+  background-color: var(--page-bg);
+  line-height: 1.75;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.6s ease, color 0.5s ease;
+}
+
+body.modal-open {
+  overflow: hidden;
+}
+
+button {
+  font-family: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--accent-warm);
+  outline-offset: 3px;
+}
+
+/* スキップリンク */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 1000;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: #fff4c8;
+  color: #1b1f3b;
+  font-weight: 700;
+  font-size: 0.875rem;
+  text-decoration: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  transition: top 0.2s ease;
+}
+
+.skip-link:focus {
+  top: 14px;
+}
+
+/* ==========================================================================
+   1画面目：寝室のイラストシーン
+   ========================================================================== */
+.scene {
+  position: relative;
+  width: 100%;
+  min-height: 94svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 22px 18px 56px;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* 壁・日差し・床・ラグの背景 */
+.scene-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.scene-wall {
+  position: absolute;
+  inset: 0 0 31% 0;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      var(--wall-stripe) 0 18px,
+      transparent 18px 46px
+    ),
+    linear-gradient(180deg, var(--wall-top) 0%, var(--wall-bottom) 100%);
+  transition: background 0.7s ease;
+}
+
+/* 昼間のやわらかい斜めの日差し */
+.scene-sunbeams {
+  position: absolute;
+  inset: 0;
+  opacity: var(--sunbeams-opacity);
+  background:
+    linear-gradient(
+      125deg,
+      transparent 34%,
+      rgba(255, 249, 224, 0.34) 44%,
+      rgba(255, 249, 224, 0.12) 55%,
+      transparent 63%
+    ),
+    linear-gradient(
+      125deg,
+      transparent 56%,
+      rgba(255, 246, 214, 0.24) 63%,
+      transparent 73%
+    );
+  transition: opacity 0.7s ease;
+}
+
+.scene-baseboard {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 31%;
+  height: 12px;
+  background: var(--baseboard);
+  box-shadow: 0 2px 6px rgba(10, 12, 28, 0.22);
+  transition: background-color 0.6s ease;
+}
+
+.scene-floor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 31%;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 26px,
+      var(--floor-seam) 26px 28px
+    ),
+    linear-gradient(180deg, var(--floor-top) 0%, var(--floor-bottom) 100%);
+  transition: background 0.7s ease;
+}
+
+.scene-rug {
+  position: absolute;
+  left: 50%;
+  bottom: 14%;
+  width: min(92%, 960px);
+  height: 54%;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--rug-fill);
+  border: 3px solid var(--rug-border);
+  box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.14);
+  transition: background-color 0.6s ease, border-color 0.6s ease;
+}
+
+/* 上段：タイトル＋窓 */
+.scene-top {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.site-heading {
+  position: relative;
+  z-index: 2;
+}
+
+.site-title {
+  margin: 0;
+  font-size: clamp(1.36rem, 5.2vw, 2.25rem);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.3;
+  color: var(--title-color);
+  text-shadow: 0 2px 14px rgba(13, 16, 36, 0.2);
+  transition: color 0.5s ease;
+}
+
+.site-subtitle {
+  margin: 6px 0 0;
+  font-size: clamp(0.8rem, 3.2vw, 0.98rem);
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  color: var(--subtitle-color);
+  transition: color 0.5s ease;
+}
+
+/* 窓まわり */
+.window-wrap {
+  position: relative;
+  align-self: flex-end;
+  width: 152px;
+  aspect-ratio: 220 / 230;
+  margin-right: 2px;
+}
+
+.window-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.sky-stop-top { stop-color: var(--sky-top); transition: stop-color 0.7s ease; }
+.sky-stop-mid { stop-color: var(--sky-mid); transition: stop-color 0.7s ease; }
+.sky-stop-bottom { stop-color: var(--sky-bottom); transition: stop-color 0.7s ease; }
+.window-hills { fill: var(--hills-fill); transition: fill 0.7s ease; }
+.win-frame { fill: var(--win-frame); transition: fill 0.6s ease; }
+.win-sill { fill: var(--win-sill); transition: fill 0.6s ease; }
+.win-mullion { fill: var(--win-mullion); transition: fill 0.6s ease; }
+.curtain-main { fill: var(--curtain-main); transition: fill 0.6s ease; }
+.curtain-fold { stroke: var(--curtain-fold); transition: stroke 0.6s ease; }
+.curtain-tie { stroke: var(--curtain-tie); transition: stroke 0.6s ease; }
+.curtain-rod,
+.curtain-rod-end { fill: var(--curtain-rod); transition: fill 0.6s ease; }
+
+/* カーテンのごくゆるやかな揺れ */
+.curtain-left {
+  transform-origin: 36px 20px;
+  animation: curtainSway 7.5s ease-in-out infinite;
+}
+
+.curtain-right {
+  transform-origin: 184px 20px;
+  animation: curtainSway 8.2s ease-in-out infinite reverse;
+}
+
+@keyframes curtainSway {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(1.1deg); }
+}
+
+/* 窓の中の星・雲 */
+.window-stars {
+  opacity: var(--stars-opacity);
+  transition: opacity 0.7s ease;
+}
+
+.star {
+  animation: starTwinkle 3.4s ease-in-out infinite;
+}
+
+.star-2, .star-5, .star-8 { animation-duration: 4.1s; animation-delay: 0.7s; }
+.star-3, .star-6, .star-9 { animation-duration: 2.9s; animation-delay: 1.4s; }
+.star-4, .star-7 { animation-duration: 3.8s; animation-delay: 2.1s; }
+.star-sparkle-1 { animation-duration: 4.5s; animation-delay: 0.4s; }
+.star-sparkle-2 { animation-duration: 3.9s; animation-delay: 1.9s; }
+
+@keyframes starTwinkle {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+.window-clouds {
+  opacity: var(--clouds-opacity);
+  transition: opacity 0.7s ease;
+}
+
+.cloud-1 { animation: cloudDrift 16s ease-in-out infinite; }
+.cloud-2 { animation: cloudDrift 20s ease-in-out infinite reverse; }
+
+@keyframes cloudDrift {
+  0%, 100% { transform: translateX(-4px); }
+  50% { transform: translateX(8px); }
+}
+
+/* 流れ星（月タップで再生） */
+.shooting-star {
+  opacity: 0;
+  transform: translate(18px, 34px) rotate(24deg);
+}
+
+.shooting-star.is-shooting {
+  animation: shootAcross 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes shootAcross {
+  0% {
+    opacity: 0;
+    transform: translate(18px, 32px) rotate(23deg) scaleX(0.4);
+  }
+  18% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(150px, 92px) rotate(23deg) scaleX(1.1);
+  }
+}
+
+/* タップできる月ボタン */
+.moon-btn {
+  position: absolute;
+  top: 17%;
+  right: 21%;
+  width: 24%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  opacity: var(--moon-opacity);
+  transition: transform 0.25s ease, opacity 0.6s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.moon-btn svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.moon-btn:hover {
+  transform: scale(1.12);
+}
+
+.moon-btn:active {
+  transform: scale(0.95);
+}
+
+/* ==========================================================================
+   下段ステージ：ベッド＋ナイトスタンド＋枕元のプレゼント箱
+   ========================================================================== */
+.room-stage {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 1080px;
+  margin: auto auto 0;
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+/* ベッドとナイトスタンドのまとまり */
+.bed-zone {
+  position: relative;
+  width: 100%;
+  max-width: 350px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+/* 吹き出し（寝言／朝のあいさつ） */
+.speech-bubble {
+  position: absolute;
+  top: -18px;
+  right: 22%;
+  z-index: 12;
+  max-width: 220px;
+  padding: 8px 14px;
+  border-radius: 18px;
+  background: #fcf8ee;
+  color: #252942;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.45;
+  box-shadow: 0 8px 20px rgba(12, 15, 34, 0.26);
+  opacity: 0;
+  transform: translateY(8px) scale(0.94);
+  pointer-events: none;
+  transition: opacity 0.28s ease-out, transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.speech-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: -7px;
+  right: 28px;
+  width: 14px;
+  height: 14px;
+  background: #fcf8ee;
+  border-radius: 3px;
+  transform: rotate(45deg);
+}
+
+.speech-bubble.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* ふわふわ浮く Z z z */
+.zzz-group {
+  position: absolute;
+  top: 12%;
+  right: 32%;
+  z-index: 4;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+html[data-time="day"] .zzz-group {
+  opacity: 0;
+}
+
+.zzz {
+  position: absolute;
+  font-weight: 700;
+  color: #fff4c8;
+  opacity: 0;
+  text-shadow: 0 2px 8px rgba(16, 20, 44, 0.35);
+  animation: floatZzz 4.2s ease-out infinite;
+}
+
+.zzz-1 {
+  font-size: 0.82rem;
+  left: 0;
+  top: 0;
+  animation-delay: 0s;
+}
+
+.zzz-2 {
+  font-size: 1rem;
+  left: 11px;
+  top: -8px;
+  animation-delay: 1.4s;
+}
+
+.zzz-3 {
+  font-size: 1.18rem;
+  left: 22px;
+  top: -16px;
+  animation-delay: 2.8s;
+}
+
+@keyframes floatZzz {
+  0% {
+    opacity: 0;
+    transform: translate(0, 8px) scale(0.8);
+  }
+  25% {
+    opacity: 0.88;
+  }
+  75% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(10px, -28px) scale(1.06);
+  }
+}
+
+/* ベッドボタン */
+.bed-btn {
+  position: relative;
+  z-index: 3;
+  flex: 1 1 auto;
+  width: 74%;
+  max-width: 266px;
+  padding: 0;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.2s ease;
+}
+
+.bed-btn:hover {
+  transform: translateY(-2px);
+}
+
+.bed-btn:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.bed-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* ベッドのSVGカラー変数適用 */
+.wood-dark { fill: var(--wood-dark); transition: fill 0.6s ease; }
+.wood-mid { fill: var(--wood-mid); transition: fill 0.6s ease; }
+.sheet-main { fill: var(--sheet-main); transition: fill 0.6s ease; }
+.sheet-shadow { fill: var(--sheet-shadow); transition: fill 0.6s ease; }
+.pillow-main { fill: var(--pillow-main); transition: fill 0.6s ease; }
+.pillow-crease { stroke: var(--pillow-crease); transition: stroke 0.6s ease; }
+.duvet-main { fill: var(--duvet-main); transition: fill 0.6s ease; }
+.duvet-shadow { fill: var(--duvet-shadow); transition: fill 0.6s ease; }
+.duvet-shadow-stroke { stroke: var(--duvet-shadow); transition: stroke 0.6s ease; }
+.duvet-stitch { stroke: var(--duvet-stitch); }
+.duvet-cuff { fill: var(--duvet-cuff); transition: fill 0.6s ease; }
+
+/* 就寝中 vs 昼（空っぽ）の切り替え */
+.bed-sleeping {
+  opacity: 1;
+  transition: opacity 0.45s ease;
+}
+
+.bed-awake {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+}
+
+html[data-time="day"] .bed-sleeping {
+  opacity: 0;
+  pointer-events: none;
+}
+
+html[data-time="day"] .bed-awake {
+  opacity: 1;
+}
+
+/* 寝息でゆっくり上下するふとん */
+.duvet-breathing {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: duvetBreathe 4.4s ease-in-out infinite;
+}
+
+@keyframes duvetBreathe {
+  0%, 100% {
+    transform: scaleY(1) translateY(0);
+  }
+  50% {
+    transform: scaleY(1.045) translateY(-1.5px);
+  }
+}
+
+/* ナイトテーブルとスタンドライト */
+.nightstand-wrap {
+  position: relative;
+  z-index: 2;
+  width: 26%;
+  max-width: 96px;
+  margin-left: -6px;
+  flex-shrink: 0;
+}
+
+.lamp-glow {
+  position: absolute;
+  top: -28%;
+  left: 50%;
+  width: 250%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 194, 122, 0.52) 0%,
+    rgba(255, 194, 122, 0.24) 36%,
+    rgba(255, 194, 122, 0.06) 62%,
+    transparent 74%
+  );
+  opacity: var(--lamp-glow-opacity);
+  pointer-events: none;
+  transition: opacity 0.7s ease;
+  animation: lampPulse 5.5s ease-in-out infinite;
+}
+
+@keyframes lampPulse {
+  0%, 100% { transform: translateX(-50%) scale(1); }
+  50% { transform: translateX(-50%) scale(1.05); }
+}
+
+.nightstand-svg {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.lamp-shade { fill: var(--lamp-shade); transition: fill 0.6s ease; }
+.lamp-bulb-glow { fill: var(--lamp-bulb); transition: fill 0.6s ease; }
+.lamp-stem { fill: var(--lamp-stem); }
+.lamp-base { fill: var(--lamp-base); }
+.lamp-cone { opacity: var(--lamp-cone-opacity); transition: opacity 0.6s ease; }
+
+/* ==========================================================================
+   枕元のプレゼント箱の山＋次の夜の空き枠
+   ========================================================================== */
+.gifts-zone {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 18px;
+  padding-bottom: 4px;
+}
+
+.gift-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+/* プレゼント箱（ボタン） */
+.gift-box {
+  --paper: #e98a7b;
+  --ribbon: #fff4c8;
+  position: relative;
+  width: 118px;
+  padding: 20px 0 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: block;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.25s ease-out;
+}
+
+.gift-box:hover {
+  transform: translateY(-4px);
+}
+
+.gift-box:active {
+  transform: translateY(-1px) scale(0.98);
+}
+
+/* ぷるぷる震えるアニメーション */
+.gift-box.is-shaking {
+  animation: giftShake 0.34s ease-in-out;
+}
+
+@keyframes giftShake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  20% { transform: translate(-3px, -1px) rotate(-3.5deg); }
+  45% { transform: translate(3px, -2px) rotate(3.5deg); }
+  70% { transform: translate(-2.5px, -1px) rotate(-2.5deg); }
+  88% { transform: translate(2px, 0) rotate(2deg); }
+}
+
+/* 箱のふた */
+.gift-lid {
+  position: relative;
+  z-index: 3;
+  width: calc(100% + 10px);
+  height: 20px;
+  margin-left: -5px;
+  border-radius: 6px;
+  background-color: var(--paper);
+  box-shadow:
+    0 4px 8px rgba(13, 16, 36, 0.24),
+    inset 0 2px 0 rgba(255, 255, 255, 0.22);
+  transform-origin: left bottom;
+  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ふたのリボン帯 */
+.gift-lid::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 16px;
+  transform: translateX(-50%);
+  background: var(--ribbon);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+
+/* ふたがポンと飛ぶアニメーション */
+.gift-box.is-popping .gift-lid {
+  transform: translate(-12px, -24px) rotate(-22deg);
+}
+
+/* 開封済みはふたが開いたまま */
+.gift-box.is-opened .gift-lid {
+  transform: translate(-10px, -11px) rotate(-14deg);
+}
+
+/* リボンの蝶結び（SVG） */
+.gift-bow {
+  position: absolute;
+  top: -17px;
+  left: 50%;
+  width: 48px;
+  height: 20px;
+  transform: translateX(-50%);
+  color: var(--ribbon);
+  filter: drop-shadow(0 2px 3px rgba(13, 16, 36, 0.22));
+  pointer-events: none;
+}
+
+/* 未開封の「NEW」バッジ（リボン脇） */
+.gift-new-badge {
+  position: absolute;
+  top: -21px;
+  right: 8px;
+  z-index: 4;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #fff4c8;
+  color: #8f3b32;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.3;
+  box-shadow: 0 3px 8px rgba(13, 16, 36, 0.28);
+  transform: rotate(7deg);
+  pointer-events: none;
+}
+
+.gift-box.is-opened .gift-new-badge {
+  display: none;
+}
+
+/* 箱の内側の暗いすき間（ふたが開いたときに見える） */
+.gift-inner-lip {
+  position: absolute;
+  top: 37px;
+  left: 4px;
+  right: 4px;
+  height: 8px;
+  border-radius: 4px 4px 0 0;
+  background: #231e33;
+  opacity: 0;
+  z-index: 1;
+  transition: opacity 0.3s ease;
+}
+
+.gift-box.is-opened .gift-inner-lip,
+.gift-box.is-popping .gift-inner-lip {
+  opacity: 0.85;
+}
+
+/* 箱の本体 */
+.gift-body {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 70px;
+  border-radius: 3px 3px 8px 8px;
+  background-color: var(--paper);
+  box-shadow:
+    0 8px 18px rgba(12, 14, 30, 0.3),
+    inset 0 -6px 0 rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+}
+
+/* 包装紙の柄バリエーション */
+.pattern-stripe .gift-body,
+.pattern-stripe .gift-lid {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.16) 0 6px,
+    transparent 6px 14px
+  );
+}
+
+.pattern-dots .gift-body,
+.pattern-dots .gift-lid {
+  background-image: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.26) 2.2px,
+    transparent 2.6px
+  );
+  background-size: 14px 14px;
+}
+
+.pattern-stars .gift-body,
+.pattern-stars .gift-lid {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cpath d='M11 3l1.3 3.7L16 8l-3.7 1.3L11 13l-1.3-3.7L6 8l3.7-1.3z' fill='%23fff4c8' fill-opacity='0.34'/%3E%3C/svg%3E");
+  background-size: 20px 20px;
+}
+
+.pattern-check .gift-body,
+.pattern-check .gift-lid {
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.14) 0 8px,
+      transparent 8px 16px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.12) 0 8px,
+      transparent 8px 16px
+    );
+}
+
+/* 箱本体の十字リボン */
+.gift-ribbon-v {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 16px;
+  transform: translateX(-50%);
+  background: var(--ribbon);
+}
+
+.gift-ribbon-h {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 12px;
+  transform: translateY(-50%);
+  background: var(--ribbon);
+  opacity: 0.92;
+}
+
+/* 小さな荷札：「第1夜」「11/30」 */
+.gift-tag {
+  position: absolute;
+  left: -10px;
+  bottom: 8px;
+  z-index: 4;
+  min-width: 54px;
+  padding: 4px 7px 4px 11px;
+  border-radius: 5px;
+  background: #f8f1df;
+  color: #363347;
+  box-shadow: 0 3px 8px rgba(12, 15, 32, 0.28);
+  transform: rotate(-7deg);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.25;
+  pointer-events: none;
+}
+
+/* 荷札のひも穴 */
+.gift-tag::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: #b9a78c;
+}
+
+.gift-tag-no {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.gift-tag-date {
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: #6a6375;
+}
+
+/* 開封済みの「あけた」スタンプ */
+.gift-opened-stamp {
+  position: absolute;
+  right: -6px;
+  bottom: 12px;
+  z-index: 5;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1.8px solid #d45d54;
+  background: rgba(252, 246, 236, 0.92);
+  color: #c64b42;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  transform: rotate(-10deg);
+  box-shadow: 0 2px 6px rgba(15, 18, 34, 0.22);
+  display: none;
+  pointer-events: none;
+}
+
+.gift-box.is-opened .gift-opened-stamp {
+  display: inline-block;
+}
+
+/* 次の夜の分の点線空き枠 */
+.next-night-slot {
+  position: relative;
+  width: 108px;
+  height: 82px;
+  border: 2px dashed var(--slot-color);
+  border-radius: 10px;
+  background: var(--slot-bg);
+  color: var(--slot-color);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  text-align: center;
+  transition: color 0.5s ease, border-color 0.5s ease, background-color 0.5s ease;
+}
+
+.slot-bow {
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  transform: translateX(-50%);
+  opacity: 0.85;
+}
+
+.slot-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.35;
+}
+
+/* 箱が多いときに「これまでの夜」へ案内する小さなリンク */
+.stack-more-link {
+  margin-top: 8px;
+  font-size: 0.74rem;
+  color: var(--subtitle-color);
+  text-decoration: none;
+  border-bottom: 1px dashed currentColor;
+  padding-bottom: 1px;
+}
+
+.stack-more-link:hover {
+  color: var(--title-color);
+}
+
+/* ==========================================================================
+   右下の時間帯表示＆切り替えボタン（隠し機能）
+   ========================================================================== */
+.time-badge {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--badge-border);
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: transform 0.2s ease, background-color 0.4s ease, color 0.4s ease;
+}
+
+.time-badge:hover {
+  transform: translateY(-1px);
+}
+
+.time-badge:active {
+  transform: scale(0.97);
+}
+
+.time-badge-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--badge-dot);
+  box-shadow: 0 0 8px var(--badge-dot);
+  transition: background-color 0.4s ease, box-shadow 0.4s ease;
+}
+
+/* ==========================================================================
+   シーンの下：説明・これまでの夜一覧・フッター
+   ========================================================================== */
+.below-scene {
+  position: relative;
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 52px 20px 64px;
+}
+
+.intro-section {
+  max-width: 580px;
+  margin: 0 auto 56px;
+  text-align: center;
+}
+
+.intro-copy {
+  margin: 0;
+  font-size: clamp(0.92rem, 2.8vw, 1.02rem);
+  line-height: 2.1;
+  letter-spacing: 0.05em;
+  color: var(--page-muted);
+}
+
+/* これまでの夜 */
+.archive-section {
+  width: 100%;
+}
+
+.section-heading {
+  margin: 0 0 26px;
+  text-align: center;
+  font-size: clamp(1.18rem, 3.6vw, 1.4rem);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--page-text);
+}
+
+.archive-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 20px;
+  justify-content: center;
+}
+
+/* 作品が1つだけのときは見栄えよく中央寄せ */
+.archive-list.is-single {
+  grid-template-columns: minmax(min(100%, 290px), 460px);
+}
+
+.archive-card {
+  --paper: #e98a7b;
+  --ribbon: #fff4c8;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+  transition: transform 0.25s ease-out, box-shadow 0.25s ease-out;
+}
+
+.archive-card:hover {
+  transform: translateY(-3px);
+}
+
+.archive-card-strip {
+  height: 10px;
+  background-color: var(--paper);
+  position: relative;
+}
+
+.archive-card-strip::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 28px;
+  width: 16px;
+  background: var(--ribbon);
+}
+
+.archive-card-inner {
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.archive-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 0.78rem;
+  color: var(--page-muted);
+}
+
+.archive-no {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--paper);
+  color: #241f2c;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.archive-status {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.archive-status.is-new {
+  background: #fff4c8;
+  color: #8f3b32;
+}
+
+.archive-status.is-opened {
+  border: 1.5px solid #d46d63;
+  color: #e4847a;
+}
+
+html[data-time="day"] .archive-status.is-opened {
+  color: #c24b42;
+}
+
+.archive-card-title {
+  margin: 0 0 8px;
+  font-size: 1.18rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--page-text);
+}
+
+.archive-card-desc {
+  margin: 0 0 14px;
+  font-size: 0.88rem;
+  line-height: 1.7;
+  color: var(--page-muted);
+}
+
+.archive-card-time {
+  margin: 0 0 16px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(128, 128, 160, 0.1);
+  font-size: 0.78rem;
+  color: var(--page-muted);
+  line-height: 1.6;
+}
+
+.archive-card-actions {
+  margin-top: auto;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.archive-btn-log,
+.archive-btn-open {
+  flex: 1 1 120px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.2s ease;
+}
+
+.archive-btn-log {
+  border: 1px solid var(--card-border);
+  background: transparent;
+  color: var(--page-text);
+}
+
+.archive-btn-log:hover {
+  background: rgba(255, 244, 200, 0.1);
+}
+
+.archive-btn-open {
+  border: none;
+  background: #ffc27a;
+  color: #241f33;
+}
+
+.archive-btn-open:hover {
+  transform: translateY(-1px);
+  opacity: 0.94;
+}
+
+/* フッター */
+.site-footer {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 26px 20px 44px;
+  border-top: 1px solid var(--card-border);
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--page-muted);
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.footer-links a {
+  color: var(--page-text);
+  text-decoration: none;
+  border-bottom: 1px solid var(--card-border);
+  padding-bottom: 2px;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.footer-links a:hover {
+  color: var(--accent-warm);
+  border-color: var(--accent-warm);
+}
+
+html[data-time="day"] .footer-links a:hover {
+  color: #b05c38;
+  border-color: #b05c38;
+}
+
+.footer-sep {
+  opacity: 0.45;
+}
+
+.footer-note {
+  margin: 0;
+  font-size: 0.76rem;
+  letter-spacing: 0.1em;
+  opacity: 0.72;
+}
+
+/* ==========================================================================
+   モーダルカード（プレゼントの中身）
+   ========================================================================== */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px 12px 0;
+  background: rgba(13, 16, 36, 0.68);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  transition: opacity 0.28s ease-out;
+}
+
+.modal-backdrop[hidden] {
+  display: none;
+}
+
+.modal-backdrop.is-open {
+  opacity: 1;
+}
+
+.modal-card {
+  position: relative;
+  width: 100%;
+  max-width: 500px;
+  max-height: 89svh;
+  overflow-y: auto;
+  border-radius: 22px 22px 0 0;
+  background: #fcf9f2;
+  color: #252942;
+  box-shadow: 0 22px 54px rgba(8, 10, 24, 0.46);
+  transform: translateY(32px);
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  outline: none;
+}
+
+.modal-backdrop.is-open .modal-card {
+  transform: translateY(0);
+}
+
+.modal-ribbon {
+  --paper: #e98a7b;
+  --ribbon: #fff4c8;
+  position: relative;
+  height: 14px;
+  background-color: var(--paper);
+}
+
+.modal-ribbon::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 34px;
+  transform: translateX(-50%);
+  background: var(--ribbon);
+}
+
+.modal-close {
+  position: absolute;
+  top: 22px;
+  right: 16px;
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(37, 41, 66, 0.08);
+  color: #3f4461;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.18s ease;
+}
+
+.modal-close:hover {
+  background: rgba(37, 41, 66, 0.15);
+  transform: scale(1.06);
+}
+
+.modal-body {
+  padding: 24px 22px 28px;
+}
+
+.modal-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding-right: 40px;
+}
+
+.modal-night-no {
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: #252942;
+  color: #fff4c8;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.modal-date {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #6b6f86;
+}
+
+.modal-title {
+  margin: 0 0 10px;
+  font-size: clamp(1.38rem, 5vw, 1.68rem);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  color: #1f233b;
+}
+
+.modal-desc {
+  margin: 0 0 18px;
+  font-size: 0.94rem;
+  line-height: 1.7;
+  color: #4b4f68;
+}
+
+.modal-time-box {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f2ecdf;
+  margin-bottom: 18px;
+}
+
+.modal-sleep-range {
+  margin: 0 0 4px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #2b2f4a;
+}
+
+.modal-overtime {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #6a5648;
+}
+
+/* 夜中の実況ログ（メモ帳風） */
+.modal-log-wrap {
+  margin-bottom: 22px;
+  padding: 14px 15px 14px 18px;
+  border-radius: 12px;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 27px,
+      rgba(148, 138, 120, 0.14) 27px 28px
+    ),
+    #fffdf8;
+  border: 1px solid #e5dccb;
+  border-left: 4px solid #e9a88c;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.modal-log-heading {
+  margin: 0 0 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #7c7165;
+}
+
+.modal-log-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-mono);
+  font-size: 0.81rem;
+  line-height: 1.75;
+  color: #363952;
+}
+
+.modal-log-item {
+  display: grid;
+  grid-template-columns: 3.4rem 1fr;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.modal-log-time {
+  font-weight: 700;
+  color: #8c6454;
+  white-space: nowrap;
+}
+
+/* 大きなボタン「あけてみる →」 */
+.modal-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 15px 20px;
+  border-radius: 14px;
+  background: #252942;
+  color: #fff4c8;
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  box-shadow: 0 8px 20px rgba(37, 41, 66, 0.24);
+  transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.modal-cta:hover {
+  background: #313759;
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px rgba(37, 41, 66, 0.3);
+}
+
+.modal-cta:active {
+  transform: translateY(0);
+}
+
+/* ==========================================================================
+   小さな星の紙吹雪
+   ========================================================================== */
+.confetti-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.confetti-star {
+  position: fixed;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  animation: confettiBurst 0.92s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes confettiBurst {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.4) rotate(0deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.1) rotate(var(--rot));
+  }
+}
+
+/* ==========================================================================
+   タブレット・PC向けレイアウト（640px〜 / 900px〜）
+   ========================================================================== */
+@media (min-width: 640px) {
+  .scene {
+    padding: 34px 32px 60px;
+  }
+
+  .scene-top {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+
+  .site-heading {
+    padding-top: 10px;
+  }
+
+  .window-wrap {
+    width: clamp(180px, 21vw, 224px);
+    margin-right: 8px;
+  }
+
+  /* モーダルはPCでは中央に表示 */
+  .modal-backdrop {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .modal-card {
+    border-radius: 22px;
+    transform: translateY(18px) scale(0.97);
+  }
+
+  .modal-backdrop.is-open .modal-card {
+    transform: translateY(0) scale(1);
+  }
+
+  .modal-body {
+    padding: 28px 30px 30px;
+  }
+}
+
+@media (min-width: 860px) {
+  .scene {
+    min-height: 94svh;
+    max-height: 920px;
+    padding: 40px 44px 58px;
+  }
+
+  .scene-wall {
+    inset: 0 0 28% 0;
+  }
+
+  .scene-baseboard {
+    bottom: 28%;
+  }
+
+  .scene-floor {
+    height: 28%;
+  }
+
+  .room-stage {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 32px;
+    padding: 0 12px 10px;
+  }
+
+  .bed-zone {
+    max-width: 540px;
+    justify-content: flex-start;
+  }
+
+  .bed-btn {
+    max-width: 400px;
+  }
+
+  .nightstand-wrap {
+    max-width: 132px;
+    margin-left: -8px;
+  }
+
+  .speech-bubble {
+    top: -10px;
+    right: 26%;
+    font-size: 0.88rem;
+    max-width: 240px;
+  }
+
+  .zzz-group {
+    top: 14%;
+    right: 33%;
+  }
+
+  .gifts-zone {
+    gap: 24px;
+    padding-right: 16px;
+    padding-bottom: 8px;
+  }
+
+  .gift-box {
+    width: 134px;
+  }
+
+  .gift-body {
+    height: 78px;
+  }
+
+  .next-night-slot {
+    width: 122px;
+    height: 90px;
+  }
+
+  .time-badge {
+    right: 24px;
+    bottom: 18px;
+  }
+}
+
+/* ==========================================================================
+   prefers-reduced-motion に配慮
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .curtain-left,
+  .curtain-right,
+  .star,
+  .cloud-1,
+  .cloud-2,
+  .zzz,
+  .duvet-breathing,
+  .lamp-glow,
+  .gift-box.is-shaking,
+  .shooting-star.is-shooting,
+  .confetti-star {
+    animation: none !important;
+  }
+
+  .zzz-1, .zzz-2, .zzz-3 {
+    opacity: 0.65;
+  }
+
+  .gift-lid,
+  .modal-card,
+  .modal-backdrop,
+  .speech-bubble {
+    transition-duration: 0.01ms !important;
+  }
+}
