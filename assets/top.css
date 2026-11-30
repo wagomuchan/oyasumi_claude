@@ -250,6 +250,7 @@ html {
   scroll-behavior: smooth;
   max-width: 100%;
   overflow-x: hidden;
+  overflow-x: clip;
   background-color: var(--page-bg);
 }
 
@@ -257,6 +258,7 @@ body {
   margin: 0;
   max-width: 100%;
   overflow-x: hidden;
+  overflow-x: clip;
   font-family: var(--font-rounded);
   color: var(--page-text);
   background-color: var(--page-bg);
@@ -279,11 +281,11 @@ button {
   outline-offset: 3px;
 }
 
-/* スキップリンク */
+/* スキップリンク（キーボード操作でフォーカス時のみ表示） */
 .skip-link {
-  position: fixed;
-  top: -100px;
-  left: 16px;
+  position: absolute;
+  left: -9999px;
+  top: 14px;
   z-index: 1000;
   padding: 10px 16px;
   border-radius: 999px;
@@ -293,10 +295,11 @@ button {
   font-size: 0.875rem;
   text-decoration: none;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
-  transition: top 0.2s ease;
 }
 
 .skip-link:focus {
+  position: fixed;
+  left: 16px;
   top: 14px;
 }
 
@@ -312,6 +315,7 @@ button {
   justify-content: space-between;
   padding: 22px 18px 56px;
   overflow: hidden;
+  overflow: clip;
   isolation: isolate;
 }
 
@@ -642,10 +646,10 @@ button {
 .zzz-group {
   position: absolute;
   top: 12%;
-  right: 32%;
+  right: 38%;
   z-index: 4;
   pointer-events: none;
-  transition: opacity 0.4s ease;
+  transition: opacity 0.3s ease;
 }
 
 html[data-time="day"] .zzz-group {
@@ -746,13 +750,13 @@ html[data-time="day"] .zzz-group {
 /* 就寝中 vs 昼（空っぽ）の切り替え */
 .bed-sleeping {
   opacity: 1;
-  transition: opacity 0.45s ease;
+  transition: opacity 0.28s ease;
 }
 
 .bed-awake {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.45s ease;
+  transition: opacity 0.28s ease;
 }
 
 html[data-time="day"] .bed-sleeping {
@@ -890,6 +894,7 @@ html[data-time="day"] .bed-awake {
 
 /* 箱のふた */
 .gift-lid {
+  display: block;
   position: relative;
   z-index: 3;
   width: calc(100% + 10px);
@@ -965,6 +970,7 @@ html[data-time="day"] .bed-awake {
 
 /* 箱の内側の暗いすき間（ふたが開いたときに見える） */
 .gift-inner-lip {
+  display: block;
   position: absolute;
   top: 37px;
   left: 4px;
@@ -984,6 +990,7 @@ html[data-time="day"] .bed-awake {
 
 /* 箱の本体 */
 .gift-body {
+  display: block;
   position: relative;
   z-index: 2;
   width: 100%;
@@ -1039,6 +1046,7 @@ html[data-time="day"] .bed-awake {
 
 /* 箱本体の十字リボン */
 .gift-ribbon-v {
+  display: block;
   position: absolute;
   top: 0;
   bottom: 0;
@@ -1049,6 +1057,7 @@ html[data-time="day"] .bed-awake {
 }
 
 .gift-ribbon-h {
+  display: block;
   position: absolute;
   left: 0;
   right: 0;
@@ -1823,7 +1832,7 @@ html[data-time="day"] .footer-links a:hover {
 
   .zzz-group {
     top: 14%;
-    right: 33%;
+    right: 39%;
   }
 
   .gifts-zone {
