@@ -70,6 +70,10 @@
   var giftStackEl = document.getElementById("giftStack");
   var archiveListEl = document.getElementById("archiveList");
   var confettiLayer = document.getElementById("confettiLayer");
+  var wallClockEl = document.getElementById("wallClock");
+  var clockHourHand = document.getElementById("clockHourHand");
+  var clockMinuteHand = document.getElementById("clockMinuteHand");
+  var clockSecondHand = document.getElementById("clockSecondHand");
 
   // モーダル関連 DOM
   var modalBackdrop = document.getElementById("nightModal");
@@ -739,9 +743,39 @@
     }
   }
 
+  // 壁かけ時計：本物の現在時刻を指して1秒ごとに針を進める
+  function updateWallClock() {
+    if (!clockHourHand || !clockMinuteHand || !clockSecondHand) return;
+
+    var now = new Date();
+    var hours = now.getHours();
+    var minutes = now.getMinutes();
+    var seconds = now.getSeconds();
+
+    var secDeg = seconds * 6;
+    var minDeg = minutes * 6 + seconds * 0.1;
+    var hourDeg = (hours % 12) * 30 + minutes * 0.5 + seconds * (0.5 / 60);
+
+    clockHourHand.setAttribute("transform", "rotate(" + hourDeg.toFixed(2) + " 60 64)");
+    clockMinuteHand.setAttribute("transform", "rotate(" + minDeg.toFixed(2) + " 60 64)");
+    clockSecondHand.setAttribute("transform", "rotate(" + secDeg.toFixed(2) + " 60 64)");
+
+    if (wallClockEl) {
+      var hh = String(hours).padStart(2, "0");
+      var mm = String(minutes).padStart(2, "0");
+      wallClockEl.setAttribute("aria-label", "壁かけ時計（現在 " + hh + ":" + mm + "）");
+    }
+  }
+
+  function startWallClock() {
+    updateWallClock();
+    window.setInterval(updateWallClock, 1000);
+  }
+
   // イベント登録と初期化
   function init() {
     applyTimeMode(currentTimeId);
+    startWallClock();
     renderGiftStack();
     renderArchiveList();
 

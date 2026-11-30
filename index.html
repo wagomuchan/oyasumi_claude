@@ -24,132 +24,198 @@
       </div>
     </div>
 
-    <!-- タイトルと窓の上段エリア -->
+    <!-- タイトル・壁の小物・窓の上段エリア -->
     <div class="scene-top">
-      <div class="site-heading">
-        <h1 class="site-title">おやすみコーディング</h1>
-        <p class="site-subtitle">寝て起きたら、枕元に何か届いてる。</p>
+      <div class="scene-top-left">
+        <div class="site-heading">
+          <h1 class="site-title">おやすみコーディング</h1>
+          <p class="site-subtitle">寝て起きたら、枕元に何か届いてる。</p>
+        </div>
+
+        <!-- ベッドの上の小さな額（「早寝早起き」の皮肉） -->
+        <div class="wall-frame-wrap">
+          <svg class="wall-frame-svg" viewBox="0 0 176 106" width="176" height="106" role="img" aria-label="「早寝早起き」と書かれたベッドの上の額">
+            <!-- 吊り紐と画びょう -->
+            <path d="M48 22 L88 7 L128 22" fill="none" class="frame-cord" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="88" cy="7" r="2.8" class="frame-nail"/>
+            <!-- 壁へのやわらかい影 -->
+            <rect x="13" y="25" width="152" height="75" rx="6" fill="#0d1024" opacity="0.22"/>
+            <!-- 木の額縁 -->
+            <rect x="10" y="20" width="156" height="76" rx="6" class="wood-dark"/>
+            <rect x="16" y="26" width="144" height="64" rx="3" class="wood-mid"/>
+            <!-- 中の和紙マット -->
+            <rect x="22" y="32" width="132" height="52" rx="2" class="frame-paper"/>
+            <rect x="26" y="36" width="124" height="44" rx="1" fill="none" class="frame-inner-line" stroke-width="1"/>
+            <!-- 「早寝早起き」の文字 -->
+            <text x="84" y="65" text-anchor="middle" class="frame-text">早寝早起き</text>
+            <!-- 右下の小さな朱印 -->
+            <rect x="136" y="65" width="9" height="9" rx="1.5" fill="#c95a50" opacity="0.82"/>
+            <path d="M138.5 68.5 H142.5 M140.5 67 V72" stroke="#f7ede0" stroke-width="1" stroke-linecap="round"/>
+          </svg>
+        </div>
       </div>
 
-      <!-- カーテン付きの窓（月・星・時間帯で変わる空） -->
-      <div class="window-wrap">
-        <svg class="window-svg" viewBox="0 0 220 230" width="220" height="230" role="img" aria-label="月と星が見える寝室の窓">
-          <defs>
-            <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" class="sky-stop-top"/>
-              <stop offset="58%" class="sky-stop-mid"/>
-              <stop offset="100%" class="sky-stop-bottom"/>
-            </linearGradient>
-            <linearGradient id="shootGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stop-color="#fff4c8" stop-opacity="0"/>
-              <stop offset="70%" stop-color="#fff4c8" stop-opacity="0.85"/>
-              <stop offset="100%" stop-color="#ffffff" stop-opacity="1"/>
-            </linearGradient>
-            <clipPath id="windowGlassClip">
-              <rect x="34" y="26" width="152" height="172" rx="8"/>
-            </clipPath>
-          </defs>
+      <div class="scene-top-right">
+        <!-- 本物の現在時刻を指す壁かけ時計 -->
+        <div class="wall-clock-wrap">
+          <svg class="wall-clock-svg" id="wallClock" viewBox="0 0 120 124" width="120" height="124" role="img" aria-label="現在時刻を指す壁かけ時計">
+            <!-- 掛けピン -->
+            <circle cx="60" cy="6" r="2.4" class="frame-nail"/>
+            <!-- 壁への影 -->
+            <circle cx="60" cy="68" r="50" fill="#0d1024" opacity="0.24"/>
+            <!-- 外枠（木製） -->
+            <circle cx="60" cy="64" r="50" class="wood-dark"/>
+            <circle cx="60" cy="64" r="44.5" class="wood-mid"/>
+            <!-- 文字盤 -->
+            <circle cx="60" cy="64" r="40.5" class="clock-face"/>
+            <path d="M23 55 A40 40 0 0 1 97 55" fill="none" stroke="#0d1024" stroke-opacity="0.06" stroke-width="4"/>
 
-          <!-- 窓の外枠のやわらかい影 -->
-          <rect x="28" y="22" width="164" height="186" rx="12" fill="#0d1024" opacity="0.22"/>
-          <!-- 窓枠（外側） -->
-          <rect x="26" y="18" width="168" height="186" rx="11" class="win-frame"/>
-
-          <!-- 窓ガラスの中の風景 -->
-          <g clip-path="url(#windowGlassClip)">
-            <rect x="34" y="26" width="152" height="172" fill="url(#skyGrad)"/>
-
-            <!-- 昼用のやわらかい雲 -->
-            <g class="window-clouds">
-              <g class="cloud cloud-1">
-                <circle cx="72" cy="86" r="14" fill="#ffffff" opacity="0.85"/>
-                <circle cx="88" cy="82" r="18" fill="#ffffff" opacity="0.9"/>
-                <circle cx="106" cy="87" r="13" fill="#ffffff" opacity="0.85"/>
-                <rect x="70" y="86" width="38" height="14" rx="7" fill="#ffffff" opacity="0.9"/>
-              </g>
-              <g class="cloud cloud-2">
-                <circle cx="136" cy="134" r="11" fill="#ffffff" opacity="0.72"/>
-                <circle cx="149" cy="131" r="14" fill="#ffffff" opacity="0.78"/>
-                <circle cx="163" cy="135" r="10" fill="#ffffff" opacity="0.72"/>
-                <rect x="135" y="134" width="29" height="11" rx="5.5" fill="#ffffff" opacity="0.78"/>
-              </g>
+            <!-- 目盛り（12・3・6・9時は太め、他は点） -->
+            <g class="clock-ticks" aria-hidden="true">
+              <line x1="60" y1="28.5" x2="60" y2="34.5" stroke-width="2.6" stroke-linecap="round"/>
+              <line x1="95.5" y1="64" x2="89.5" y2="64" stroke-width="2.6" stroke-linecap="round"/>
+              <line x1="60" y1="99.5" x2="60" y2="93.5" stroke-width="2.6" stroke-linecap="round"/>
+              <line x1="24.5" y1="64" x2="30.5" y2="64" stroke-width="2.6" stroke-linecap="round"/>
+              <circle cx="76.5" cy="35.4" r="1.4"/>
+              <circle cx="88.6" cy="47.5" r="1.4"/>
+              <circle cx="88.6" cy="80.5" r="1.4"/>
+              <circle cx="76.5" cy="92.6" r="1.4"/>
+              <circle cx="43.5" cy="92.6" r="1.4"/>
+              <circle cx="31.4" cy="80.5" r="1.4"/>
+              <circle cx="31.4" cy="47.5" r="1.4"/>
+              <circle cx="43.5" cy="35.4" r="1.4"/>
             </g>
 
-            <!-- またたく星たち -->
-            <g class="window-stars">
-              <circle class="star star-1" cx="56" cy="52" r="1.7" fill="#fff4c8"/>
-              <circle class="star star-2" cx="84" cy="42" r="1.3" fill="#fff4c8"/>
-              <circle class="star star-3" cx="110" cy="64" r="1.8" fill="#fff4c8"/>
-              <circle class="star star-4" cx="68" cy="96" r="1.4" fill="#fff4c8"/>
-              <circle class="star star-5" cx="164" cy="50" r="1.5" fill="#fff4c8"/>
-              <circle class="star star-6" cx="152" cy="108" r="1.6" fill="#fff4c8"/>
-              <circle class="star star-7" cx="95" cy="124" r="1.2" fill="#fff4c8"/>
-              <circle class="star star-8" cx="54" cy="144" r="1.5" fill="#fff4c8"/>
-              <circle class="star star-9" cx="122" cy="148" r="1.3" fill="#fff4c8"/>
-              <!-- キラッと光る十字星 -->
-              <path class="star star-sparkle-1" d="M74 68 l1.4 4.2 4.2 1.4 -4.2 1.4 -1.4 4.2 -1.4 -4.2 -4.2 -1.4 4.2 -1.4z" fill="#fff4c8"/>
-              <path class="star star-sparkle-2" d="M162 140 l1.1 3.2 3.2 1.1 -3.2 1.1 -1.1 3.2 -1.1 -3.2 -3.2 -1.1 3.2 -1.1z" fill="#fff4c8"/>
-            </g>
-
-            <!-- 流れ星（月をタップすると流れる） -->
-            <g class="shooting-star" id="shootingStar" aria-hidden="true">
-              <line x1="0" y1="0" x2="54" y2="0" stroke="url(#shootGrad)" stroke-width="2.4" stroke-linecap="round"/>
-              <circle cx="54" cy="0" r="2.6" fill="#ffffff"/>
-            </g>
-
-            <!-- 遠くの屋根のシルエット（夜の絵本らしさ） -->
-            <path class="window-hills" d="M30 182 Q75 168 115 178 T190 176 L190 202 L30 202 Z"/>
-          </g>
-
-          <!-- 窓の桟（十字） -->
-          <rect x="108" y="26" width="4" height="172" class="win-mullion"/>
-          <rect x="34" y="114" width="152" height="4" class="win-mullion"/>
-
-          <!-- 左のカーテン -->
-          <g class="curtain curtain-left">
-            <path d="M24 18 L72 18 Q62 72 52 118 Q64 156 58 202 L24 202 Z" class="curtain-main"/>
-            <path d="M36 18 Q32 76 38 124 Q33 162 36 202" fill="none" class="curtain-fold" stroke-width="3" stroke-linecap="round"/>
-            <path d="M52 18 Q48 72 45 118" fill="none" class="curtain-fold" stroke-width="2.4" stroke-linecap="round"/>
-            <!-- カーテンのタッセル紐 -->
-            <path d="M24 118 Q40 124 54 116" fill="none" class="curtain-tie" stroke-width="4" stroke-linecap="round"/>
-          </g>
-
-          <!-- 右のカーテン -->
-          <g class="curtain curtain-right">
-            <path d="M196 18 L148 18 Q158 72 168 118 Q156 156 162 202 L196 202 Z" class="curtain-main"/>
-            <path d="M184 18 Q188 76 182 124 Q187 162 184 202" fill="none" class="curtain-fold" stroke-width="3" stroke-linecap="round"/>
-            <path d="M168 18 Q172 72 175 118" fill="none" class="curtain-fold" stroke-width="2.4" stroke-linecap="round"/>
-            <path d="M196 118 Q180 124 166 116" fill="none" class="curtain-tie" stroke-width="4" stroke-linecap="round"/>
-          </g>
-
-          <!-- カーテンレール -->
-          <rect x="14" y="13" width="192" height="7" rx="3.5" class="curtain-rod"/>
-          <circle cx="14" cy="16.5" r="6" class="curtain-rod-end"/>
-          <circle cx="206" cy="16.5" r="6" class="curtain-rod-end"/>
-
-          <!-- 窓台（シル） -->
-          <rect x="18" y="198" width="184" height="12" rx="5" class="win-sill"/>
-          <!-- 窓台の小さな鉢植え -->
-          <g class="sill-plant" aria-hidden="true">
-            <ellipse cx="76" cy="184" rx="5" ry="9" transform="rotate(-18 76 184)" fill="#6a957e"/>
-            <ellipse cx="83" cy="182" rx="5" ry="10" transform="rotate(14 83 182)" fill="#7fb096"/>
-            <path d="M72 188 L88 188 L85 198 L75 198 Z" fill="#c7836c"/>
-          </g>
-        </svg>
-
-        <!-- タップできる月（流れ星ギミック） -->
-        <button type="button" class="moon-btn" id="moonBtn" aria-label="窓の月をタップして流れ星を流す" title="月をタップすると…">
-          <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
-            <circle class="moon-halo" cx="24" cy="24" r="20" fill="#fff4c8" opacity="0.16"/>
-            <path class="moon-shape" d="M29.5 10.5A13.5 13.5 0 1 0 38.5 33.5A11 11 0 1 1 29.5 10.5Z" fill="#fff4c8"/>
+            <!-- 時針・分針・秒針（top.js で現在時刻に合わせて回転） -->
+            <line id="clockHourHand" class="clock-hand-hour" x1="60" y1="64" x2="60" y2="41" stroke-width="4" stroke-linecap="round"/>
+            <line id="clockMinuteHand" class="clock-hand-minute" x1="60" y1="64" x2="60" y2="31" stroke-width="2.8" stroke-linecap="round"/>
+            <line id="clockSecondHand" class="clock-hand-second" x1="60" y1="72" x2="60" y2="29" stroke-width="1.4" stroke-linecap="round"/>
+            <!-- 中心の留め具 -->
+            <circle cx="60" cy="64" r="3.4" class="clock-center"/>
+            <circle cx="60" cy="64" r="1.2" class="clock-face"/>
           </svg>
-        </button>
+        </div>
+
+        <!-- カーテン付きの窓（月・星・時間帯で変わる空） -->
+        <div class="window-wrap">
+          <svg class="window-svg" viewBox="0 0 220 230" width="220" height="230" role="img" aria-label="月と星が見える寝室の窓">
+            <defs>
+              <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" class="sky-stop-top"/>
+                <stop offset="58%" class="sky-stop-mid"/>
+                <stop offset="100%" class="sky-stop-bottom"/>
+              </linearGradient>
+              <linearGradient id="shootGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#fff4c8" stop-opacity="0"/>
+                <stop offset="70%" stop-color="#fff4c8" stop-opacity="0.85"/>
+                <stop offset="100%" stop-color="#ffffff" stop-opacity="1"/>
+              </linearGradient>
+              <clipPath id="windowGlassClip">
+                <rect x="34" y="26" width="152" height="172" rx="8"/>
+              </clipPath>
+            </defs>
+
+            <!-- 窓の外枠のやわらかい影 -->
+            <rect x="28" y="22" width="164" height="186" rx="12" fill="#0d1024" opacity="0.22"/>
+            <!-- 窓枠（外側） -->
+            <rect x="26" y="18" width="168" height="186" rx="11" class="win-frame"/>
+
+            <!-- 窓ガラスの中の風景 -->
+            <g clip-path="url(#windowGlassClip)">
+              <rect x="34" y="26" width="152" height="172" fill="url(#skyGrad)"/>
+
+              <!-- 昼用のやわらかい雲 -->
+              <g class="window-clouds">
+                <g class="cloud cloud-1">
+                  <circle cx="72" cy="86" r="14" fill="#ffffff" opacity="0.85"/>
+                  <circle cx="88" cy="82" r="18" fill="#ffffff" opacity="0.9"/>
+                  <circle cx="106" cy="87" r="13" fill="#ffffff" opacity="0.85"/>
+                  <rect x="70" y="86" width="38" height="14" rx="7" fill="#ffffff" opacity="0.9"/>
+                </g>
+                <g class="cloud cloud-2">
+                  <circle cx="136" cy="134" r="11" fill="#ffffff" opacity="0.72"/>
+                  <circle cx="149" cy="131" r="14" fill="#ffffff" opacity="0.78"/>
+                  <circle cx="163" cy="135" r="10" fill="#ffffff" opacity="0.72"/>
+                  <rect x="135" y="134" width="29" height="11" rx="5.5" fill="#ffffff" opacity="0.78"/>
+                </g>
+              </g>
+
+              <!-- またたく星たち -->
+              <g class="window-stars">
+                <circle class="star star-1" cx="56" cy="52" r="1.7" fill="#fff4c8"/>
+                <circle class="star star-2" cx="84" cy="42" r="1.3" fill="#fff4c8"/>
+                <circle class="star star-3" cx="110" cy="64" r="1.8" fill="#fff4c8"/>
+                <circle class="star star-4" cx="68" cy="96" r="1.4" fill="#fff4c8"/>
+                <circle class="star star-5" cx="164" cy="50" r="1.5" fill="#fff4c8"/>
+                <circle class="star star-6" cx="152" cy="108" r="1.6" fill="#fff4c8"/>
+                <circle class="star star-7" cx="95" cy="124" r="1.2" fill="#fff4c8"/>
+                <circle class="star star-8" cx="54" cy="144" r="1.5" fill="#fff4c8"/>
+                <circle class="star star-9" cx="122" cy="148" r="1.3" fill="#fff4c8"/>
+                <!-- キラッと光る十字星 -->
+                <path class="star star-sparkle-1" d="M74 68 l1.4 4.2 4.2 1.4 -4.2 1.4 -1.4 4.2 -1.4 -4.2 -4.2 -1.4 4.2 -1.4z" fill="#fff4c8"/>
+                <path class="star star-sparkle-2" d="M162 140 l1.1 3.2 3.2 1.1 -3.2 1.1 -1.1 3.2 -1.1 -3.2 -3.2 -1.1 3.2 -1.1z" fill="#fff4c8"/>
+              </g>
+
+              <!-- 流れ星（月をタップすると流れる） -->
+              <g class="shooting-star" id="shootingStar" aria-hidden="true">
+                <line x1="0" y1="0" x2="54" y2="0" stroke="url(#shootGrad)" stroke-width="2.4" stroke-linecap="round"/>
+                <circle cx="54" cy="0" r="2.6" fill="#ffffff"/>
+              </g>
+
+              <!-- 遠くの屋根のシルエット（夜の絵本らしさ） -->
+              <path class="window-hills" d="M30 182 Q75 168 115 178 T190 176 L190 202 L30 202 Z"/>
+            </g>
+
+            <!-- 窓の桟（十字） -->
+            <rect x="108" y="26" width="4" height="172" class="win-mullion"/>
+            <rect x="34" y="114" width="152" height="4" class="win-mullion"/>
+
+            <!-- 左のカーテン -->
+            <g class="curtain curtain-left">
+              <path d="M24 18 L72 18 Q62 72 52 118 Q64 156 58 202 L24 202 Z" class="curtain-main"/>
+              <path d="M36 18 Q32 76 38 124 Q33 162 36 202" fill="none" class="curtain-fold" stroke-width="3" stroke-linecap="round"/>
+              <path d="M52 18 Q48 72 45 118" fill="none" class="curtain-fold" stroke-width="2.4" stroke-linecap="round"/>
+              <!-- カーテンのタッセル紐 -->
+              <path d="M24 118 Q40 124 54 116" fill="none" class="curtain-tie" stroke-width="4" stroke-linecap="round"/>
+            </g>
+
+            <!-- 右のカーテン -->
+            <g class="curtain curtain-right">
+              <path d="M196 18 L148 18 Q158 72 168 118 Q156 156 162 202 L196 202 Z" class="curtain-main"/>
+              <path d="M184 18 Q188 76 182 124 Q187 162 184 202" fill="none" class="curtain-fold" stroke-width="3" stroke-linecap="round"/>
+              <path d="M168 18 Q172 72 175 118" fill="none" class="curtain-fold" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M196 118 Q180 124 166 116" fill="none" class="curtain-tie" stroke-width="4" stroke-linecap="round"/>
+            </g>
+
+            <!-- カーテンレール -->
+            <rect x="14" y="13" width="192" height="7" rx="3.5" class="curtain-rod"/>
+            <circle cx="14" cy="16.5" r="6" class="curtain-rod-end"/>
+            <circle cx="206" cy="16.5" r="6" class="curtain-rod-end"/>
+
+            <!-- 窓台（シル） -->
+            <rect x="18" y="198" width="184" height="12" rx="5" class="win-sill"/>
+            <!-- 窓台の小さな鉢植え -->
+            <g class="sill-plant" aria-hidden="true">
+              <ellipse cx="76" cy="184" rx="5" ry="9" transform="rotate(-18 76 184)" fill="#6a957e"/>
+              <ellipse cx="83" cy="182" rx="5" ry="10" transform="rotate(14 83 182)" fill="#7fb096"/>
+              <path d="M72 188 L88 188 L85 198 L75 198 Z" fill="#c7836c"/>
+            </g>
+          </svg>
+
+          <!-- タップできる月（流れ星ギミック） -->
+          <button type="button" class="moon-btn" id="moonBtn" aria-label="窓の月をタップして流れ星を流す" title="月をタップすると…">
+            <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
+              <circle class="moon-halo" cx="24" cy="24" r="20" fill="#fff4c8" opacity="0.16"/>
+              <path class="moon-shape" d="M29.5 10.5A13.5 13.5 0 1 0 38.5 33.5A11 11 0 1 1 29.5 10.5Z" fill="#fff4c8"/>
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
 
-    <!-- 下段の部屋ステージ：ベッド＋ナイトスタンド＋枕元のプレゼント箱 -->
+    <!-- 下段の部屋ステージ：ベッド＋枕元のプレゼント箱＋ナイトスタンド（ライト＆夜なべPC） -->
     <div class="room-stage">
-      <!-- ベッドとナイトスタンド -->
+      <!-- ベッド -->
       <div class="bed-zone">
         <!-- 寝言・朝の吹き出し -->
         <div class="speech-bubble" id="speechBubble" role="status" aria-live="polite">
@@ -242,53 +308,9 @@
             <rect x="312" y="170" width="14" height="22" rx="4" class="wood-dark"/>
           </svg>
         </button>
-
-        <!-- ナイトテーブルと暖色スタンドライト -->
-        <div class="nightstand-wrap" aria-hidden="true">
-          <!-- スタンドライトのぼんやりした暖色の光 -->
-          <div class="lamp-glow"></div>
-          <svg class="nightstand-svg" viewBox="0 0 124 188" width="124" height="188">
-            <!-- 床への影 -->
-            <ellipse cx="62" cy="178" rx="48" ry="7" fill="#0d1024" opacity="0.28"/>
-
-            <!-- スタンドライト -->
-            <g class="stand-lamp">
-              <!-- かさの下のやわらかい光の広がり -->
-              <path class="lamp-cone" d="M38 66 L86 66 L104 104 L20 104 Z" fill="#ffc27a" opacity="0.2"/>
-              <!-- 支柱 -->
-              <rect x="59" y="64" width="6" height="32" rx="3" class="lamp-stem"/>
-              <!-- 土台 -->
-              <ellipse cx="62" cy="96" rx="16" ry="5" class="lamp-base"/>
-              <!-- シェード（かさ） -->
-              <path d="M44 26 L80 26 L90 66 L34 66 Z" class="lamp-shade"/>
-              <!-- シェードの下縁の光 -->
-              <ellipse cx="62" cy="66" rx="28" ry="4.5" class="lamp-bulb-glow"/>
-              <!-- トップの小さなつまみ -->
-              <circle cx="62" cy="23" r="3.5" class="lamp-stem"/>
-            </g>
-
-            <!-- テーブル上の小さなマグカップ -->
-            <g class="bedside-mug">
-              <rect x="92" y="83" width="13" height="14" rx="3" fill="#d9c6b0"/>
-              <path d="M105 86 C110 86 110 94 105 94" fill="none" stroke="#d9c6b0" stroke-width="2.4" stroke-linecap="round"/>
-            </g>
-
-            <!-- ナイトテーブル本体 -->
-            <rect x="14" y="96" width="96" height="10" rx="4" class="wood-mid"/>
-            <rect x="20" y="106" width="84" height="54" rx="5" class="wood-dark"/>
-            <!-- 引き出し -->
-            <rect x="27" y="114" width="70" height="22" rx="4" class="wood-mid"/>
-            <circle cx="62" cy="125" r="3.6" fill="#dfbe6f"/>
-            <!-- 下の棚の隙間 -->
-            <rect x="27" y="141" width="70" height="13" rx="3" fill="#181529" opacity="0.35"/>
-            <!-- テーブルの脚 -->
-            <rect x="24" y="158" width="10" height="20" rx="3" class="wood-dark"/>
-            <rect x="90" y="158" width="10" height="20" rx="3" class="wood-dark"/>
-          </svg>
-        </div>
       </div>
 
-      <!-- 枕元のプレゼント箱の山＋次の夜の空き枠 -->
+      <!-- 枕元のプレゼント箱の山＋次の夜の空き枠（ベッドのヘッドボードすぐ横） -->
       <div class="gifts-zone" aria-label="枕元のプレゼント箱">
         <div class="gift-stack" id="giftStack">
           <!-- nights.js から動的にプレゼント箱を生成 -->
@@ -296,12 +318,156 @@
 
         <!-- 次の夜の分の点線空き枠 -->
         <div class="next-night-slot" aria-label="次の夜の分の空きスペース">
-          <svg class="slot-bow" viewBox="0 0 48 18" width="42" height="16" aria-hidden="true">
+          <svg class="slot-bow" viewBox="0 0 48 18" width="44" height="17" aria-hidden="true">
             <path d="M24 15 C14 15 8 7 15 4 C20 2 23 9 24 15 Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2.5"/>
             <path d="M24 15 C34 15 40 7 33 4 C28 2 25 9 24 15 Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2.5"/>
           </svg>
           <span class="slot-label">次の夜の分</span>
         </div>
+      </div>
+
+      <!-- ナイトテーブル＋暖色スタンドライト＋コンセントに繋がった夜なべノートPC -->
+      <div class="nightstand-wrap" aria-hidden="true">
+        <!-- スタンドライトの暖色の光 -->
+        <div class="lamp-glow"></div>
+        <!-- 夜なべノートPCの青白い光（夜だけ点灯） -->
+        <div class="laptop-glow"></div>
+        <svg class="nightstand-svg" viewBox="0 0 248 212" width="248" height="212">
+          <defs>
+            <clipPath id="laptopScreenClip">
+              <rect x="125" y="59" width="70" height="41" rx="2.5"/>
+            </clipPath>
+          </defs>
+
+          <!-- 壁のコンセントとノートPCへ伸びる電源ケーブル -->
+          <g class="wall-outlet-group">
+            <rect x="218" y="128" width="20" height="28" rx="3.5" class="outlet-plate" stroke-width="1.5"/>
+            <!-- 上の空き差し込み口 -->
+            <rect x="224" y="133" width="2" height="5" rx="0.8" class="outlet-slot"/>
+            <rect x="230" y="133" width="2" height="5" rx="0.8" class="outlet-slot"/>
+            <!-- 下の差し込み口とプラグ -->
+            <rect x="223" y="143" width="10" height="8" rx="2" class="outlet-plug"/>
+            <!-- コンセントからゆるく垂れてノートPC側面へ繋がるケーブル -->
+            <path class="power-cable" d="M228 151 C228 171 243 174 242 146 C241 124 232 108 205 108" fill="none" stroke-width="2.6" stroke-linecap="round"/>
+          </g>
+
+          <!-- 床への影 -->
+          <ellipse cx="119" cy="198" rx="102" ry="8" fill="#0d1024" opacity="0.28"/>
+
+          <!-- スタンドライト（左側） -->
+          <g class="stand-lamp">
+            <!-- かさの下のやわらかい光の広がり -->
+            <path class="lamp-cone" d="M30 74 L80 74 L100 113 L10 113 Z" fill="#ffc27a" opacity="0.22"/>
+            <!-- 支柱 -->
+            <rect x="52" y="72" width="6" height="35" rx="3" class="lamp-stem"/>
+            <!-- 土台 -->
+            <ellipse cx="55" cy="108" rx="17" ry="5" class="lamp-base"/>
+            <!-- シェード（かさ） -->
+            <path d="M36 33 L74 33 L84 74 L26 74 Z" class="lamp-shade"/>
+            <!-- シェードの下縁の光 -->
+            <ellipse cx="55" cy="74" rx="29" ry="4.5" class="lamp-bulb-glow"/>
+            <!-- トップの小さなつまみ -->
+            <circle cx="55" cy="29.5" r="3.6" class="lamp-stem"/>
+          </g>
+
+          <!-- テーブル上の小さなマグカップ -->
+          <g class="bedside-mug">
+            <rect x="89" y="98" width="13" height="14" rx="3" fill="#d9c6b0"/>
+            <path d="M102 101 C107 101 107 109 102 109" fill="none" stroke="#d9c6b0" stroke-width="2.4" stroke-linecap="round"/>
+          </g>
+
+          <!-- 夜なべノートパソコン（右側：夜だけ画面が光ってカタカタ動く、昼はスリープ） -->
+          <g class="bedside-laptop">
+            <!-- テーブル面への青白い反射光（夜のみ） -->
+            <ellipse class="laptop-table-glow" cx="160" cy="112" rx="46" ry="5.5" fill="#7be8ff"/>
+
+            <!-- カタカタ動いている気配の小さなリズム線（夜のみ） -->
+            <g class="katakata-marks" aria-hidden="true">
+              <path class="katakata-tick katakata-tick-1" d="M204 54 L210 49 M207 62 L214 60" stroke="#9beeff" stroke-width="1.8" stroke-linecap="round"/>
+              <path class="katakata-tick katakata-tick-2" d="M114 55 L108 50 M111 63 L105 61" stroke="#ffe29a" stroke-width="1.8" stroke-linecap="round"/>
+            </g>
+
+            <!-- 画面ベゼル -->
+            <rect x="120" y="54" width="80" height="51" rx="5" class="laptop-bezel"/>
+            <circle cx="160" cy="56.8" r="1.1" fill="#5b6385"/>
+
+            <!-- 画面の中身 -->
+            <g clip-path="url(#laptopScreenClip)">
+              <rect x="125" y="59" width="70" height="41" class="laptop-screen-bg"/>
+
+              <!-- 【夜】流れるコードと点滅カーソル -->
+              <g class="laptop-active">
+                <g class="laptop-code-track">
+                  <!-- コードブロック 1（高さ48px） -->
+                  <rect x="130" y="62" width="16" height="2.4" rx="1.2" fill="#8ec5ff"/>
+                  <rect x="149" y="62" width="22" height="2.4" rx="1.2" fill="#ffd98a"/>
+                  <rect x="135" y="68" width="28" height="2.4" rx="1.2" fill="#7de6c9"/>
+                  <rect x="166" y="68" width="14" height="2.4" rx="1.2" fill="#e0ecff"/>
+                  <rect x="135" y="74" width="12" height="2.4" rx="1.2" fill="#ff9b8a"/>
+                  <rect x="150" y="74" width="32" height="2.4" rx="1.2" fill="#c8b6ff"/>
+                  <rect x="140" y="80" width="24" height="2.4" rx="1.2" fill="#7de6c9"/>
+                  <rect x="167" y="80" width="18" height="2.4" rx="1.2" fill="#ffd98a"/>
+                  <rect x="135" y="86" width="38" height="2.4" rx="1.2" fill="#8ec5ff"/>
+                  <rect x="130" y="92" width="18" height="2.4" rx="1.2" fill="#ff9b8a"/>
+                  <rect x="151" y="92" width="20" height="2.4" rx="1.2" fill="#e0ecff"/>
+                  <rect x="135" y="98" width="30" height="2.4" rx="1.2" fill="#7de6c9"/>
+                  <rect x="130" y="104" width="14" height="2.4" rx="1.2" fill="#c8b6ff"/>
+                  <rect x="147" y="104" width="26" height="2.4" rx="1.2" fill="#ffd98a"/>
+
+                  <!-- コードブロック 2（シームレス循環用：+48px） -->
+                  <rect x="130" y="110" width="16" height="2.4" rx="1.2" fill="#8ec5ff"/>
+                  <rect x="149" y="110" width="22" height="2.4" rx="1.2" fill="#ffd98a"/>
+                  <rect x="135" y="116" width="28" height="2.4" rx="1.2" fill="#7de6c9"/>
+                  <rect x="166" y="116" width="14" height="2.4" rx="1.2" fill="#e0ecff"/>
+                  <rect x="135" y="122" width="12" height="2.4" rx="1.2" fill="#ff9b8a"/>
+                  <rect x="150" y="122" width="32" height="2.4" rx="1.2" fill="#c8b6ff"/>
+                  <rect x="140" y="128" width="24" height="2.4" rx="1.2" fill="#7de6c9"/>
+                  <rect x="167" y="128" width="18" height="2.4" rx="1.2" fill="#ffd98a"/>
+                  <rect x="135" y="134" width="38" height="2.4" rx="1.2" fill="#8ec5ff"/>
+                  <rect x="130" y="140" width="18" height="2.4" rx="1.2" fill="#ff9b8a"/>
+                  <rect x="151" y="140" width="20" height="2.4" rx="1.2" fill="#e0ecff"/>
+                  <rect x="135" y="146" width="30" height="2.4" rx="1.2" fill="#7de6c9"/>
+                  <rect x="130" y="152" width="14" height="2.4" rx="1.2" fill="#c8b6ff"/>
+                  <rect x="147" y="152" width="26" height="2.4" rx="1.2" fill="#ffd98a"/>
+                </g>
+                <!-- 下部の入力カーソル -->
+                <rect class="laptop-cursor" x="172" y="93" width="3.5" height="5" rx="0.8" fill="#fff4c8"/>
+                <!-- ガラスのさりげない斜めハイライト -->
+                <polygon points="125,59 148,59 132,100 125,100" fill="#ffffff" opacity="0.06"/>
+              </g>
+
+              <!-- 【昼・スリープ中】暗い画面に控えめなスリープ表示 -->
+              <g class="laptop-sleep">
+                <polygon points="125,59 152,59 135,100 125,100" fill="#ffffff" opacity="0.05"/>
+                <path d="M161 73 A6.5 6.5 0 1 0 166 84 A5.2 5.2 0 1 1 161 73 Z" fill="#7d849e" opacity="0.5"/>
+              </g>
+            </g>
+
+            <!-- キーボードベース -->
+            <path d="M115 105 L205 105 L211 110 L109 110 Z" class="laptop-deck"/>
+            <rect x="109" y="109.5" width="102" height="3.5" rx="1.8" class="laptop-base-edge"/>
+            <!-- さりげないキートップの並び -->
+            <line x1="124" y1="107.6" x2="196" y2="107.6" stroke="#7c84a8" stroke-width="1.4" stroke-dasharray="4 2.5" opacity="0.65"/>
+            <!-- 電源・スリープLED -->
+            <circle class="laptop-led" cx="198" cy="111.2" r="1.5"/>
+          </g>
+
+          <!-- ナイトテーブル本体（幅広タイプ） -->
+          <rect x="14" y="112" width="208" height="11" rx="4" class="wood-mid"/>
+          <rect x="22" y="123" width="192" height="54" rx="5" class="wood-dark"/>
+          <!-- 左右の引き出し -->
+          <rect x="30" y="131" width="84" height="21" rx="4" class="wood-mid"/>
+          <circle cx="72" cy="141.5" r="3.4" fill="#dfbe6f"/>
+          <rect x="122" y="131" width="84" height="21" rx="4" class="wood-mid"/>
+          <circle cx="164" cy="141.5" r="3.4" fill="#dfbe6f"/>
+          <!-- 下の棚と小さな積読本 -->
+          <rect x="30" y="157" width="176" height="14" rx="3" fill="#181529" opacity="0.35"/>
+          <rect x="38" y="165" width="38" height="5" rx="1.5" fill="#7e9db5"/>
+          <rect x="42" y="160.5" width="30" height="4.5" rx="1.5" fill="#d99a8c"/>
+          <!-- テーブルの脚 -->
+          <rect x="28" y="176" width="11" height="22" rx="3" class="wood-dark"/>
+          <rect x="197" y="176" width="11" height="22" rx="3" class="wood-dark"/>
+        </svg>
       </div>
     </div>
 

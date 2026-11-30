@@ -2,6 +2,8 @@
 // 丸いアイコンにイメージカラーの背景＋ゆるい顔（目・口・ほっぺ）＋モチーフ絵文字を頭に載せる。
 // 表情は好感度や状態に応じて normal（普通）／happy（にこ）／love（ハート目）／pout（むっ）の4種類。
 (function () {
+  let gradSeq = 0;
+
   // HTMLエスケープ
   function esc(str) {
     return String(str == null ? "" : str)
@@ -95,10 +97,11 @@
       mouthSvg = `<path d="M53 74 Q60 79 67 74" stroke="#2d2a32" stroke-width="3.2" stroke-linecap="round" fill="none"/>`;
     }
 
+    const gradId = `avGloss_${++gradSeq}`;
     return `
       <svg class="pref-avatar mood-${esc(mood)}" viewBox="0 0 120 124" width="${size}" height="${size}" aria-hidden="true" focusable="false">
         <defs>
-          <radialGradient id="avGloss_${esc(pref ? pref.id : "x")}_${size}" cx="32%" cy="24%" r="72%">
+          <radialGradient id="${gradId}" cx="32%" cy="24%" r="72%">
             <stop offset="0%" stop-color="#ffffff" stop-opacity="0.42"/>
             <stop offset="55%" stop-color="#ffffff" stop-opacity="0.06"/>
             <stop offset="100%" stop-color="#2d2a32" stop-opacity="0.10"/>
@@ -108,7 +111,7 @@
         <circle cx="60" cy="66" r="51" fill="#ffffff" stroke="rgba(45,42,50,0.08)" stroke-width="2"/>
         <!-- イメージカラー背景 -->
         <circle cx="60" cy="66" r="46" fill="${esc(bg)}"/>
-        <circle cx="60" cy="66" r="46" fill="url(#avGloss_${esc(pref ? pref.id : "x")}_${size})"/>
+        <circle cx="60" cy="66" r="46" fill="url(#${gradId})"/>
         <!-- ゆるい白フェイスクリーム -->
         <ellipse cx="60" cy="68" rx="35" ry="31" fill="#fffaf3" opacity="${silhouette ? "0.65" : "0.92"}"/>
         ${cheeksSvg}
@@ -117,7 +120,7 @@
         ${extraSvg}
         <!-- 頭に載せるご当地モチーフバッジ -->
         <circle cx="60" cy="22" r="17" fill="#fff8ef" stroke="${esc(bg)}" stroke-width="3"/>
-        <text x="60" y="29" font-size="21" text-anchor="middle" dominant-baseline="auto">${esc(motif)}</text>
+        <text x="60" y="23" font-size="21" text-anchor="middle" dominant-baseline="central">${esc(motif)}</text>
       </svg>
     `;
   }
@@ -136,7 +139,7 @@
         <path d="M70 60 Q76 53 82 60" stroke="#2d2a32" stroke-width="3.4" stroke-linecap="round" fill="none"/>
         <path d="M52 73 Q60 81 68 73" stroke="#2d2a32" stroke-width="3.2" stroke-linecap="round" fill="none"/>
         <circle cx="60" cy="22" r="16" fill="#fff8ef" stroke="#ff6f61" stroke-width="3"/>
-        <text x="60" y="28" font-size="16" font-weight="700" fill="#ff6f61" text-anchor="middle">${esc(initial)}</text>
+        <text x="60" y="22.5" font-size="16" font-weight="700" fill="#ff6f61" text-anchor="middle" dominant-baseline="central">${esc(initial)}</text>
       </svg>
     `;
   }
