@@ -478,6 +478,10 @@
 
   function openOverlay(html, closable = false) {
     clearToasts();
+    if (isDebugMode() && debugOpen) {
+      debugOpen = false;
+      renderDebugBar();
+    }
     elOverlay.innerHTML = html;
     elOverlay.hidden = false;
     elOverlay.onclick = (e) => {
