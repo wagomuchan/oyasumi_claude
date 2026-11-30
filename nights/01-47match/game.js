@@ -54,7 +54,8 @@
     likes: p.likes || "ご飯がおいしい",
     ng: p.ng || "無関心",
     gobi: p.gobi || "",
-    baseLike: typeof p.baseLike === "number" ? p.baseLike : 0.6,
+    hello: p.hello || "",
+    baseLike: typeof p.baseLike === "number" ? p.baseLike : 0.33,
     neighbors: Array.isArray(p.neighbors) ? p.neighbors : [],
     rival: p.rival || null,
     products: Array.isArray(p.products) && p.products.length ? p.products : ["ご当地名産品"],
@@ -295,6 +296,9 @@
       matches: {},
       inventory: [],
       jealousyCountToday: 0,
+      lastLikedPrefId: null,
+      passStreak: {},
+      seenSecrets: [],
       finished: null
     };
   }
@@ -330,6 +334,12 @@
     }
     if (merged.selectedDatePrefId && !validMatches[merged.selectedDatePrefId]) {
       merged.selectedDatePrefId = null;
+    }
+    if (!merged.passStreak || typeof merged.passStreak !== "object") {
+      merged.passStreak = {};
+    }
+    if (!Array.isArray(merged.seenSecrets)) {
+      merged.seenSecrets = [];
     }
     return merged;
   }
@@ -437,7 +447,7 @@
     elToastLayer.innerHTML = "";
   }
 
-  function showToast(text, tone = "") {
+  function showToast(text, tone = "", duration = 2400) {
     clearToasts();
     const div = document.createElement("div");
     div.className = `toast ${tone}`;
@@ -446,11 +456,11 @@
     toastTimer = setTimeout(() => {
       div.style.transition = "opacity 0.25s ease, transform 0.25s ease";
       div.style.opacity = "0";
-      div.style.transform = "translateY(6px)";
+      div.style.transform = "translateY(-8px)";
       setTimeout(() => {
         if (div.parentNode) div.remove();
       }, 260);
-    }, 2200);
+    }, duration);
   }
 
   function triggerShake() {
@@ -502,6 +512,7 @@
     if (!state.registered) {
       elReg.hidden = false;
       elMain.hidden = true;
+      elToastLayer.classList.remove("below-banner");
       renderRegisterScreen();
     } else {
       elReg.hidden = true;
@@ -670,6 +681,7 @@
   function renderDayBanner() {
     if (state.finished) {
       elDayBanner.hidden = false;
+      elToastLayer.classList.add("below-banner");
       elDayBanner.className = "day-banner gold";
       elDayBanner.innerHTML = `
         <span>${state.finished.type === "married" ? "💍 結婚エンディング達成！" : "🌙 30日間の婚活が終了しました"}</span>
@@ -687,6 +699,7 @@
 
     if (state.day >= MAX_DAYS) {
       elDayBanner.hidden = false;
+      elToastLayer.classList.add("below-banner");
       elDayBanner.className = "day-banner gold";
       elDayBanner.innerHTML = `
         <span>💍 最終日！好感度に関係なくプロポーズOK</span>
@@ -698,6 +711,7 @@
 
     if (state.ap <= 0) {
       elDayBanner.hidden = false;
+      elToastLayer.classList.add("below-banner");
       elDayBanner.className = "day-banner";
       elDayBanner.innerHTML = `
         <span>🌙 今日の行動（3/3）完了！</span>
@@ -708,6 +722,7 @@
     }
 
     elDayBanner.hidden = true;
+    elToastLayer.classList.remove("below-banner");
     elDayBanner.innerHTML = "";
   }
 
@@ -761,6 +776,7 @@
 
   function renderTabContent() {
     elTabContent.scrollTop = 0;
+    elTabContent.classList.toggle("is-discover", state.tab === "discover");
     if (state.tab === "discover") renderDiscoverTab();
     else if (state.tab === "talk") renderTalkTab();
     else if (state.tab === "date") renderDateTab();
@@ -912,6 +928,7 @@
           <div class="swipe-stamp like" id="stamp-like">いいね！</div>
           <div class="swipe-stamp pass" id="stamp-pass">パス</div>
           <div class="swipe-stamp super" id="stamp-super">スーパーいいね！</div>
+          <div class="swipe-stamp miss" id="stamp-miss">既読スルー…</div>
         `}
         <div class="card-hero">
           <div class="card-hero-bg" style="background: linear-gradient(135deg, ${esc(pref.color)} 0%, transparent 90%);"></div>
@@ -1046,6 +1063,215 @@
     card.addEventListener("pointercancel", finishDrag);
   }
 
+  function formatHello(pref, isSuper = false) {
+    const playerName = state.player.name || "旅人";
+    const raw = pref.hello
+      ? pref.hello.replace(/\{name\}/g, playerName)
+      : `マッチありがとう！${playerName}さん、これからよろしくね！`;
+    return isSuper ? `⭐スーパーいいねありがとう！ ${raw}` : raw;
+  }
+
+  function calcMatchProb(pref, isSuper) {
+    let prob = pref.baseLike;
+    if (likesMatches(pref, state.player.favType)) prob += 0.14;
+    if (state.player.homeId === pref.id) prob += 0.18;
+    else if (pref.neighbors.includes(state.player.homeId)) prob += 0.10;
+    else if (getRivals(pref).includes(state.player.homeId)) prob -= 0.12;
+    if (isSuper) prob += 0.48;
+    return clamp(prob, 0.10, 0.95);
+  }
+
+  function getRejectStampLabel(msg) {
+    if (msg.includes("検問")) return "🚧 検問中…";
+    if (msg.includes("通過")) return "🚅 通過されました";
+    if (msg.includes("書類")) return "📄 書類不備…";
+    if (msg.includes("保留")) return "⏳ 無期限保留…";
+    if (msg.includes("ふるさと納税")) return "📦 まず納税から";
+    if (msg.includes("祭り")) return "🏮 祭り準備中…";
+    return "💬 既読スルー…";
+  }
+
+  // 隠しネタ判定（いいね・スーパーいいね時）
+  function checkLikeSecret(pref, isSuper) {
+    const prevId = state.lastLikedPrefId;
+    // ① 鳥取＆島根を続けて♡すると名前を取り違えた通知
+    if (prevId === "tottori" && pref.id === "shimane") {
+      return {
+        kicker: "🥚 隠しネタ：鳥取⇔島根 取り違え通知！",
+        title: "島根県（？）から緊急確認",
+        text: "「ちょっと待って、さっき鳥取と間違えて♡押してない！？ 砂丘がある右が鳥取、出雲大社がある左が島根だわね！ 地図で確認して！」",
+        mood: "pout"
+      };
+    }
+    if (prevId === "shimane" && pref.id === "tottori") {
+      return {
+        kicker: "🥚 隠しネタ：島根⇔鳥取 取り違え通知！",
+        title: "鳥取県（？）から緊急確認",
+        text: "「今『島根とまとめて♡しとこ』って思ったでしょ！？ こっちは砂丘の鳥取だで！ 似てるけど別の県なんだからねっ！」",
+        mood: "pout"
+      };
+    }
+    // ② 東京にスーパーいいね → 1200万人行列をVIPごぼう抜き
+    if (pref.id === "tokyo" && isSuper) {
+      return {
+        kicker: "🥚 隠しネタ：東京VIP優先レーン！",
+        title: "12,000,000人をごぼう抜き",
+        text: "スーパーいいねの力で『東京都マッチ待ち 12,000,000人』の待機列をグリーン車レーンで一気に追い抜きました！",
+        mood: "happy"
+      };
+    }
+    // ③ 埼玉と千葉を続けて♡ → 関東仁義なき戦い
+    if ((prevId === "saitama" && pref.id === "chiba") || (prevId === "chiba" && pref.id === "saitama")) {
+      return {
+        kicker: "🥚 隠しネタ：埼玉vs千葉 バチバチ通知！",
+        title: "関東の平和が揺らいでいます",
+        text: "「ちょっと待って、埼玉と千葉を続けて♡するとか正気！？ 海があるかないかで今すぐ決着つけようか！？」",
+        mood: "pout"
+      };
+    }
+    // ④ 自分の出身県に♡ → 実家にプロポーズツッコミ（周回1回）
+    if (pref.id === state.player.homeId && !state.seenSecrets.includes("own_home")) {
+      state.seenSecrets.push("own_home");
+      return {
+        kicker: "🥚 隠しネタ：地元愛が重すぎる！",
+        title: "実家にアプローチ！？",
+        text: `「えっ、${pref.name}って${state.player.name}さんの出身地じゃん！？ 実家と結婚する気なの？ 親御さんもびっくりだわ！」`,
+        mood: "happy"
+      };
+    }
+    return null;
+  }
+
+  function showSecretModal(secret, pref, extraMissMsg = "") {
+    window.Sound.jealousy();
+    openOverlay(`
+      <div class="modal-card secret-modal">
+        <div class="modal-kicker" style="background:var(--gold-soft);color:#8a5600;">${esc(secret.kicker)}</div>
+        <h2 class="modal-title">${esc(secret.title)}</h2>
+        <div class="modal-avatars">
+          ${window.Avatar.renderPrefAvatar(pref, { size: 82, mood: secret.mood || "pout" })}
+        </div>
+        <div class="quote-box">${esc(secret.text)}</div>
+        ${extraMissMsg ? `<p class="modal-sub" style="margin-bottom:8px;font-size:12px;">※ なおマッチ判定は不成立（${esc(extraMissMsg)}）</p>` : ""}
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="secret-ok-btn">くすっと笑って閉じる</button>
+        </div>
+      </div>
+    `, true);
+    elOverlay.querySelector("#secret-ok-btn").onclick = () => {
+      window.Sound.tap();
+      closeOverlay();
+    };
+  }
+
+  // 隠しネタ：同じ県に3回連続✕すると恨み節が届く
+  function buildGrudgeLine(pref) {
+    const name = state.player.name || "きみ";
+    const special = {
+      kyoto: `「3回も素通りしはるなんて、${name}はんはずいぶんお忙しいんどすなぁ…（もうぶぶ漬けも出しませんえ）」`,
+      osaka: `「おい${name}！ 3連続✕ってどういうこっちゃねん！ こっちは渾身のボケ待機しとったんやぞ！」`,
+      tokyo: `「へぇ、東京を3回連続でスルーするんだ？ なかなか見る目ある…いや、ちょっと悔しいかな。」`,
+      saitama: `「また✕かよ！『どうせ何もないんでしょ』って顔に書いてあったぞ、${name}さん…！」`,
+      tottori: `「ただでさえ人口少ないのに、${name}さんまで3回連続で✕するなんて…砂丘で体育座りしとくわ…」`,
+      shimane: `「3回も✕されただわね…出雲の神様にこっそり言いつけておこうかな…」`,
+      hokkaido: `「3連続パスとは度胸あるっしょ、${name}さん！ 広い心で許すけど、次はないべさ！」`,
+      kagawa: `「3回もスルーするなんて、うどんのコシが抜けるくらいショックやけん…」`,
+      okinawa: `「3回連続✕はさすがにうちなータイムでも傷つくさぁ〜、${name}さん…」`
+    };
+    if (special[pref.id]) return special[pref.id];
+    const gobiHint = pref.gobi ? `（${pref.gobi.split("／")[0]}）` : "";
+    return `「ねえ${name}さん、私に3回連続で✕したよね？ 画面の向こうでちゃんと数えてるんだからね…！${gobiHint}」`;
+  }
+
+  function showPassGrudgeModal(pref) {
+    window.Sound.jealousy();
+    triggerShake();
+    openOverlay(`
+      <div class="modal-card jealousy-modal">
+        <div class="modal-kicker" style="background:var(--danger-soft);color:#b72838;">🥚 隠しネタ：3連続✕の恨み節！</div>
+        <h2 class="modal-title">${esc(pref.name)}から<br>恨み節が届きました</h2>
+        <div class="modal-avatars">
+          ${window.Avatar.renderPrefAvatar(pref, { size: 84, mood: "pout" })}
+        </div>
+        <div class="quote-box">${esc(buildGrudgeLine(pref))}</div>
+        <p class="modal-sub" style="margin-bottom:8px;">
+          ※ ${esc(pref.name)}のプロフィールを3回続けてスルーすると届きます。次は優しくしてあげてね。
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="grudge-ok-btn">ごめんなさい…</button>
+        </div>
+      </div>
+    `, true);
+    elOverlay.querySelector("#grudge-ok-btn").onclick = () => {
+      window.Sound.tap();
+      closeOverlay();
+    };
+  }
+
+  // 隠しネタ：東京にいいねすると「マッチ待ち 12,000,000人」の順番待ちになる
+  function showTokyoQueueModal(pref, card, secretNote) {
+    window.Sound.message();
+    openOverlay(`
+      <div class="modal-card secret-modal">
+        <div class="modal-kicker" style="background:var(--gold-soft);color:#8a5600;">🥚 隠しネタ：首都の洗礼</div>
+        <h2 class="modal-title">東京都 マッチング順番待ち</h2>
+        <div class="modal-avatars">
+          ${window.Avatar.renderPrefAvatar(pref, { size: 78, mood: "normal" })}
+        </div>
+        <div class="tokyo-queue-box">
+          <div class="tokyo-queue-label">ただいま大変混み合っております</div>
+          <div class="tokyo-queue-num" id="tokyo-q-num">マッチ待ち 12,000,000人</div>
+          <div class="tokyo-queue-eta" id="tokyo-q-eta">予想待ち時間：約38年4ヶ月</div>
+          <div class="tokyo-queue-bar"><div class="tokyo-queue-bar-fill" id="tokyo-q-fill"></div></div>
+        </div>
+        <p class="modal-sub" id="tokyo-q-sub" style="margin-bottom:8px;">
+          ※ 東京は人気すぎて常に大行列です（⭐スーパーいいねなら優先レーンで並ばず突撃できます）。
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="tokyo-q-wait">このまま並んで待つ（気合）</button>
+          <button type="button" class="btn-secondary" id="tokyo-q-leave">諦めて列を離れる</button>
+        </div>
+      </div>
+    `);
+
+    const waitBtn = elOverlay.querySelector("#tokyo-q-wait");
+    const leaveBtn = elOverlay.querySelector("#tokyo-q-leave");
+
+    waitBtn.onclick = () => {
+      waitBtn.disabled = true;
+      leaveBtn.disabled = true;
+      window.Sound.tap();
+      const numEl = elOverlay.querySelector("#tokyo-q-num");
+      const etaEl = elOverlay.querySelector("#tokyo-q-eta");
+      const fillEl = elOverlay.querySelector("#tokyo-q-fill");
+      const subEl = elOverlay.querySelector("#tokyo-q-sub");
+      if (numEl) numEl.textContent = "マッチ待ち 11,999,999人";
+      if (etaEl) etaEl.textContent = "1人進んだ！（残り 約38年4ヶ月）";
+      if (fillEl) fillEl.style.width = "4%";
+      if (subEl) subEl.textContent = "満員電車並みの待機列に揉まれています…";
+
+      setTimeout(() => {
+        closeOverlay();
+        const tokyoNote = secretNote || {
+          kicker: "🥚 隠しネタ：奇跡のキャンセル枠！",
+          title: "12,000,000人待ちを突破！",
+          text: "奇跡的に前の11,999,999人が全員終電を逃したため、あなたの順番が回ってきました！"
+        };
+        finishLikeOutcome(pref, card, false, tokyoNote, "満員電車並みの待機列から押し出されました…（残り11,999,999人）");
+      }, 520);
+    };
+
+    leaveBtn.onclick = () => {
+      window.Sound.miss();
+      closeOverlay();
+      state.deck.shift();
+      isSwipingCard = false;
+      saveState();
+      render();
+      showToast("🏙️ 東京都：12,000,000人の行列からそっと離脱しました…", "miss", 2600);
+    };
+  }
+
   function triggerCardDecision(action) {
     if (isSwipingCard) return;
     const deck = getAvailableDeck();
@@ -1066,69 +1292,135 @@
     }
 
     isSwipingCard = true;
-    card.classList.add("animating");
 
     if (action === "pass") {
+      card.classList.add("animating");
       window.Sound.swipePass();
       const sp = card.querySelector("#stamp-pass");
       if (sp) sp.style.opacity = "1";
       card.style.transform = "translate3d(-440px, 34px, 0) rotate(-22deg)";
       card.style.opacity = "0";
-    } else if (action === "super") {
-      window.Sound.superLike();
-      const ss = card.querySelector("#stamp-super");
-      if (ss) ss.style.opacity = "1";
-      card.style.transform = "translate3d(0, -460px, 0) scale(1.04)";
-      card.style.opacity = "0";
-    } else {
-      window.Sound.swipeLike();
-      const sl = card.querySelector("#stamp-like");
-      if (sl) sl.style.opacity = "1";
-      card.style.transform = "translate3d(440px, 34px, 0) rotate(22deg)";
-      card.style.opacity = "0";
+
+      // 同じ県に3回連続✕で恨み節（隠しネタ）
+      state.passStreak[pref.id] = (state.passStreak[pref.id] || 0) + 1;
+      let grudgePref = null;
+      if (state.passStreak[pref.id] >= 3) {
+        state.passStreak[pref.id] = 0;
+        grudgePref = pref;
+      }
+
+      setTimeout(() => {
+        state.deck.shift();
+        isSwipingCard = false;
+        saveState();
+        render();
+        if (grudgePref) {
+          showPassGrudgeModal(grudgePref);
+        }
+      }, 280);
+      return;
     }
 
-    setTimeout(() => {
-      state.deck.shift();
-      if (action === "super") {
-        state.superLikeUsedToday = true;
-      }
+    const isSuper = action === "super";
+    const secretNote = checkLikeSecret(pref, isSuper);
+    state.passStreak[pref.id] = 0;
+    state.lastLikedPrefId = pref.id;
 
-      if (action === "like" || action === "super") {
-        evaluateMatch(pref, action === "super");
-      }
+    // 隠しネタ：東京に通常いいねすると「マッチ待ち 12,000,000人」の順番待ち
+    if (!isSuper && pref.id === "tokyo") {
+      card.classList.remove("dragging");
+      card.style.transform = "translate3d(0, 0, 0) rotate(0deg)";
+      const sl = card.querySelector("#stamp-like");
+      if (sl) sl.style.opacity = "0";
+      showTokyoQueueModal(pref, card, secretNote);
+      return;
+    }
 
-      isSwipingCard = false;
-      saveState();
-      render();
-    }, 280);
+    finishLikeOutcome(pref, card, isSuper, secretNote);
   }
 
-  function evaluateMatch(pref, isSuper) {
-    let prob = pref.baseLike;
-    if (likesMatches(pref, state.player.favType)) prob += 0.22;
-    if (state.player.homeId === pref.id) prob += 0.25;
-    else if (pref.neighbors.includes(state.player.homeId)) prob += 0.16;
-    else if (getRivals(pref).includes(state.player.homeId)) prob -= 0.18;
-    if (isSuper) prob += 0.45;
-    prob = clamp(prob, 0.12, 0.99);
+  function finishLikeOutcome(pref, card, isSuper, secretNote = null, customRejectMsg = null) {
+    const prob = calcMatchProb(pref, isSuper);
+    const matched = Math.random() <= prob;
 
-    if (Math.random() <= prob) {
-      createMatch(pref, isSuper);
-      showMatchOverlay(pref, isSuper);
+    if (matched) {
+      card.classList.add("animating");
+      if (isSuper) {
+        window.Sound.superLike();
+        const ss = card.querySelector("#stamp-super");
+        if (ss) ss.style.opacity = "1";
+        card.style.transform = "translate3d(0, -460px, 0) scale(1.04)";
+        card.style.opacity = "0";
+      } else {
+        window.Sound.swipeLike();
+        const sl = card.querySelector("#stamp-like");
+        if (sl) sl.style.opacity = "1";
+        card.style.transform = "translate3d(440px, 34px, 0) rotate(22deg)";
+        card.style.opacity = "0";
+      }
+
+      setTimeout(() => {
+        state.deck.shift();
+        if (isSuper) state.superLikeUsedToday = true;
+        createMatch(pref, isSuper);
+        isSwipingCard = false;
+        saveState();
+        render();
+        showMatchOverlay(pref, isSuper, secretNote);
+      }, 280);
     } else {
+      // 断られたときの「既読スルーされました」しょんぼり演出
+      const msg = customRejectMsg || pick(COMMON.rejects);
       window.Sound.miss();
-      const msg = pick(COMMON.rejects);
-      showToast(`${pref.name}：${msg}`);
+
+      card.classList.remove("dragging", "animating");
+      card.style.transform = "";
+      card.style.opacity = "";
+
+      const sl = card.querySelector("#stamp-like");
+      const sp = card.querySelector("#stamp-pass");
+      const ss = card.querySelector("#stamp-super");
+      const sm = card.querySelector("#stamp-miss");
+      if (sl) sl.style.opacity = "0";
+      if (sp) sp.style.opacity = "0";
+      if (ss) ss.style.opacity = "0";
+      if (sm) {
+        sm.textContent = getRejectStampLabel(msg);
+        sm.style.opacity = "1";
+      }
+
+      // カード上のアバターをむっ顔にし、しょんぼり字幕を付けて下に沈んでいく
+      const heroAvatar = card.querySelector(".card-hero .pref-avatar");
+      if (heroAvatar) {
+        heroAvatar.outerHTML = window.Avatar.renderPrefAvatar(pref, { size: 84, mood: "pout" });
+      }
+      const cap = document.createElement("div");
+      cap.className = "reject-caption";
+      cap.textContent = `${pref.name}：${msg}`;
+      card.appendChild(cap);
+
+      void card.offsetWidth;
+      card.classList.add("rejected-droop");
+
+      setTimeout(() => {
+        state.deck.shift();
+        if (isSuper) state.superLikeUsedToday = true;
+        isSwipingCard = false;
+        saveState();
+        render();
+        if (secretNote && !customRejectMsg) {
+          showSecretModal(secretNote, pref, msg);
+        } else {
+          showToast(`💔 ${pref.name}：${msg}`, "miss", 2800);
+        }
+      }, 640);
     }
   }
 
   function createMatch(pref, isSuper = false) {
     if (state.matches[pref.id]) return state.matches[pref.id];
     const startAff = isSuper ? 22 : 10;
-    const greeting = isSuper
-      ? `スーパーいいねありがとう！${state.player.name}さん、すごく気になっちゃった！${pref.gobi ? `（${pref.gobi}）` : ""}`
-      : `マッチありがとう！${state.player.name}さん、これからよろしくね！`;
+    const greeting = formatHello(pref, isSuper);
 
     state.matches[pref.id] = {
       id: pref.id,
@@ -1150,8 +1442,9 @@
     return state.matches[pref.id];
   }
 
-  function showMatchOverlay(pref, isSuper) {
+  function showMatchOverlay(pref, isSuper, secretNote = null) {
     window.Sound.match();
+    const helloPreview = formatHello(pref, isSuper);
     openOverlay(`
       ${buildParticlesHtml("hearts")}
       <div class="modal-card match-modal">
@@ -1162,10 +1455,13 @@
           <span class="modal-heart-bridge">♥</span>
           ${window.Avatar.renderPrefAvatar(pref, { size: 84, mood: "love" })}
         </div>
-        <p class="modal-sub">
-          ${esc(pref.name)}（${esc(pref.home)}）もあなたに「いいね！」を返しました！<br>
-          さっそくトークで距離を縮めよう。
-        </p>
+        <div class="quote-box" style="font-size:12.5px;">「${esc(helloPreview)}」</div>
+        ${secretNote ? `
+          <div class="secret-banner">
+            <strong>${esc(secretNote.kicker)}</strong>
+            ${esc(secretNote.text)}
+          </div>
+        ` : ""}
         <div class="modal-actions">
           <button type="button" class="btn-primary" id="match-go-talk">すぐトークする</button>
           <button type="button" class="btn-secondary" id="match-keep-swipe">さがすを続ける</button>
@@ -1777,9 +2073,7 @@
         <div class="modal-avatars">
           ${window.Avatar.renderPrefAvatar(pref, { size: 84, mood: m.affection >= 70 ? "love" : "happy" })}
         </div>
-        <div class="story-box">
-          ${esc(spot.text)}
-        </div>
+        <div class="story-box">${esc(spot.text)}</div>
         <div class="quote-box" style="text-align:left;font-size:12px;">
           🌀 ハプニング：${esc(happText)}
         </div>
