@@ -125,7 +125,7 @@
     const topics = normalizeTopics(raw.topics || raw.commonTopics || []);
     const rawHapp = raw.happenings || raw.dateHappenings || [];
     const happenings = Array.isArray(rawHapp) && rawHapp.length ? rawHapp : fallbackHappenings;
-    const rawRej = raw.rejects || raw.noMatch || raw.missMessages || raw.swipeMiss || raw.swipeRejects || raw.unmatched || [];
+    const rawRej = raw.noMatchMessages || raw.rejects || raw.noMatch || raw.missMessages || raw.swipeMiss || raw.swipeRejects || raw.unmatched || [];
     const rejects = Array.isArray(rawRej) && rawRej.length ? rawRej : fallbackRejects;
 
     // 独身エンディングの柔軟な取り込み
@@ -156,14 +156,14 @@
       }
     }
 
-    // 称号の取り込み
+    // 称号の取り込み（type/need 形式と min/name 形式の両対応）
     const fallbackTitles = [
-      { min: 0, name: "県境の旅人" },
-      { min: 1, name: "ご当地の新婚さん" },
-      { min: 5, name: "地方創生モテ達人" },
-      { min: 15, name: "全国区のモテ王" },
-      { min: 30, name: "列島を射止める者" },
-      { min: 47, name: "日本と結婚した人" }
+      { type: "met", need: 0, name: "県境の旅人" },
+      { type: "married", need: 1, name: "県民の伴侶" },
+      { type: "married", need: 5, name: "広域連合の恋人" },
+      { type: "married", need: 15, name: "列島横断モテマスター" },
+      { type: "married", need: 30, name: "ご当地ウエディング職人" },
+      { type: "married", need: 47, name: "日本と結婚した人" }
     ];
     let titles = fallbackTitles;
     const rawTitles = raw.titles || raw.ranks;
@@ -171,9 +171,10 @@
       const parsed = rawTitles
         .map((it) => {
           if (typeof it === "string") return null;
-          const min = typeof it.min === "number" ? it.min : (typeof it.count === "number" ? it.count : 0);
+          const type = it.type || "married";
+          const need = typeof it.need === "number" ? it.need : (typeof it.min === "number" ? it.min : (typeof it.count === "number" ? it.count : 0));
           const name = it.name || it.title || it.label || "";
-          return name ? { min, name } : null;
+          return name ? { type, need, name, cond: it.cond || "" } : null;
         })
         .filter(Boolean);
       if (parsed.length) titles = parsed;
@@ -369,18 +370,27 @@
 
   function getCurrentTitle() {
     const stats = getZukanStats();
+    const singleCount = Number(zukan.__singleEndings || 0);
     // 47県すべてと結婚したら最上位称号
     if (stats.total >= 47 && stats.married >= 47) {
       return "日本と結婚した人";
     }
-    let current = COMMON.titles[0] ? COMMON.titles[0].name : "県境の旅人";
-    const sorted = COMMON.titles.slice().sort((a, b) => a.min - b.min);
-    sorted.forEach((t) => {
-      if (stats.married >= t.min) {
-        current = t.name;
-      }
+    const counts = {
+      met: stats.met,
+      married: stats.married,
+      rejected: stats.rejected,
+      single: singleCount
+    };
+    const priority = { married: 4, single: 3, met: 2, rejected: 1 };
+    const unlocked = COMMON.titles.filter((t) => (counts[t.type] || 0) >= t.need);
+    if (!unlocked.length) return "県境の旅人";
+    unlocked.sort((a, b) => {
+      const pa = priority[a.type] || 0;
+      const pb = priority[b.type] || 0;
+      if (pa !== pb) return pb - pa;
+      return b.need - a.need;
     });
-    return current;
+    return unlocked[0].name;
   }
 
   // ---------- DOM参照 ----------
@@ -2100,6 +2110,8 @@
 
   function showSingleEnding() {
     window.Sound.sad();
+    zukan.__singleEndings = Number(zukan.__singleEndings || 0) + 1;
+    saveZukan();
     const se = COMMON.singleEnding;
     // 出会った県・マッチした県から最大4県選んで「いい人止まり」コメントを並べる
     const pool = PREFS.filter((p) => state.matches[p.id] || (zukan[p.id] && zukan[p.id].met));

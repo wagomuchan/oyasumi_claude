@@ -1730,6 +1730,7 @@ button:disabled {
   color: var(--ink);
   margin: 10px 0 14px;
   border: 1px solid rgba(45, 42, 50, 0.08);
+  white-space: pre-line;
 }
 
 .quote-box {
