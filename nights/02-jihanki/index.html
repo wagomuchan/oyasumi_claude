@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>自販機</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="scene" class="scene" data-time="night">
+    <!-- 背景レイヤー（夜の路地 + アスファルト照り返し + 始発空変化） -->
+    <div class="bg-backdrop" aria-hidden="true">
+      <div class="bg-sky"></div>
+      <div class="bg-wires"></div>
+      <div class="bg-streetlight"></div>
+      <div class="bg-photo"></div>
+      <div class="bg-vignette"></div>
+      <div class="bg-asphalt">
+        <div class="asphalt-light-spill"></div>
+        <div class="asphalt-crack"></div>
+      </div>
+    </div>
+
+    <!-- トップミニバー（戻る・ミュート） -->
+    <header class="top-bar">
+      <a class="top-btn top-back" href="../../index.html" aria-label="トップへ戻る">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>夜の一覧</span>
+      </a>
+      <div id="dawn-whisper" class="dawn-whisper" hidden>始発が出ました</div>
+      <button id="btn-mute" class="top-btn top-mute" type="button" aria-label="音のオンオフ" aria-pressed="false">
+        <svg class="icon-sound-on" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"/>
+          <path d="M15.5 8.5a5 5 0 010 7M18.2 5.8a8.8 8.8 0 010 12.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <svg class="icon-sound-off" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" hidden>
+          <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"/>
+          <path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </header>
+
+    <!-- メインステージ：自販機 + リサイクルボックス + 蛾 + 猫 -->
+    <main class="stage">
+      <div class="machine-stage">
+        <!-- 光のまわりを飛ぶ蛾レイヤー -->
+        <div id="moth-layer" class="moth-layer" aria-hidden="true"></div>
+
+        <!-- 自販機とあきかんボックスの横並びブロック -->
+        <div class="street-unit">
+          <!-- 自販機本体（machine.js で精密描画） -->
+          <div id="machine-mount" class="machine-mount"></div>
+
+          <!-- 右横のあきかんリサイクルボックス -->
+          <aside class="recycle-column">
+            <button id="recycle-box" class="recycle-box" type="button" aria-label="あきかんリサイクルボックスで売る">
+              <span class="rb-hood">
+                <span class="rb-holes">
+                  <span class="rb-hole"></span>
+                  <span class="rb-hole"></span>
+                </span>
+              </span>
+              <span class="rb-body">
+                <span class="rb-grime"></span>
+                <span class="rb-sticker">
+                  <span class="rb-title">あきかん</span>
+                  <span class="rb-sub">ペットボトル</span>
+                </span>
+                <span class="rb-mark" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="14" height="14">
+                    <path d="M7 19H4.8a1 1 0 01-.86-1.5l2.5-4.3M17 19h2.2a1 1 0 00.86-1.5l-2.5-4.3M9.5 6.5L11.1 3.7a1 1 0 011.73 0l1.6 2.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                    <path d="M8.5 19h7M5.3 13l3.2-5.5M18.7 13l-3.2-5.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 2"/>
+                  </svg>
+                </span>
+              </span>
+              <span id="recycle-badge" class="rb-badge" hidden>0</span>
+            </button>
+          </aside>
+        </div>
+
+        <!-- 足元：しゃがむボタン + 迷い猫 -->
+        <div class="ground-strip">
+          <div id="cat-walker" class="cat-walker" aria-hidden="true" hidden>
+            <svg viewBox="0 0 80 42" width="76" height="40">
+              <path d="M12 29 C8 22, 6 14, 10 9 C12 7, 15 9, 13 13 C11 17, 13 22, 18 24 L42 22 C47 21, 52 17, 56 14 L57 8 L61 13 L66 13 L68 8 L70 15 C74 17, 74 22, 70 24 C67 26, 62 26, 59 27 L59 38 L55 38 L54 29 L45 29 L46 38 L42 38 L40 29 L26 29 L25 38 L21 38 L21 30 L16 38 L13 38 Z" fill="#090c12"/>
+              <circle cx="67" cy="18" r="1.2" fill="#d9c96c"/>
+            </svg>
+          </div>
+          <button id="btn-crouch" class="crouch-trigger" type="button">
+            <span class="crouch-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <span class="crouch-label">自販機の下をしゃがんでみる</span>
+            <span id="crouch-stamina-dots" class="crouch-dots" aria-label="腕のホコリゲージ"></span>
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- 下部ドック：財布と図鑑 -->
+    <section class="dock" aria-label="財布とメニュー">
+      <div id="wallet-panel" class="wallet-panel">
+        <div class="wallet-head">
+          <span class="wallet-label">財布</span>
+          <span id="wallet-total" class="wallet-total">130円</span>
+          <span class="wallet-hint">ドラッグまたはタップで投入</span>
+        </div>
+        <div id="wallet-coins" class="wallet-coins" aria-label="手持ちの硬貨"></div>
+      </div>
+      <div class="dock-actions">
+        <button id="btn-zukan" class="dock-btn" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M4 5.5A2.5 2.5 0 016.5 3H19v17H6.5A2.5 2.5 0 014 17.5v-12z" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M8 7h7M8 11h7M8 15h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <span>図鑑</span>
+          <span id="zukan-count" class="dock-pill">0</span>
+        </button>
+        <button id="btn-bag" class="dock-btn" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <rect x="6" y="7" width="12" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M9 7V5.5a3 3 0 016 0V7" fill="none" stroke="currentColor" stroke-width="1.8"/>
+          </svg>
+          <span>あきかん</span>
+          <span id="bag-count" class="dock-pill">0</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ドラッグ中の浮遊硬貨 -->
+    <div id="drag-coin" class="drag-coin" hidden aria-hidden="true"></div>
+
+    <!-- トースト通知 -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- モーダル：商品カード -->
+    <div id="modal-card" class="modal-backdrop" hidden>
+      <div class="modal-sheet item-card" role="dialog" aria-modal="true" aria-labelledby="card-title">
+        <div id="card-new-badge" class="card-new-badge" hidden>図鑑に登録しました</div>
+        <div class="card-hero">
+          <div id="card-drink-mount" class="card-drink-mount"></div>
+          <div class="card-meta">
+            <div class="card-tags">
+              <span id="card-temp" class="card-temp">つめた〜い</span>
+              <span id="card-rarity" class="card-rarity">ふつう</span>
+              <span id="card-genre" class="card-genre"></span>
+            </div>
+            <h2 id="card-title" class="card-title"></h2>
+            <p id="card-copy" class="card-copy"></p>
+            <div class="card-specs">
+              <span id="card-volume"></span>
+              <span id="card-price"></span>
+            </div>
+          </div>
+        </div>
+        <p id="card-desc" class="card-desc"></p>
+        <div class="card-ingredients">
+          <span class="ing-label">原材料名</span>
+          <span id="card-ingredients-text" class="ing-text"></span>
+        </div>
+        <div id="card-actions" class="card-actions">
+          <button id="btn-card-recycle" class="btn-primary" type="button">あきかん箱で売る（+10円）</button>
+          <button id="btn-card-keep" class="btn-secondary" type="button">持っておく</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- モーダル：自販機の下をさぐる -->
+    <div id="modal-under" class="modal-backdrop modal-under-backdrop" hidden>
+      <div class="modal-sheet under-sheet" role="dialog" aria-modal="true" aria-label="自販機の下をさぐる">
+        <div class="under-header">
+          <div>
+            <h2 class="under-title">自販機の下のすき間</h2>
+            <p class="under-sub">暗がりを指でぐりぐりこすって探す</p>
+          </div>
+          <button id="btn-under-close" class="icon-close" type="button" aria-label="立ち上がる">立ち上がる</button>
+        </div>
+
+        <div class="stamina-bar">
+          <span class="stamina-label">腕のホコリゲージ</span>
+          <div id="under-stamina-slots" class="stamina-slots"></div>
+          <span id="under-stamina-timer" class="stamina-timer"></span>
+        </div>
+
+        <div id="under-gap" class="under-gap" aria-label="自販機の下のすき間。こすって探す">
+          <div class="under-machine-edge"></div>
+          <div class="under-photo"></div>
+          <div class="under-darkness"></div>
+          <div id="under-glints" class="under-glints" aria-hidden="true"></div>
+          <div id="under-dust-layer" class="under-dust-layer" aria-hidden="true"></div>
+          <div class="under-progress-wrap">
+            <div id="under-progress-fill" class="under-progress-fill"></div>
+          </div>
+          <div id="under-prompt" class="under-prompt">すき間を左右にこする</div>
+          <div id="under-result" class="under-result" hidden>
+            <div id="under-result-visual" class="under-result-visual"></div>
+            <div id="under-result-text" class="under-result-text"></div>
+            <div id="under-result-sub" class="under-result-sub"></div>
+          </div>
+        </div>
+
+        <div class="under-geo-box">
+          <button id="btn-geo-search" class="geo-btn" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path d="M12 21s-6-5.3-6-10a6 6 0 1112 0c0 4.7-6 10-6 10z" fill="none" stroke="currentColor" stroke-width="1.8"/>
+              <circle cx="12" cy="11" r="2.2" fill="currentColor"/>
+            </svg>
+            <span>ほかの自販機をさがす（おおまかな場所だけ使います）</span>
+          </button>
+          <p id="geo-status" class="geo-status">別の場所（約500m以上移動）でゲージが全回復し、品ぞろえも変わります。</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- モーダル：図鑑 -->
+    <div id="modal-zukan" class="modal-backdrop" hidden>
+      <div class="modal-sheet zukan-sheet" role="dialog" aria-modal="true" aria-label="自販機図鑑">
+        <div class="sheet-header">
+          <div>
+            <h2 class="sheet-title">自販機図鑑</h2>
+            <div id="zukan-title-badge" class="zukan-title-badge">称号：通りすがり</div>
+          </div>
+          <button id="btn-zukan-close" class="icon-close" type="button">閉じる</button>
+        </div>
+        <div class="zukan-stats">
+          <div class="z-stat"><span class="z-stat-val" id="stat-collected">0/0</span><span class="z-stat-lbl">入手数</span></div>
+          <div class="z-stat"><span class="z-stat-val" id="stat-machines">1</span><span class="z-stat-lbl">巡った自販機</span></div>
+          <div class="z-stat"><span class="z-stat-val" id="stat-searches">0</span><span class="z-stat-lbl">さぐった回数</span></div>
+          <div class="z-stat"><span class="z-stat-val" id="stat-wins">0</span><span class="z-stat-lbl">当たり回数</span></div>
+        </div>
+        <div class="zukan-controls">
+          <select id="zukan-sort" class="zukan-select" aria-label="並び替え">
+            <option value="id">番号順</option>
+            <option value="rarity-desc">レア度が高い順</option>
+            <option value="rarity-asc">レア度が低い順</option>
+            <option value="genre">ジャンル順</option>
+            <option value="owned">入手済み優先</option>
+          </select>
+          <select id="zukan-filter" class="zukan-select" aria-label="ジャンル絞り込み">
+            <option value="all">すべてのジャンル</option>
+          </select>
+        </div>
+        <div id="zukan-grid" class="zukan-grid"></div>
+      </div>
+    </div>
+
+    <!-- モーダル：あきかんボックス（売却） -->
+    <div id="modal-recycle" class="modal-backdrop" hidden>
+      <div class="modal-sheet recycle-sheet" role="dialog" aria-modal="true" aria-label="あきかんリサイクルボックス">
+        <div class="sheet-header">
+          <div>
+            <h2 class="sheet-title">あきかんボックス</h2>
+            <p class="sheet-sub">入れた缶は小銭になります（図鑑の記録は残ります）</p>
+          </div>
+          <button id="btn-recycle-close" class="icon-close" type="button">閉じる</button>
+        </div>
+        <div class="recycle-rates">
+          <span>ふつう 10円</span>
+          <span>ちょいレア 30円</span>
+          <span>レア 60円</span>
+          <span>激レア 150円</span>
+        </div>
+        <div id="recycle-list" class="recycle-list"></div>
+        <div class="recycle-footer">
+          <button id="btn-recycle-all" class="btn-primary" type="button" hidden>まとめて全部売る</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- デバッグバー（?debug 時のみ表示） -->
+    <div id="debug-bar" class="debug-bar" hidden>
+      <span class="debug-tag">DEBUG</span>
+      <button type="button" data-debug="money">+500円</button>
+      <button type="button" data-debug="stamina">ゲージ回復</button>
+      <button type="button" data-debug="zukan">図鑑全開放</button>
+      <button type="button" data-debug="win">次当たり</button>
+      <button type="button" data-debug="cat">猫</button>
+      <button type="button" data-debug="reset">初期化</button>
+    </div>
+  </div>
+
+  <!-- 本番商品データ（未配置でも安全に続行） -->
+  <script src="data/items-a.js"></script>
+  <script src="data/items-b.js"></script>
+  <!-- テスト用フォールバック（本番データが空のときだけ動作） -->
+  <script src="data/items-dev.js"></script>
+  <!-- 効果音（別担当。無くても安全に動作） -->
+  <script src="sound.js"></script>
+  <!-- 自販機・缶・7セグ描画 -->
+  <script src="machine.js"></script>
+  <!-- ゲーム本体 -->
+  <script src="game.js"></script>
+</body>
+</html>
