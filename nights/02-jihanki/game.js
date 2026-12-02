@@ -144,6 +144,7 @@
     const wallet = storageGet("wallet", null);
     const inserted = storageGet("inserted", 0);
     const changeTray = storageGet("changeTray", null);
+    const forgottenChange = storageGet("forgottenChange", false);
     const collection = storageGet("collection", {});
     const inventory = storageGet("inventory", []);
     const pending = storageGet("pending", null);
@@ -160,7 +161,7 @@
       wallet: wallet && typeof wallet === "object" ? Object.assign(emptyCoins(), wallet) : def.wallet,
       inserted: typeof inserted === "number" && inserted >= 0 ? inserted : 0,
       changeTray: changeTray && typeof changeTray === "object" ? Object.assign(emptyCoins(), changeTray) : emptyCoins(),
-      forgottenChange: false,
+      forgottenChange: Boolean(forgottenChange),
       collection: collection && typeof collection === "object" ? collection : {},
       inventory: Array.isArray(inventory) ? inventory : [],
       pending: pending && pending.itemId ? pending : null,
@@ -179,6 +180,7 @@
     storageSet("wallet", state.wallet);
     storageSet("inserted", state.inserted);
     storageSet("changeTray", state.changeTray);
+    storageSet("forgottenChange", state.forgottenChange);
     storageSet("collection", state.collection);
     storageSet("inventory", state.inventory);
     storageSet("pending", state.pending);
@@ -200,13 +202,18 @@
   let rouletteRunning = false;
   let purchaseBusy = false;
   let debugForceWin = false;
+  let debugForceNearMiss = false;
+  let debugForceReceipt = false;
+  let rouletteTimers = [];
 
   // 隠しネタ用ランタイム状態
   let emptyLeverStreak = 0;
   let emptyLeverResetTimer = null;
+  let emptyLeverRestoreTimer = null;
   let knockTimestamps = [];
   let cameraLockedUntil = 0;
   let cameraUnlockTimer = null;
+  let catHideTimer = null;
   let toastTimer = null;
 
   // --- DOM参照 ---
@@ -267,6 +274,8 @@
     underPrompt: document.getElementById("under-prompt"),
     underResult: document.getElementById("under-result"),
     underResultVisual: document.getElementById("under-result-visual"),
+    underResultCard: document.getElementById("under-result-card"),
+    underResultKind: document.getElementById("under-result-kind"),
     underResultText: document.getElementById("under-result-text"),
     underResultSub: document.getElementById("under-result-sub"),
     btnGeoSearch: document.getElementById("btn-geo-search"),
@@ -439,6 +448,10 @@
     window.Machine.setSevenSeg(machineRefs.rouletteSeg, state.freePick ? "7777" : "----");
     if (state.freePick) {
       machineRefs.rouletteBox.classList.add("is-win");
+      machineRefs.cabinet.classList.add("is-jackpot");
+    }
+    if (Date.now() < cameraLockedUntil) {
+      machineRefs.cameraPlate.classList.add("is-alert");
     }
     refreshAllUI();
   }
@@ -481,7 +494,7 @@
       window.Machine.updateButtons(machineRefs, state.inserted, state.freePick, Boolean(state.pending));
       const pendingItem = state.pending ? getItemById(state.pending.itemId) : null;
       window.Machine.updateChute(machineRefs, pendingItem);
-      window.Machine.updateReturnCup(machineRefs, state.changeTray);
+      window.Machine.updateReturnCup(machineRefs, state.changeTray, state.forgottenChange);
     }
 
     renderWallet();
@@ -757,6 +770,10 @@
     state.wallet[denom] -= 1;
     state.inserted += denom;
     emptyLeverStreak = 0;
+    if (emptyLeverRestoreTimer) {
+      clearTimeout(emptyLeverRestoreTimer);
+      emptyLeverRestoreTimer = null;
+    }
     safeSound("coin", denom);
     saveState();
 
@@ -813,7 +830,8 @@
     if (isFree) {
       state.freePick = false;
       if (machineRefs) {
-        machineRefs.rouletteBox.classList.remove("is-win");
+        machineRefs.rouletteBox.classList.remove("is-win", "is-win-blink", "is-reach", "is-near-miss");
+        machineRefs.cabinet.classList.remove("is-jackpot");
         window.Machine.setSevenSeg(machineRefs.rouletteSeg, "----");
       }
     } else {
@@ -871,19 +889,39 @@
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  // --- 当たりルーレット（7セグ4桁・確率1/20） ---
+  // --- 当たりルーレット（7セグ4桁・確率1/20・外れの1/3で惜しい演出） ---
+  function clearRouletteTimers() {
+    while (rouletteTimers.length) {
+      clearTimeout(rouletteTimers.pop());
+    }
+  }
+
   function runRoulette() {
     if (!machineRefs || rouletteRunning) return;
+    clearRouletteTimers();
     rouletteRunning = true;
-    machineRefs.rouletteBox.classList.remove("is-win");
+    const refs = machineRefs;
+    refs.rouletteBox.classList.remove("is-win", "is-win-blink", "is-reach", "is-near-miss");
+    refs.cabinet.classList.remove("is-jackpot");
 
-    const isWin = debugForceWin || Math.random() < 0.05;
+    const isWin = debugForceWin || (!debugForceNearMiss && Math.random() < 0.05);
+    const isNearMiss = !isWin && (debugForceNearMiss || Math.random() < (1 / 3));
     debugForceWin = false;
+    debugForceNearMiss = false;
 
-    const winDigit = String(Math.floor(Math.random() * 9) + 1);
+    const baseNum = Math.floor(Math.random() * 9) + 1; // 1〜9
+    const baseDigit = String(baseNum);
     let finalDigits;
+
     if (isWin) {
-      finalDigits = [winDigit, winDigit, winDigit, winDigit];
+      finalDigits = [baseDigit, baseDigit, baseDigit, baseDigit];
+    } else if (isNearMiss) {
+      // 最後の1桁だけ惜しく ±1〜±2 ずらす（例：7779, 7778, 3334）
+      const offsets = [-2, -1, 1, 2];
+      const delta = offsets[Math.floor(Math.random() * offsets.length)];
+      const nearNum = (baseNum + delta + 10) % 10;
+      const missDigit = nearNum === baseNum ? String((baseNum + 1) % 10) : String(nearNum);
+      finalDigits = [baseDigit, baseDigit, baseDigit, missDigit];
     } else {
       finalDigits = [
         String(Math.floor(Math.random() * 10)),
@@ -891,42 +929,94 @@
         String(Math.floor(Math.random() * 10)),
         String(Math.floor(Math.random() * 10))
       ];
-      // 偶然そろわないように調整
+      // 通常外れでは先頭3桁が偶然そろわないようにする
+      if (finalDigits[0] === finalDigits[1] && finalDigits[1] === finalDigits[2]) {
+        finalDigits[2] = String((Number(finalDigits[2]) + 1 + Math.floor(Math.random() * 8)) % 10);
+      }
       if (finalDigits[0] === finalDigits[1] && finalDigits[1] === finalDigits[2] && finalDigits[2] === finalDigits[3]) {
         finalDigits[3] = String((Number(finalDigits[3]) + 1) % 10);
       }
     }
 
+    const isReach = isWin || isNearMiss;
+    const lockDelays = isReach ? [420, 740, 1080, 1740] : [420, 740, 1060, 1380];
+    const totalSpinMs = lockDelays[3];
+
     let locked = 0;
-    safeSound("roulette", 1520);
+    let spinTick = 0;
+    safeSound("roulette", totalSpinMs);
+
     const spinInterval = setInterval(() => {
+      spinTick++;
+      // リーチ中の最後の1桁は少しゆっくり回して焦らす
+      if (isReach && locked === 3 && spinTick % 2 === 1) return;
       let disp = "";
       for (let i = 0; i < 4; i++) {
         disp += i < locked ? finalDigits[i] : String(Math.floor(Math.random() * 10));
       }
-      window.Machine.setSevenSeg(machineRefs.rouletteSeg, disp);
-    }, 68);
+      window.Machine.setSevenSeg(refs.rouletteSeg, disp);
+    }, 64);
 
-    [460, 780, 1120, 1520].forEach((delay, idx) => {
-      setTimeout(() => {
+    lockDelays.forEach((delay, idx) => {
+      const tid = setTimeout(() => {
         locked = idx + 1;
+
+        if (locked === 3 && isReach) {
+          refs.rouletteBox.classList.add("is-reach");
+          window.Machine.setSevenSeg(
+            refs.rouletteSeg,
+            finalDigits[0] + finalDigits[1] + finalDigits[2] + String(Math.floor(Math.random() * 10))
+          );
+        }
+
         if (locked === 4) {
           clearInterval(spinInterval);
-          window.Machine.setSevenSeg(machineRefs.rouletteSeg, finalDigits.join(""));
-          rouletteRunning = false;
+          refs.rouletteBox.classList.remove("is-reach");
+          window.Machine.setSevenSeg(refs.rouletteSeg, finalDigits.join(""));
 
           if (isWin) {
-            state.freePick = true;
-            state.stats.wins = (state.stats.wins || 0) + 1;
-            machineRefs.rouletteBox.classList.add("is-win");
-            safeSound("fanfare");
-            safeSound("speak", "当たりが出たらもう1本！");
-            saveState();
-            refreshAllUI();
-            showToast("当たり！ もう1本えらべます！", 3600);
+            // 1) 4桁そろって7セグ点滅
+            refs.rouletteBox.classList.add("is-win-blink");
+
+            // 2) 全ボタン点灯（ウェーブ点灯）
+            const tButtons = setTimeout(() => {
+              state.freePick = true;
+              state.stats.wins = (state.stats.wins || 0) + 1;
+              refs.rouletteBox.classList.remove("is-win-blink");
+              refs.rouletteBox.classList.add("is-win");
+              refs.cabinet.classList.add("is-jackpot");
+              saveState();
+              window.Machine.updateButtons(refs, state.inserted, state.freePick, Boolean(state.pending), { winWave: true });
+              renderBadges();
+            }, 520);
+            rouletteTimers.push(tButtons);
+
+            // 3) ファンファーレ＆お知らせ
+            const tFanfare = setTimeout(() => {
+              safeSound("fanfare");
+              showToast("当たり！ もう1本えらべます", 3800);
+              rouletteRunning = false;
+            }, 840);
+            rouletteTimers.push(tFanfare);
+
+            // ファンファーレの後に音声アナウンス
+            const tSpeak = setTimeout(() => {
+              safeSound("speak", "当たりが出たらもう1本！");
+            }, 1980);
+            rouletteTimers.push(tSpeak);
+          } else {
+            rouletteRunning = false;
+            if (isNearMiss) {
+              refs.rouletteBox.classList.add("is-near-miss");
+              const tClear = setTimeout(() => {
+                refs.rouletteBox.classList.remove("is-near-miss");
+              }, 1100);
+              rouletteTimers.push(tClear);
+            }
           }
         }
       }, delay);
+      rouletteTimers.push(tid);
     });
   }
 
@@ -1150,6 +1240,7 @@
     }
 
     // 隠しネタ：空のまま連打すると「----」→「なにも入ってないよ」
+    safeSound("find", "junk");
     emptyLeverStreak++;
     if (emptyLeverResetTimer) clearTimeout(emptyLeverResetTimer);
     emptyLeverResetTimer = setTimeout(() => {
@@ -1158,9 +1249,14 @@
 
     if (emptyLeverStreak >= 3) {
       emptyLeverStreak = 0;
+      if (emptyLeverRestoreTimer) {
+        clearTimeout(emptyLeverRestoreTimer);
+        emptyLeverRestoreTimer = null;
+      }
       if (machineRefs) {
         window.Machine.setSevenSeg(machineRefs.amountSeg, "----");
-        setTimeout(() => {
+        emptyLeverRestoreTimer = setTimeout(() => {
+          emptyLeverRestoreTimer = null;
           if (state.inserted === 0 && machineRefs) {
             window.Machine.setSevenSeg(machineRefs.amountSeg, "   0");
           }
@@ -1195,18 +1291,21 @@
   }
 
   // --- 30分以上ぶりで誰かの取り忘れチェック ---
-  function checkForgottenChange() {
+  function checkForgottenChange(force) {
     const elapsed = Date.now() - (state.lastVisit || Date.now());
+    let spawned = false;
     if (elapsed >= FORGOTTEN_CHANGE_MS && sumCoins(state.changeTray) === 0) {
-      if (Math.random() < 0.45) {
+      if (force || Math.random() < 0.45) {
         const table = [10, 10, 20, 50, 100];
         const amt = table[Math.floor(Math.random() * table.length)];
         addCoins(state.changeTray, amountToCoins(amt));
         state.forgottenChange = true;
+        spawned = true;
       }
     }
     state.lastVisit = Date.now();
     saveState();
+    return spawned;
   }
 
   // --- 隠しネタ：自販機をたたく ---
@@ -1262,11 +1361,16 @@
       if (allMoney > 0) return;
       if (!dom.modalCard.hidden || !dom.modalUnder.hidden || !dom.modalZukan.hidden || !dom.modalRecycle.hidden) return;
     }
+    if (catHideTimer) {
+      clearTimeout(catHideTimer);
+      catHideTimer = null;
+    }
     dom.catWalker.hidden = false;
     dom.catWalker.classList.remove("is-walking");
     void dom.catWalker.offsetWidth;
     dom.catWalker.classList.add("is-walking");
-    setTimeout(() => {
+    catHideTimer = setTimeout(() => {
+      catHideTimer = null;
       dom.catWalker.hidden = true;
       dom.catWalker.classList.remove("is-walking");
     }, 6700);
@@ -1633,14 +1737,15 @@
     }
     if (junkKey === "ticket") {
       return (
-        `<svg class="found-junk-svg" viewBox="0 0 116 76" aria-hidden="true">` +
-          `<ellipse cx="58" cy="66" rx="42" ry="6" fill="rgba(0,0,0,0.55)"/>` +
-          `<g transform="rotate(-5 58 38)">` +
-            `<path d="M16,18 L100,18 L100,32 A6,6 0 0,0 100,44 L100,58 L16,58 L16,44 A6,6 0 0,0 16,32 Z" fill="#cfc1a1" stroke="#7d7055" stroke-width="1.4"/>` +
-            `<rect x="22" y="23" width="72" height="30" fill="none" stroke="#8a7c5f" stroke-width="0.9"/>` +
-            `<line x1="30" y1="33" x2="74" y2="33" stroke="#5c5240" stroke-width="2" opacity="0.55"/>` +
-            `<line x1="30" y1="42" x2="62" y2="42" stroke="#5c5240" stroke-width="1.4" opacity="0.45"/>` +
-            `<line x1="78" y1="23" x2="78" y2="53" stroke="#8a7c5f" stroke-width="1" stroke-dasharray="2 2"/>` +
+        `<svg class="found-junk-svg" viewBox="0 0 124 80" aria-hidden="true">` +
+          `<ellipse cx="62" cy="70" rx="46" ry="6" fill="rgba(0,0,0,0.55)"/>` +
+          `<g transform="rotate(-5 62 40)">` +
+            `<path d="M14,16 L110,16 L110,33 A6,6 0 0,0 110,45 L110,62 L14,62 L14,45 A6,6 0 0,0 14,33 Z" fill="#cfc2a4" stroke="#7d7055" stroke-width="1.4"/>` +
+            `<rect x="19" y="21" width="86" height="36" fill="none" stroke="#8a7c5f" stroke-width="0.9"/>` +
+            `<line x1="82" y1="21" x2="82" y2="57" stroke="#8a7c5f" stroke-width="0.9" stroke-dasharray="2 2"/>` +
+            `<text x="50" y="34" text-anchor="middle" font-size="8.5" font-weight="700" fill="#524938" opacity="0.72" letter-spacing="1.5">深夜 ⇄ ？？</text>` +
+            `<text x="50" y="49" text-anchor="middle" font-size="7" fill="#635845" opacity="0.58">普通 ・ 140円区間</text>` +
+            `<text x="94" y="42" text-anchor="middle" font-size="6.5" fill="#6b5e49" opacity="0.55">0412</text>` +
           `</g>` +
         `</svg>`
       );
@@ -1657,23 +1762,151 @@
     );
   }
 
+  // --- 感熱紙レシート生成（itemsからランダム2〜4品・合計・またのお越しを） ---
+  const RECEIPT_FOOTNOTES = [
+    "※このレシートは自販機からは出ません",
+    "※自販機の下に落とさないでください",
+    "※深夜の飲みすぎにご注意ください",
+    "※お釣りの取り忘れにご注意ください",
+    "※冷たいもの・熱いものにご注意ください"
+  ];
+
+  function buildThermalReceiptData() {
+    const items = getItemsList();
+    const count = 2 + Math.floor(Math.random() * 3); // 2〜4品
+    const chosen = [];
+    const used = new Set();
+
+    if (items.length > 0) {
+      let guard = 0;
+      while (chosen.length < count && chosen.length < items.length && guard < 100) {
+        guard++;
+        const it = items[Math.floor(Math.random() * items.length)];
+        if (!it || used.has(it.id)) continue;
+        used.add(it.id);
+        chosen.push(it);
+      }
+    } else {
+      chosen.push(
+        { name: "ぬるいやる気", price: 120 },
+        { name: "月曜日の予備", price: 140 },
+        { name: "言いそびれたありがとう", price: 130 }
+      );
+    }
+
+    const lines = chosen.map((it) => {
+      const qty = 1 + Math.floor(Math.random() * 3); // 1〜3
+      const unit = it.price || 120;
+      return { name: it.name, qty, unit, subtotal: unit * qty };
+    });
+    // 変な買い物感が出るよう、最低1品は ×2〜×4 にする
+    if (lines.length > 0 && lines.every((l) => l.qty === 1)) {
+      const idx = Math.floor(Math.random() * lines.length);
+      lines[idx].qty = 2 + Math.floor(Math.random() * 3);
+      lines[idx].subtotal = lines[idx].unit * lines[idx].qty;
+    }
+
+    const total = lines.reduce((acc, l) => acc + l.subtotal, 0);
+    const tax = Math.floor((total * 8) / 108);
+    const paidCandidates = [
+      Math.ceil(total / 100) * 100,
+      Math.ceil(total / 500) * 500,
+      Math.ceil(total / 1000) * 1000
+    ].filter((v) => v >= total);
+    const paid = paidCandidates[Math.floor(Math.random() * paidCandidates.length)] || total;
+    const change = paid - total;
+
+    const daysAgo = 1 + Math.floor(Math.random() * 19);
+    const dt = new Date(Date.now() - daysAgo * 86400000);
+    const week = ["日", "月", "火", "水", "木", "金", "土"][dt.getDay()];
+    const hh = String(Math.floor(Math.random() * 4)).padStart(2, "0"); // 00〜03時台
+    const mm = String(Math.floor(Math.random() * 60)).padStart(2, "0");
+    const dateStr = `${dt.getFullYear()}/${String(dt.getMonth() + 1).padStart(2, "0")}/${String(dt.getDate()).padStart(2, "0")}(${week}) ${hh}:${mm}`;
+    const slipNo = String(100 + Math.floor(Math.random() * 8900)).padStart(4, "0");
+    const footnote = RECEIPT_FOOTNOTES[Math.floor(Math.random() * RECEIPT_FOOTNOTES.length)];
+
+    return { lines, total, tax, paid, change, dateStr, slipNo, footnote };
+  }
+
+  function createThermalReceiptHtml(data) {
+    const zigPointsTop = "0,6 5,1 10,6 15,1 20,6 25,1 30,6 35,1 40,6 45,1 50,6 55,1 60,6 65,1 70,6 75,1 80,6 85,1 90,6 95,1 100,6 105,1 110,6 115,1 120,6 125,1 130,6 135,1 140,6 145,1 150,6 155,1 160,6 165,1 170,6 175,1 180,6 185,1 190,6 195,1 200,6 205,1 210,6 215,1 220,6 225,1 230,6 235,1 240,6 245,1 250,6 255,1 260,6 260,8 0,8";
+    const zigPointsBot = "0,0 260,0 260,2 255,7 250,2 245,7 240,2 235,7 230,2 225,7 220,2 215,7 210,2 205,7 200,2 195,7 190,2 185,7 180,2 175,7 170,2 165,7 160,2 155,7 150,2 145,7 140,2 135,7 130,2 125,7 120,2 115,7 110,2 105,7 100,2 95,7 90,2 85,7 80,2 75,7 70,2 65,7 60,2 55,7 50,2 45,7 40,2 35,7 30,2 25,7 20,2 15,7 10,2 5,7 0,2";
+
+    const rowsHtml = data.lines.map((l) => (
+      `<div class="tr-item-row">` +
+        `<span class="tr-item-name">${escapeHtml(l.name)}<span class="tr-item-qty"> ×${l.qty}</span></span>` +
+        `<span class="tr-item-price">¥${l.subtotal}</span>` +
+      `</div>`
+    )).join("");
+
+    return (
+      `<div class="thermal-receipt-wrap">` +
+        `<div class="thermal-receipt" aria-label="落ちていたレシート">` +
+          `<svg class="tr-edge tr-edge-top" viewBox="0 0 260 8" preserveAspectRatio="none" aria-hidden="true"><polygon points="${zigPointsTop}" fill="#e9e6dc"/></svg>` +
+          `<div class="tr-paper">` +
+            `<div class="tr-crease" aria-hidden="true"></div>` +
+            `<div class="tr-shop">` +
+              `<div class="tr-shop-name">深夜飲料サービス(株)</div>` +
+              `<div class="tr-shop-sub">路地裏自販機 N-02号機</div>` +
+            `</div>` +
+            `<div class="tr-rule"></div>` +
+            `<div class="tr-meta">` +
+              `<span>${escapeHtml(data.dateStr)}</span>` +
+              `<span>#${escapeHtml(data.slipNo)}</span>` +
+            `</div>` +
+            `<div class="tr-doc-label">領 収 証（再発行不可）</div>` +
+            `<div class="tr-rule"></div>` +
+            `<div class="tr-items">${rowsHtml}</div>` +
+            `<div class="tr-rule"></div>` +
+            `<div class="tr-summary-row"><span>小計</span><span>¥${data.total}</span></div>` +
+            `<div class="tr-summary-row tr-tax"><span>(内消費税等 8%)</span><span>¥${data.tax}</span></div>` +
+            `<div class="tr-total-row"><span>合　計</span><span>¥${data.total}</span></div>` +
+            `<div class="tr-rule"></div>` +
+            `<div class="tr-summary-row"><span>お預り</span><span>¥${data.paid}</span></div>` +
+            `<div class="tr-summary-row"><span>お釣り</span><span>¥${data.change}</span></div>` +
+            `<div class="tr-rule"></div>` +
+            `<div class="tr-closing">` +
+              `<div class="tr-thanks">またのお越しを</div>` +
+              `<div class="tr-note">${escapeHtml(data.footnote)}</div>` +
+            `</div>` +
+            `<div class="tr-barcode" aria-hidden="true"></div>` +
+          `</div>` +
+          `<svg class="tr-edge tr-edge-bot" viewBox="0 0 260 8" preserveAspectRatio="none" aria-hidden="true"><polygon points="${zigPointsBot}" fill="#d8d4c8"/></svg>` +
+        `</div>` +
+      `</div>`
+    );
+  }
+
   function rollUnderFind() {
+    if (debugForceReceipt) {
+      debugForceReceipt = false;
+      return {
+        kind: "junk",
+        key: "receipt",
+        title: "くしゃくしゃのレシート",
+        sub: "うすい感熱紙がすこし丸まっていた。",
+        receipt: buildThermalReceiptData()
+      };
+    }
+
     const r = Math.random();
-    if (r < 0.32) return { kind: "coin", denom: 10, title: "10円玉を見つけた！", sub: "少し黒ずんでいるが、問題なく使える。" };
-    if (r < 0.48) return { kind: "coin", denom: 50, title: "50円玉を見つけた！", sub: "穴のまわりにホコリが少し詰まっていた。" };
-    if (r < 0.60) return { kind: "coin", denom: 100, title: "100円玉を見つけた！", sub: "暗がりでキラッと光っていた。ありがたい。" };
-    if (r < 0.63) return { kind: "coin", denom: 500, title: "500円玉を見つけた！！", sub: "こんなところに落ちていたとは。今夜は運がいい。" };
+    if (r < 0.31) return { kind: "coin", denom: 10, title: "10円玉を見つけた！", sub: "少し黒ずんでいるが、問題なく使える。" };
+    if (r < 0.46) return { kind: "coin", denom: 50, title: "50円玉を見つけた！", sub: "穴のまわりにホコリが少し詰まっていた。" };
+    if (r < 0.58) return { kind: "coin", denom: 100, title: "100円玉を見つけた！", sub: "暗がりでキラッと光っていた。ありがたい。" };
+    if (r < 0.61) return { kind: "coin", denom: 500, title: "500円玉を見つけた！！", sub: "こんなところに落ちていたとは。今夜は運がいい。" };
+    if (r < 0.72) {
+      return {
+        kind: "junk",
+        key: "receipt",
+        title: "くしゃくしゃのレシート",
+        sub: "うすい感熱紙がすこし丸まっていた。",
+        receipt: buildThermalReceiptData()
+      };
+    }
 
     // 変なゴミ・小物たち
-    const items = getItemsList();
-    const sampleItem = items.length > 0 ? items[Math.floor(Math.random() * items.length)] : null;
-    const receiptLine = sampleItem
-      ? `印字：「${sampleItem.name} ×${2 + Math.floor(Math.random() * 3)}」`
-      : "印字：「ぬるいやる気 ×3」";
-
     const junks = [
       { key: "lint", title: "ホコリのかたまり", sub: "ふわふわしている。そっと元に戻した。" },
-      { key: "receipt", title: "くしゃくしゃのレシート", sub: `${receiptLine} と書いてある。誰が買ったんだろう。` },
       { key: "button", title: "シャツの白いボタン", sub: "糸が少しだけついたまま落ちていた。" },
       { key: "acorn", title: "乾いたドングリ", sub: "振るとかすかにカラカラ鳴る。" },
       { key: "hairpin", title: "曲がったヘアピン", sub: "少し錆びている。深夜の落とし物。" },
@@ -1698,18 +1931,29 @@
     safeSound("find", found.kind);
 
     dom.underResultVisual.innerHTML = "";
-    if (found.kind === "coin") {
-      addCoins(state.wallet, { [found.denom]: 1 });
-      const coinEl = document.createElement("div");
-      coinEl.className = `jp-coin coin-${found.denom} coin-found-large`;
-      coinEl.innerHTML = createCoinSvg(found.denom);
-      dom.underResultVisual.appendChild(coinEl);
+    const isReceipt = found.kind === "junk" && found.key === "receipt" && found.receipt;
+    dom.underResult.classList.toggle("is-receipt", Boolean(isReceipt));
+
+    if (isReceipt) {
+      dom.underResultVisual.innerHTML = createThermalReceiptHtml(found.receipt);
+      if (dom.underResultCard) dom.underResultCard.hidden = true;
     } else {
-      dom.underResultVisual.innerHTML = createJunkSvg(found.key);
+      if (dom.underResultCard) dom.underResultCard.hidden = false;
+      if (found.kind === "coin") {
+        addCoins(state.wallet, { [found.denom]: 1 });
+        const coinEl = document.createElement("div");
+        coinEl.className = `jp-coin coin-${found.denom} coin-found-large`;
+        coinEl.innerHTML = createCoinSvg(found.denom);
+        dom.underResultVisual.appendChild(coinEl);
+        if (dom.underResultKind) dom.underResultKind.textContent = `拾得硬貨 +${found.denom}円`;
+      } else {
+        dom.underResultVisual.innerHTML = createJunkSvg(found.key);
+        if (dom.underResultKind) dom.underResultKind.textContent = "足元拾得物";
+      }
+      dom.underResultText.textContent = found.title;
+      dom.underResultSub.textContent = found.sub;
     }
 
-    dom.underResultText.textContent = found.title;
-    dom.underResultSub.innerHTML = `${escapeHtml(found.sub)}<span class="under-tap-hint">タップで続ける</span>`;
     dom.underResult.hidden = false;
     dom.underResult.classList.remove("is-revealed");
     void dom.underResult.offsetWidth;
@@ -1823,16 +2067,23 @@
       row.className = "recycle-row";
 
       const thumb = document.createElement("div");
+      thumb.className = "recycle-thumb";
       thumb.appendChild(window.Machine.createDrinkElement(item, { size: "mini" }));
 
       const info = document.createElement("div");
       info.className = "recycle-row-info";
-      info.innerHTML = `<div class="recycle-row-name">${escapeHtml(item.name)}</div><div class="recycle-row-sub">${RARITY_LABELS[r] || "ふつう"}</div>`;
+      const code = String(item.id || "").toUpperCase();
+      info.innerHTML =
+        `<div class="recycle-row-name">${escapeHtml(item.name)}</div>` +
+        `<div class="recycle-row-meta">` +
+          `<span class="recycle-rarity-tag r${r}">${RARITY_LABELS[r] || "ふつう"}</span>` +
+          `<span class="recycle-code">No.${escapeHtml(code)}</span>` +
+        `</div>`;
 
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "recycle-sell-btn";
-      btn.textContent = `+${reward}円`;
+      btn.textContent = `換金 +${reward}円`;
       btn.addEventListener("click", () => {
         const gained = sellInventoryAt(idx);
         safeSound("coin", gained);
@@ -1925,6 +2176,24 @@
       cell.type = "button";
       cell.className = "zukan-cell" + (owned ? " is-owned" : "");
 
+      const code = document.createElement("span");
+      code.className = "zukan-cell-code";
+      code.textContent = String(item.id || "").toUpperCase();
+      cell.appendChild(code);
+
+      if (owned) {
+        const tilt = ((fnv1a(String(item.id)) % 15) - 7);
+        const check = document.createElement("span");
+        check.className = "ledger-check";
+        check.setAttribute("aria-hidden", "true");
+        check.style.transform = `rotate(${tilt}deg)`;
+        check.innerHTML =
+          `<svg viewBox="0 0 22 20" width="16" height="15">` +
+            `<path d="M3.2,10.8 C5.5,13.6 7.4,15.8 8.8,17.2 C11.4,12.2 15.2,6.4 19.4,2.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>` +
+          `</svg>`;
+        cell.appendChild(check);
+      }
+
       const drinkBox = document.createElement("div");
       drinkBox.className = "zukan-cell-drink";
       drinkBox.appendChild(window.Machine.createDrinkElement(item, { size: "mini", silhouette: !owned }));
@@ -1977,6 +2246,15 @@
         saveState();
         refreshAllUI();
         showToast("[DEBUG] 所持金を増やしました");
+      } else if (act === "zero") {
+        state.wallet = emptyCoins();
+        state.inserted = 0;
+        state.changeTray = emptyCoins();
+        state.forgottenChange = false;
+        animateAmountLED(0);
+        saveState();
+        refreshAllUI();
+        showToast("[DEBUG] 小銭を0円にしました");
       } else if (act === "stamina") {
         state.stamina.count = MAX_STAMINA;
         state.stamina.lastTick = Date.now();
@@ -1994,7 +2272,25 @@
         showToast("[DEBUG] 図鑑を全開放しました");
       } else if (act === "win") {
         debugForceWin = true;
+        debugForceNearMiss = false;
         showToast("[DEBUG] 次の購入でルーレットが当たります");
+      } else if (act === "nearmiss") {
+        debugForceNearMiss = true;
+        debugForceWin = false;
+        showToast("[DEBUG] 次の購入でルーレットが惜しく外れます");
+      } else if (act === "receipt") {
+        debugForceReceipt = true;
+        state.stamina.count = Math.max(1, state.stamina.count);
+        saveState();
+        refreshAllUI();
+        if (!dom.modalUnder.hidden) renderUnderStamina();
+        showToast("[DEBUG] 次の探索で感熱紙レシートが出ます");
+      } else if (act === "forgotten") {
+        state.changeTray = emptyCoins();
+        state.lastVisit = Date.now() - FORGOTTEN_CHANGE_MS - 60000;
+        checkForgottenChange(true);
+        refreshAllUI();
+        showToast("[DEBUG] 30分ぶりの取り忘れ小銭を出現させました");
       } else if (act === "cat") {
         triggerStrayCat(true);
       } else if (act === "reset") {
@@ -2108,10 +2404,15 @@
   // --- 初期化 ---
   function init() {
     applyTimeAtmosphere();
-    checkForgottenChange();
+    const hadForgottenSpawn = checkForgottenChange(false);
     mountMachine();
     bindEvents();
     initDebugBar();
+    if (hadForgottenSpawn) {
+      setTimeout(() => {
+        showToast("返却口に、誰かの取り忘れが光っている……", 3200);
+      }, 450);
+    }
 
     // 以前に位置情報を許可済みなら、ページを開いたときに静かに確認
     if (state.geoAllowed) {

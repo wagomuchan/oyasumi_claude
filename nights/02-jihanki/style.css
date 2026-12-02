@@ -636,7 +636,28 @@ button {
   background:
     radial-gradient(ellipse 85% 75% at 50% 42%, #fffbe0 0%, #68ff9a 48%, #18c75c 100%);
   color: #083b1b;
-  animation: btnFreePulse 0.75s ease-in-out infinite alternate;
+  animation: btnFreePulse 0.72s ease-in-out infinite alternate;
+}
+
+.vm-btn.is-free.is-free-wave {
+  animation:
+    btnFreeWaveBurst 0.42s var(--btn-wave-delay, 0ms) cubic-bezier(0.22, 1, 0.36, 1) both,
+    btnFreePulse 0.72s calc(var(--btn-wave-delay, 0ms) + 0.42s) ease-in-out infinite alternate;
+}
+
+@keyframes btnFreeWaveBurst {
+  0% {
+    filter: brightness(0.65);
+    box-shadow: 0 0 0 0 rgba(120, 255, 175, 0);
+  }
+  45% {
+    filter: brightness(1.45);
+    box-shadow: 0 0 18px 6px rgba(175, 255, 198, 0.98), inset 0 0 6px #ffffff;
+  }
+  100% {
+    filter: brightness(1);
+    box-shadow: 0 0 12px 3px rgba(96, 255, 154, 0.85), inset 0 1px 2px rgba(255, 255, 255, 0.9);
+  }
 }
 
 @keyframes btnFreePulse {
@@ -1079,9 +1100,9 @@ button {
   text-shadow: 0 0 6px rgba(255, 215, 90, 0.55), 0 1px 2px #000;
 }
 
-/* 図鑑未入手シルエット */
+/* 図鑑未入手シルエット（方眼台帳の紙になじむ薄い炭色シルエット） */
 .drink.is-silhouette {
-  filter: brightness(0) opacity(0.38);
+  filter: brightness(0) opacity(0.18);
 }
 
 /* ==========================================================================
@@ -1436,9 +1457,65 @@ button {
   border-radius: 1px;
 }
 
+.vm-roulette-box.is-reach {
+  border-color: #d95a3a;
+  box-shadow: inset 0 0 8px rgba(255, 78, 42, 0.35), 0 0 7px rgba(255, 78, 42, 0.32);
+}
+
+.vm-roulette-box.is-win-blink {
+  border-color: #ff7a58;
+  box-shadow: inset 0 0 12px rgba(255, 70, 42, 0.7), 0 0 16px rgba(255, 72, 46, 0.78);
+}
+
+.vm-roulette-box.is-win-blink .seg-poly.on {
+  animation: rouletteWinBlink 0.14s steps(2, end) infinite;
+}
+
 .vm-roulette-box.is-win {
   border-color: #ff6b52;
-  box-shadow: inset 0 0 8px rgba(255, 65, 45, 0.45), 0 0 10px rgba(255, 70, 50, 0.5);
+  box-shadow: inset 0 0 10px rgba(255, 65, 45, 0.55), 0 0 14px rgba(255, 70, 50, 0.62);
+}
+
+.vm-roulette-box.is-win .seg-poly.on {
+  animation: rouletteWinSteady 0.62s steps(2, end) infinite;
+}
+
+.vm-roulette-box.is-near-miss .seg-digit:last-child .seg-poly.on {
+  animation: rouletteNearMiss 0.22s steps(2, end) 3;
+}
+
+@keyframes rouletteWinBlink {
+  0% {
+    fill: #ff4536;
+    filter: drop-shadow(0 0 4px #ff3b28) drop-shadow(0 0 10px rgba(255, 50, 30, 0.95));
+  }
+  100% {
+    fill: var(--led-red-dim);
+    filter: none;
+  }
+}
+
+@keyframes rouletteWinSteady {
+  0% {
+    fill: #ff3a2c;
+    filter: drop-shadow(0 0 3.5px rgba(255, 50, 36, 0.98)) drop-shadow(0 0 8px rgba(255, 36, 24, 0.72));
+  }
+  100% {
+    fill: #6a1412;
+    filter: none;
+  }
+}
+
+@keyframes rouletteNearMiss {
+  0% { fill: #ff3b2e; }
+  100% { fill: #4a100e; }
+}
+
+.vm-cabinet.is-jackpot .vm-showcase-frame {
+  box-shadow:
+    0 0 22px rgba(96, 255, 162, 0.24),
+    inset 0 2px 5px rgba(0, 0, 0, 0.85),
+    0 1px 0 rgba(255, 255, 255, 0.52);
 }
 
 /* 7セグメントLED（本物の7セグ形状・フォント不使用） */
@@ -2232,11 +2309,11 @@ button {
 /* 迷い猫（小銭ゼロのときに横切る） */
 .cat-walker {
   position: absolute;
-  bottom: 24px;
-  left: -90px;
+  bottom: 22px;
+  left: -88px;
   pointer-events: none;
   z-index: 20;
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.9));
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.85));
 }
 
 .cat-walker.is-walking {
@@ -2244,13 +2321,13 @@ button {
 }
 
 @keyframes catWalk {
-  0% { transform: translateX(0) translateY(0); opacity: 0; }
-  8% { opacity: 0.95; }
-  25% { transform: translateX(130px) translateY(-2px); }
-  50% { transform: translateX(270px) translateY(1px); }
-  75% { transform: translateX(410px) translateY(-2px); }
-  92% { opacity: 0.95; }
-  100% { transform: translateX(560px) translateY(0); opacity: 0; }
+  0% { left: -88px; transform: translateY(0); opacity: 0; }
+  7% { opacity: 0.98; }
+  25% { transform: translateY(-2.5px); }
+  50% { transform: translateY(1px); }
+  75% { transform: translateY(-2.5px); }
+  92% { opacity: 0.98; }
+  100% { left: calc(100% + 18px); transform: translateY(0); opacity: 0; }
 }
 
 /* ==========================================================================
@@ -2580,13 +2657,13 @@ button {
   left: 50%;
   transform: translateX(-50%);
   z-index: 150;
-  max-width: min(360px, calc(100vw - 28px));
-  padding: 9px 15px;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 8px 14px;
   border-radius: 999px;
   background: rgba(14, 18, 28, 0.94);
   border: 1px solid rgba(215, 230, 250, 0.24);
   color: #edf2fa;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   text-align: center;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75);
@@ -3182,15 +3259,16 @@ button {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  max-width: 340px;
+  width: 100%;
+  max-width: 320px;
 }
 
 .under-result.is-revealed .under-result-visual {
   animation: underSlideOut 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.under-result.is-revealed .under-result-text,
-.under-result.is-revealed .under-result-sub {
+.under-result.is-revealed .under-memo-slip,
+.under-result.is-revealed .under-tap-hint {
   animation: underCaptionIn 0.45s 0.24s ease-out both;
 }
 
@@ -3232,28 +3310,367 @@ button {
   filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.9));
 }
 
-.under-result-text {
-  font-family: var(--font-serif);
-  font-size: 18px;
-  font-weight: 900;
-  color: #f3ede0;
+/* 拾得メモ札（商品規格書と質感をそろえた紙の札） */
+.under-memo-slip {
+  position: relative;
+  width: 100%;
+  max-width: 288px;
+  padding: 10px 14px 11px;
+  border-radius: 1.5px;
+  background:
+    linear-gradient(180deg, #f5efde 0%, #ede4cc 58%, #e4d8bb 100%);
+  border: 1px solid #b9ad8f;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.78),
+    inset 0 0 0 1px rgba(255, 252, 240, 0.55);
+  color: #211d18;
+  text-align: left;
+  transform: rotate(-0.7deg);
+}
+
+.under-memo-slip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--noise-paint);
+  opacity: 0.14;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/* 上端の小さなセロハンテープ止め */
+.under-memo-slip::after {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 44px;
+  height: 13px;
+  transform: translateX(-50%) rotate(1.6deg);
+  background: rgba(242, 238, 218, 0.46);
+  border: 0.5px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+.under-memo-head {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 4px;
   margin-bottom: 6px;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+  border-bottom: 1.5px double #3a332a;
+}
+
+.under-memo-tag {
+  font-family: var(--font-serif);
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  color: #544b3e;
+}
+
+.under-memo-code {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: #8c2c22;
+  letter-spacing: 0.04em;
+}
+
+.under-result-text {
+  position: relative;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 900;
+  color: #1c1814;
+  margin-bottom: 5px;
+  line-height: 1.3;
 }
 
 .under-result-sub {
-  font-size: 12px;
-  color: #c2cad6;
-  line-height: 1.6;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+  position: relative;
+  font-family: var(--font-serif);
+  font-size: 11.5px;
+  color: #3d362d;
+  line-height: 1.62;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(68, 60, 48, 0.35);
 }
 
 .under-tap-hint {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 3px 10px;
+  border: 1px solid rgba(226, 218, 198, 0.28);
+  background: rgba(12, 14, 18, 0.68);
+  border-radius: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #d7d0c0;
+  letter-spacing: 0.12em;
+}
+
+/* ==========================================================================
+   感熱紙レシート（少し丸まって、印字はうすい灰色の等幅）
+   ========================================================================== */
+
+.under-result.is-receipt .under-result-visual {
+  margin-bottom: 4px;
+  min-height: 0;
+}
+
+.thermal-receipt-wrap {
+  perspective: 680px;
+  padding: 6px 4px;
+}
+
+.thermal-receipt {
+  position: relative;
+  width: min(264px, calc(100vw - 56px));
+  display: flex;
+  flex-direction: column;
+  transform: rotateX(4.5deg) rotate(-1.6deg);
+  transform-origin: center center;
+  filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.86));
+}
+
+/* 丸まった紙の浮き上がり影（上下端が奥へ巻く感熱紙ロールの癖） */
+.thermal-receipt::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -4px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.52) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.tr-edge {
   display: block;
-  margin-top: 10px;
+  width: 100%;
+  height: 7px;
+  flex-shrink: 0;
+}
+
+.tr-edge-top {
+  margin-bottom: -0.5px;
+}
+
+.tr-edge-bot {
+  margin-top: -0.5px;
+}
+
+.tr-paper {
+  position: relative;
+  padding: 13px 15px 12px;
+  /* 感熱紙のつるっとしたロール紙の丸みグラデーション（上下がやや影、中央が淡く明るい） */
+  background:
+    linear-gradient(
+      90deg,
+      rgba(120, 116, 108, 0.14) 0%,
+      rgba(255, 255, 255, 0.22) 12%,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(120, 116, 108, 0.08) 88%,
+      rgba(105, 100, 92, 0.18) 100%
+    ),
+    linear-gradient(
+      180deg,
+      #e9e6dc 0%,
+      #f6f4ec 11%,
+      #f9f8f3 38%,
+      #f2f0e6 74%,
+      #e4e0d4 92%,
+      #d8d4c8 100%
+    );
+  font-family: var(--font-mono);
+  color: #5d6066;
+  text-align: left;
+  line-height: 1.48;
+  text-shadow: 0.35px 0 0 rgba(92, 95, 102, 0.2);
+  overflow: hidden;
+  /* ロールの巻きぐせによる上端・下端の内側ハイライトと影 */
+  box-shadow:
+    inset 0 12px 14px -10px rgba(70, 66, 58, 0.32),
+    inset 0 -14px 16px -10px rgba(64, 60, 52, 0.42);
+}
+
+/* うっすらした紙の繊維とホコリ汚れ */
+.tr-paper::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--noise-paint);
+  opacity: 0.12;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/* 折り目（一度くしゃっと折られた横ジワ） */
+.tr-crease {
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: 46%;
+  height: 10px;
+  transform: rotate(-1.4deg);
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(90, 86, 78, 0.11) 44%,
+    rgba(255, 255, 255, 0.32) 52%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.tr-shop {
+  position: relative;
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+.tr-shop-name {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #50535a;
+}
+
+.tr-shop-sub {
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  color: #70747b;
+}
+
+.tr-rule {
+  position: relative;
+  border-top: 1px dashed rgba(102, 106, 114, 0.48);
+  margin: 6px 0;
+}
+
+.tr-meta {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  font-size: 9px;
+  color: #74787f;
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-doc-label {
+  position: relative;
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: #63676e;
+  margin-top: 3px;
+}
+
+.tr-items {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 0;
+}
+
+.tr-item-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 10.5px;
-  color: rgba(186, 196, 214, 0.72);
-  letter-spacing: 0.08em;
+  color: #585b61;
+}
+
+.tr-item-name {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+}
+
+.tr-item-qty {
+  white-space: nowrap;
+  color: #4f5258;
+  font-weight: 700;
+}
+
+.tr-item-price {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: #5d6066;
+}
+
+.tr-summary-row {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #6a6e75;
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-tax {
+  font-size: 9px;
+  color: #7d8188;
+}
+
+.tr-total-row {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #4c4f55;
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-closing {
+  position: relative;
+  text-align: center;
+  margin-top: 5px;
+}
+
+.tr-thanks {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: #595c63;
+  margin-bottom: 3px;
+}
+
+.tr-note {
+  font-size: 8.5px;
+  color: #797d85;
+  line-height: 1.35;
+}
+
+/* 感熱印字のうすいバーコード */
+.tr-barcode {
+  position: relative;
+  width: 72%;
+  height: 18px;
+  margin: 8px auto 1px;
+  opacity: 0.42;
+  background: repeating-linear-gradient(
+    90deg,
+    #52555c 0 1.5px,
+    transparent 1.5px 3.5px,
+    #52555c 3.5px 4.5px,
+    transparent 4.5px 6px,
+    #52555c 6px 8.5px,
+    transparent 8.5px 10.5px,
+    #52555c 10.5px 11.5px,
+    transparent 11.5px 14px,
+    #52555c 14px 16px,
+    transparent 16px 17.5px
+  );
 }
 
 /* 画面の隅の小さなHUD（ゲージ・立ち上がる・位置情報） */
@@ -3403,174 +3820,601 @@ button {
 }
 
 /* ==========================================================================
-   図鑑モーダル
+   紙・印刷物モーダル共通（図鑑台帳・あきかん回収票）
    ========================================================================== */
 
-.zukan-sheet {
-  max-width: 520px;
+.modal-paper-backdrop {
+  background: rgba(3, 5, 9, 0.84);
+  backdrop-filter: blur(4px);
+  padding: 10px;
 }
 
-.zukan-title-badge {
-  display: inline-block;
-  margin-top: 4px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(235, 198, 102, 0.16);
-  border: 1px solid rgba(235, 198, 102, 0.36);
-  color: #f1d98c;
+.paper-close-btn {
+  border: 1px solid #4e463a;
+  background: rgba(255, 252, 244, 0.65);
+  color: #2b261f;
+  border-radius: 2px;
+  padding: 4px 10px;
   font-size: 11px;
   font-weight: 800;
+  letter-spacing: 0.06em;
+  flex-shrink: 0;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(0, 0, 0, 0.08);
+  transition: background 0.14s, color 0.14s;
 }
 
-.zukan-stats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  margin-bottom: 10px;
+.paper-close-btn:hover {
+  background: #2b261f;
+  color: #f4efe0;
 }
 
-.z-stat {
-  padding: 7px 4px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
+/* ==========================================================================
+   図鑑モーダル：自販機の補充担当者の「商品台帳」ノート（方眼紙・手書きチェック）
+   ========================================================================== */
+
+.ledger-modal-wrap {
+  width: 100%;
+  max-width: 540px;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.ledger-notebook {
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-height: 92vh;
+  border-radius: 2px 4px 4px 2px;
+  overflow: hidden;
+  border: 1px solid #6b614e;
+  box-shadow:
+    0 22px 54px rgba(0, 0, 0, 0.86),
+    4px 4px 0 #d5cbb2,
+    5px 5px 0 #7b705c;
+  background: #f3ecd9;
+}
+
+/* 左側のクロス装背表紙（業務台帳ノートらしさ） */
+.ledger-spine {
+  flex: 0 0 18px;
+  position: relative;
+  background:
+    repeating-linear-gradient(135deg, rgba(255,255,255,0.035) 0 2px, transparent 2px 4px),
+    linear-gradient(90deg, #212c38 0%, #2f3e4f 45%, #1d2732 82%, #131a22 100%);
+  border-right: 1px solid #161d26;
+  box-shadow:
+    inset -3px 0 6px rgba(0, 0, 0, 0.52),
+    inset 1px 0 0 rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 16px;
+}
+
+.ledger-spine-label {
+  writing-mode: vertical-rl;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: rgba(235, 224, 198, 0.56);
+}
+
+/* 方眼紙＋紙の繊維ノイズ＋左マージン赤線 */
+.ledger-page {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 13px 10px 15px;
+  color: #211d17;
+  /* 5mm方眼グリッド＋クリーム紙の日焼けトーン */
+  background-color: #f4eedc;
+  background-image:
+    linear-gradient(to right, rgba(66, 114, 134, 0.115) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(66, 114, 134, 0.115) 1px, transparent 1px),
+    linear-gradient(180deg, #f7f2e3 0%, #f2ebd6 56%, #eae0c7 100%);
+  background-size: 16px 16px, 16px 16px, 100% 100%;
+  box-shadow:
+    inset 8px 0 12px -6px rgba(34, 28, 20, 0.22),
+    inset 0 0 0 1px rgba(255, 252, 240, 0.55);
+}
+
+.ledger-page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--noise-paint);
+  opacity: 0.14;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/* 台帳ノートの左端うすい赤マージン線 */
+.ledger-page::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 7px;
+  width: 1px;
+  background: rgba(176, 62, 54, 0.24);
+  pointer-events: none;
+}
+
+.ledger-header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 3px double #2b251e;
+}
+
+.ledger-title-group {
+  min-width: 0;
+}
+
+.ledger-org {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: #635a4b;
+  letter-spacing: 0.03em;
+  margin-bottom: 1px;
+  white-space: nowrap;
+}
+
+.ledger-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #1c1813;
+  line-height: 1.2;
+}
+
+.ledger-header-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+/* 称号の朱印風スタンプ */
+.ledger-stamp {
+  display: inline-block;
+  padding: 2.5px 7px;
+  border: 1.6px solid #ab2e25;
+  border-radius: 2px;
+  background: rgba(171, 46, 37, 0.05);
+  color: #ab2e25;
+  font-family: var(--font-serif);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  transform: rotate(-3.2deg);
+  filter: url(#hanko-worn);
+  white-space: nowrap;
+}
+
+/* 補充記録テーブル（細い罫線） */
+.ledger-stats-table {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  border-collapse: collapse;
+  border: 1.4px solid #352e25;
+  margin-bottom: 8px;
+  background: rgba(255, 253, 246, 0.56);
+  table-layout: fixed;
+}
+
+.ledger-stats-table th,
+.ledger-stats-table td {
+  border: 1px solid #595043;
   text-align: center;
+  padding: 2.5px 4px;
 }
 
-.z-stat-val {
-  display: block;
-  font-size: 14px;
+.ledger-stats-table th {
+  font-size: 9px;
   font-weight: 800;
-  color: #edf2fa;
+  color: #4f463a;
+  background: rgba(46, 40, 32, 0.07);
+  letter-spacing: 0.04em;
+}
+
+.ledger-stats-table td {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 800;
+  color: #1c1813;
   font-variant-numeric: tabular-nums;
 }
 
-.z-stat-lbl {
-  display: block;
-  font-size: 9.5px;
-  color: #8f9ab0;
-  margin-top: 2px;
-}
-
+/* 並び替え・絞り込み（紙帳票フォーム風） */
 .zukan-controls {
+  position: relative;
+  z-index: 2;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-bottom: 10px;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.ledger-select-wrap {
+  display: flex;
+  align-items: center;
+  border: 1px solid #52493d;
+  border-radius: 2px;
+  background: rgba(255, 253, 247, 0.78);
+  overflow: hidden;
+}
+
+.ledger-select-lbl {
+  flex-shrink: 0;
+  padding: 0 6px;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  background: rgba(48, 42, 34, 0.08);
+  border-right: 1px solid rgba(82, 73, 61, 0.45);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #4a4236;
 }
 
 .zukan-select {
-  height: 34px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: #10131b;
-  color: #e2e8f2;
-  padding: 0 8px;
-  font-size: 12px;
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  border: none;
+  background: transparent;
+  color: #211d17;
+  padding: 0 6px;
+  font-size: 11.5px;
+  font-weight: 700;
   font-family: inherit;
+  outline: none;
 }
 
+/* 商品台帳グリッド（方眼紙上の罫線マス） */
 .zukan-grid {
+  position: relative;
+  z-index: 2;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
-  gap: 7px;
-  max-height: 46vh;
+  gap: 5px;
+  max-height: 52vh;
   overflow-y: auto;
-  padding-right: 2px;
+  padding: 4px 3px 4px 1px;
+  border-top: 1px solid rgba(58, 51, 41, 0.45);
+  border-bottom: 1px solid rgba(58, 51, 41, 0.45);
 }
 
 .zukan-cell {
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.035);
-  padding: 6px 4px 5px;
+  position: relative;
+  border-radius: 1.5px;
+  border: 1px solid rgba(72, 64, 52, 0.34);
+  background: rgba(255, 253, 246, 0.48);
+  padding: 13px 4px 5px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
   text-align: center;
-  min-height: 92px;
+  min-height: 94px;
+  color: #211d17;
+  transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
+}
+
+.zukan-cell:not(.is-owned) {
+  cursor: default;
+  background: rgba(232, 224, 204, 0.34);
+  border-style: dashed;
+  border-color: rgba(88, 79, 66, 0.32);
 }
 
 .zukan-cell.is-owned {
-  border-color: rgba(185, 212, 245, 0.24);
-  background: rgba(210, 228, 252, 0.06);
+  border-color: rgba(58, 51, 41, 0.52);
+  background: rgba(255, 253, 246, 0.84);
+  box-shadow: 0 1px 2px rgba(45, 36, 24, 0.08);
 }
 
 .zukan-cell.is-owned:hover {
-  background: rgba(210, 228, 252, 0.13);
+  background: #fffdf5;
+  border-color: #2b251e;
+  box-shadow: 0 2px 6px rgba(40, 32, 20, 0.16);
+}
+
+/* 左上の品目番号 */
+.zukan-cell-code {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  font-weight: 700;
+  color: #847a69;
+  letter-spacing: 0.02em;
+}
+
+/* 右上の手書き風赤ペンチェック */
+.ledger-check {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  color: #bf2c22;
+  opacity: 0.86;
+  pointer-events: none;
+  line-height: 1;
+  filter: drop-shadow(0 0.5px 0 rgba(191, 44, 34, 0.18));
 }
 
 .zukan-cell-drink {
-  height: 52px;
+  height: 50px;
+  width: 100%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   position: relative;
+  border-bottom: 1px dotted rgba(72, 64, 52, 0.25);
+  padding-bottom: 2px;
 }
 
 .zukan-q {
   position: absolute;
-  top: 50%;
+  top: 48%;
   left: 50%;
   transform: translate(-50%, -50%);
+  font-family: var(--font-serif);
   font-size: 16px;
   font-weight: 900;
-  color: rgba(200, 210, 225, 0.55);
+  color: #5b5244;
+  text-shadow: 0 1px 0 rgba(255, 252, 242, 0.65);
 }
 
 .zukan-cell-name {
+  font-family: var(--font-serif);
   font-size: 9.5px;
-  line-height: 1.25;
-  color: #d6deeb;
+  font-weight: 700;
+  line-height: 1.26;
+  color: #211d17;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-/* ==========================================================================
-   あきかんボックスモーダル
-   ========================================================================== */
-
-.recycle-rates {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 10px;
-  font-size: 10.5px;
-  color: #b4c0d4;
+.zukan-cell:not(.is-owned) .zukan-cell-name {
+  color: #8a8171;
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
 }
 
-.recycle-rates span {
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.06);
+.ledger-footer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 6px;
+  font-size: 8.5px;
+  color: #635a4b;
+}
+
+/* ==========================================================================
+   あきかんボックスモーダル：空き缶回収・買取り伝票（紙の精算票）
+   ========================================================================== */
+
+.slip-modal-wrap {
+  width: 100%;
+  max-width: 416px;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.recycle-slip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: 82vh;
+  padding: 16px 15px 11px;
+  border-radius: 1.5px;
+  /* 再生紙っぽいごく淡いクリーム〜灰青の紙色 */
+  background:
+    linear-gradient(180deg, #f3f2ea 0%, #eceae0 55%, #e3dfd2 100%);
+  border: 1px solid #b5b0a0;
+  border-top: 4px solid #1e4b7a;
+  box-shadow:
+    0 20px 48px rgba(0, 0, 0, 0.82),
+    inset 0 0 0 1px rgba(255, 254, 248, 0.6);
+  color: #1f1e1a;
+  overflow: hidden;
+}
+
+.recycle-slip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--noise-paint);
+  opacity: 0.14;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/* 伝票上部のミシン目 */
+.slip-perforation {
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  border-top: 1.5px dashed rgba(30, 75, 122, 0.28);
+  pointer-events: none;
+}
+
+.slip-header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  margin-bottom: 9px;
+  border-bottom: 2.5px double #1e4b7a;
+}
+
+.slip-title-group {
+  min-width: 0;
+}
+
+.slip-doc-no {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #2f557a;
+  letter-spacing: 0.04em;
+  margin-bottom: 2px;
+}
+
+.slip-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #172738;
+  line-height: 1.2;
+}
+
+.slip-sub {
+  margin: 3px 0 0;
+  font-size: 10px;
+  color: #55544d;
+  line-height: 1.35;
+}
+
+/* 買取り単価表（細い罫線） */
+.recycle-rates-box {
+  position: relative;
+  z-index: 2;
+  border: 1.2px solid #2b445e;
+  margin-bottom: 9px;
+  background: rgba(255, 254, 250, 0.55);
+}
+
+.recycle-rates-head {
+  padding: 2.5px 7px;
+  background: rgba(30, 75, 122, 0.09);
+  border-bottom: 1px solid #2b445e;
+  font-size: 9px;
+  font-weight: 800;
+  color: #1b3a59;
+  letter-spacing: 0.06em;
+}
+
+.recycle-rates {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.rate-cell {
+  padding: 4px 3px;
+  text-align: center;
+  border-right: 1px solid rgba(43, 68, 94, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rate-cell:last-child {
+  border-right: none;
+}
+
+.rate-rank {
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #4f524c;
+}
+
+.rate-val {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  color: #182a3d;
+  font-variant-numeric: tabular-nums;
+}
+
+.slip-list-head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 6px;
+  border-top: 1.2px solid #3c3a34;
+  border-bottom: 1px solid #3c3a34;
+  background: rgba(42, 40, 34, 0.06);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #3d3b34;
+  letter-spacing: 0.08em;
 }
 
 .recycle-list {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  max-height: 44vh;
+  max-height: 40vh;
   overflow-y: auto;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
+  border-bottom: 1.2px solid #3c3a34;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 31px, rgba(50, 48, 42, 0.09) 31px 32px),
+    rgba(255, 254, 249, 0.42);
 }
 
 .recycle-empty {
-  padding: 26px 10px;
+  padding: 26px 12px;
   text-align: center;
-  font-size: 12.5px;
-  color: #8f9ab0;
+  font-family: var(--font-serif);
+  font-size: 12px;
+  line-height: 1.65;
+  color: #635f54;
 }
 
 .recycle-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  padding: 6px 6px;
+  border-bottom: 1px dashed rgba(68, 64, 54, 0.34);
+  background: rgba(255, 254, 248, 0.62);
+}
+
+.recycle-row:last-child {
+  border-bottom: none;
+}
+
+.recycle-thumb {
+  flex: 0 0 36px;
+  height: 46px;
+  border: 1px solid rgba(72, 68, 58, 0.25);
+  background: rgba(244, 240, 228, 0.7);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 2px;
 }
 
 .recycle-row-info {
@@ -3579,25 +4423,78 @@ button {
 }
 
 .recycle-row-name {
+  font-family: var(--font-serif);
   font-size: 13px;
-  font-weight: 700;
-  color: #e8eef7;
+  font-weight: 800;
+  color: #1c1a16;
+  line-height: 1.25;
 }
 
-.recycle-row-sub {
-  font-size: 10.5px;
-  color: #9ba7bb;
+.recycle-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.recycle-rarity-tag {
+  display: inline-block;
+  padding: 0.5px 5px;
+  border: 1px solid #6e6658;
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #4b453a;
+  background: rgba(70, 62, 50, 0.05);
+}
+
+.recycle-rarity-tag.r3,
+.recycle-rarity-tag.r4 {
+  border-color: #a62b22;
+  color: #a62b22;
+  background: rgba(166, 43, 34, 0.06);
+}
+
+.recycle-code {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: #777164;
 }
 
 .recycle-sell-btn {
-  padding: 6px 11px;
-  border-radius: 7px;
-  border: 1px solid rgba(120, 224, 160, 0.4);
-  background: rgba(36, 112, 68, 0.65);
-  color: #e8fff0;
-  font-size: 11.5px;
+  padding: 5px 9px;
+  border-radius: 2px;
+  border: 1.4px solid #1d5b37;
+  background: rgba(29, 91, 55, 0.08);
+  color: #164b2c;
+  font-family: var(--font-mono);
+  font-size: 11px;
   font-weight: 800;
   flex-shrink: 0;
+  transition: background 0.12s, color 0.12s;
+}
+
+.recycle-sell-btn:hover {
+  background: #1d5b37;
+  color: #f3f7f2;
+}
+
+.slip-doc-footer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  font-size: 8.5px;
+  color: #5e5a50;
+  letter-spacing: 0.04em;
+}
+
+.recycle-footer {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.slip-sell-all-btn {
+  width: 100%;
 }
 
 /* ==========================================================================

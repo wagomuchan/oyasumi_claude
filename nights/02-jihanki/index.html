@@ -512,9 +512,15 @@
         <!-- 足元：しゃがむボタン + 迷い猫 -->
         <div class="ground-strip">
           <div id="cat-walker" class="cat-walker" aria-hidden="true" hidden>
-            <svg viewBox="0 0 80 42" width="76" height="40">
-              <path d="M12 29 C8 22, 6 14, 10 9 C12 7, 15 9, 13 13 C11 17, 13 22, 18 24 L42 22 C47 21, 52 17, 56 14 L57 8 L61 13 L66 13 L68 8 L70 15 C74 17, 74 22, 70 24 C67 26, 62 26, 59 27 L59 38 L55 38 L54 29 L45 29 L46 38 L42 38 L40 29 L26 29 L25 38 L21 38 L21 30 L16 38 L13 38 Z" fill="#090c12"/>
-              <circle cx="67" cy="18" r="1.2" fill="#d9c96c"/>
+            <svg viewBox="0 0 84 44" width="80" height="42">
+              <!-- 自販機の白い光を背中でかすかに拾う夜の迷い猫 -->
+              <ellipse cx="42" cy="40" rx="26" ry="3.2" fill="rgba(0,0,0,0.68)"/>
+              <path d="M13 30 C9 23, 7 14, 11 9 C13 7, 16 9, 14 13 C12 17, 14 23, 19 25 L43 23 C48 22, 53 18, 57 15 L58 8 L62 13 L67 13 L70 8 L72 15 C76 17, 76 23, 72 25 C69 27, 64 27, 61 28 L61 39 L57 39 L56 30 L47 30 L48 39 L44 39 L42 30 L28 30 L27 39 L23 39 L23 31 L18 39 L14 39 Z" fill="#171d28" stroke="#6f87a3" stroke-width="0.85" stroke-linejoin="round"/>
+              <!-- 背中の白いリムライト -->
+              <path d="M11 9 C13 7, 16 9, 14 13 M20 24.5 L43 22.8 C48 21.8, 53 18, 57 15 L58 8.5 M62 13 L67 13 L70 8.5" fill="none" stroke="#bcd4ef" stroke-width="1.05" stroke-linecap="round" opacity="0.62"/>
+              <!-- 光を反射する目 -->
+              <circle cx="67.5" cy="18.2" r="1.45" fill="#f5e07a"/>
+              <circle cx="71.2" cy="18.5" r="1.15" fill="#f5e07a"/>
             </svg>
           </div>
           <button id="btn-crouch" class="crouch-trigger" type="button">
@@ -933,12 +939,19 @@
         <!-- 指・マウスに追従するスマホライト風の小さな明るい円 -->
         <div id="under-flashlight" class="under-flashlight" aria-hidden="true"></div>
 
-        <!-- 見つかった物（奥からこちらへ滑り出て大きく見せる） -->
+        <!-- 見つかった物（奥からこちらへ滑り出て大きく見せる：現物＋紙のメモ札） -->
         <div id="under-result" class="under-result" hidden>
           <div class="under-result-stage">
             <div id="under-result-visual" class="under-result-visual"></div>
-            <div id="under-result-text" class="under-result-text"></div>
-            <div id="under-result-sub" class="under-result-sub"></div>
+            <div id="under-result-card" class="under-memo-slip">
+              <div class="under-memo-head">
+                <span class="under-memo-tag">拾得メモ</span>
+                <span id="under-result-kind" class="under-memo-code">UNDER-02</span>
+              </div>
+              <div id="under-result-text" class="under-result-text"></div>
+              <div id="under-result-sub" class="under-result-sub"></div>
+            </div>
+            <div class="under-tap-hint">タップして続ける</div>
           </div>
         </div>
       </div>
@@ -972,57 +985,112 @@
       </div>
     </div>
 
-    <!-- モーダル：図鑑 -->
-    <div id="modal-zukan" class="modal-backdrop" hidden>
-      <div class="modal-sheet zukan-sheet" role="dialog" aria-modal="true" aria-label="自販機図鑑">
-        <div class="sheet-header">
-          <div>
-            <h2 class="sheet-title">自販機図鑑</h2>
-            <div id="zukan-title-badge" class="zukan-title-badge">称号：通りすがり</div>
+    <!-- モーダル：図鑑（補充担当者の商品台帳ノート風） -->
+    <div id="modal-zukan" class="modal-backdrop modal-paper-backdrop" hidden>
+      <div class="ledger-modal-wrap" role="dialog" aria-modal="true" aria-labelledby="zukan-ledger-title">
+        <div class="ledger-notebook">
+          <div class="ledger-spine" aria-hidden="true">
+            <span class="ledger-spine-label">N-02</span>
           </div>
-          <button id="btn-zukan-close" class="icon-close" type="button">閉じる</button>
+          <div class="ledger-page">
+            <header class="ledger-header">
+              <div class="ledger-title-group">
+                <div class="ledger-org">深夜飲料サービス・補充課控え</div>
+                <h2 id="zukan-ledger-title" class="ledger-title">自販機 商品台帳</h2>
+              </div>
+              <div class="ledger-header-right">
+                <div id="zukan-title-badge" class="ledger-stamp">称号：通りすがり</div>
+                <button id="btn-zukan-close" class="paper-close-btn" type="button">閉じる</button>
+              </div>
+            </header>
+
+            <table class="ledger-stats-table" aria-label="補充記録">
+              <thead>
+                <tr>
+                  <th scope="col">確認済</th>
+                  <th scope="col">巡回機数</th>
+                  <th scope="col">足元探索</th>
+                  <th scope="col">当たり</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td id="stat-collected">0/0</td>
+                  <td id="stat-machines">1</td>
+                  <td id="stat-searches">0</td>
+                  <td id="stat-wins">0</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div class="zukan-controls">
+              <label class="ledger-select-wrap">
+                <span class="ledger-select-lbl">並替</span>
+                <select id="zukan-sort" class="zukan-select" aria-label="並び替え">
+                  <option value="id">番号順</option>
+                  <option value="rarity-desc">レア度が高い順</option>
+                  <option value="rarity-asc">レア度が低い順</option>
+                  <option value="genre">ジャンル順</option>
+                  <option value="owned">入手済み優先</option>
+                </select>
+              </label>
+              <label class="ledger-select-wrap">
+                <span class="ledger-select-lbl">分類</span>
+                <select id="zukan-filter" class="zukan-select" aria-label="ジャンル絞り込み">
+                  <option value="all">すべてのジャンル</option>
+                </select>
+              </label>
+            </div>
+
+            <div id="zukan-grid" class="zukan-grid"></div>
+
+            <footer class="ledger-footer">
+              <span>※ 確認済みの品目を押すと商品規格書を表示</span>
+              <span>帳票 N-02</span>
+            </footer>
+          </div>
         </div>
-        <div class="zukan-stats">
-          <div class="z-stat"><span class="z-stat-val" id="stat-collected">0/0</span><span class="z-stat-lbl">入手数</span></div>
-          <div class="z-stat"><span class="z-stat-val" id="stat-machines">1</span><span class="z-stat-lbl">巡った自販機</span></div>
-          <div class="z-stat"><span class="z-stat-val" id="stat-searches">0</span><span class="z-stat-lbl">さぐった回数</span></div>
-          <div class="z-stat"><span class="z-stat-val" id="stat-wins">0</span><span class="z-stat-lbl">当たり回数</span></div>
-        </div>
-        <div class="zukan-controls">
-          <select id="zukan-sort" class="zukan-select" aria-label="並び替え">
-            <option value="id">番号順</option>
-            <option value="rarity-desc">レア度が高い順</option>
-            <option value="rarity-asc">レア度が低い順</option>
-            <option value="genre">ジャンル順</option>
-            <option value="owned">入手済み優先</option>
-          </select>
-          <select id="zukan-filter" class="zukan-select" aria-label="ジャンル絞り込み">
-            <option value="all">すべてのジャンル</option>
-          </select>
-        </div>
-        <div id="zukan-grid" class="zukan-grid"></div>
       </div>
     </div>
 
-    <!-- モーダル：あきかんボックス（売却） -->
-    <div id="modal-recycle" class="modal-backdrop" hidden>
-      <div class="modal-sheet recycle-sheet" role="dialog" aria-modal="true" aria-label="あきかんリサイクルボックス">
-        <div class="sheet-header">
-          <div>
-            <h2 class="sheet-title">あきかんボックス</h2>
-            <p class="sheet-sub">入れた缶は小銭になります（図鑑の記録は残ります）</p>
+    <!-- モーダル：あきかんボックス（空き缶回収・買取り伝票風） -->
+    <div id="modal-recycle" class="modal-backdrop modal-paper-backdrop" hidden>
+      <div class="slip-modal-wrap" role="dialog" aria-modal="true" aria-labelledby="recycle-slip-title">
+        <article class="recycle-slip">
+          <div class="slip-perforation" aria-hidden="true"></div>
+          <header class="slip-header">
+            <div class="slip-title-group">
+              <div class="slip-doc-no">回収伝票 No. R-02 ／ 再生資源引取控</div>
+              <h2 id="recycle-slip-title" class="slip-title">あきかん回収票</h2>
+              <p class="slip-sub">入れた缶は小銭になります（商品台帳の記録は残ります）</p>
+            </div>
+            <button id="btn-recycle-close" class="paper-close-btn" type="button">閉じる</button>
+          </header>
+
+          <div class="recycle-rates-box">
+            <div class="recycle-rates-head">買取り単価表（1本あたり）</div>
+            <div class="recycle-rates">
+              <div class="rate-cell"><span class="rate-rank">ふつう</span><span class="rate-val">10円</span></div>
+              <div class="rate-cell"><span class="rate-rank">ちょいレア</span><span class="rate-val">30円</span></div>
+              <div class="rate-cell"><span class="rate-rank">レア</span><span class="rate-val">60円</span></div>
+              <div class="rate-cell"><span class="rate-rank">激レア</span><span class="rate-val">150円</span></div>
+            </div>
           </div>
-          <button id="btn-recycle-close" class="icon-close" type="button">閉じる</button>
-        </div>
-        <div class="recycle-rates">
-          <span>ふつう 10円</span>
-          <span>ちょいレア 30円</span>
-          <span>レア 60円</span>
-          <span>激レア 150円</span>
-        </div>
-        <div id="recycle-list" class="recycle-list"></div>
+
+          <div class="slip-list-head">
+            <span>回収品目</span>
+            <span>精算</span>
+          </div>
+          <div id="recycle-list" class="recycle-list"></div>
+
+          <footer class="slip-doc-footer">
+            <span>取扱：深夜飲料リサイクル係</span>
+            <span>現金即時精算</span>
+          </footer>
+        </article>
+
         <div class="recycle-footer">
-          <button id="btn-recycle-all" class="btn-primary" type="button" hidden>まとめて全部売る</button>
+          <button id="btn-recycle-all" class="spec-btn-sell slip-sell-all-btn" type="button" hidden>まとめて全部売る</button>
         </div>
       </div>
     </div>
@@ -1031,9 +1099,13 @@
     <div id="debug-bar" class="debug-bar" hidden>
       <span class="debug-tag">DEBUG</span>
       <button type="button" data-debug="money">+500円</button>
+      <button type="button" data-debug="zero">0円</button>
       <button type="button" data-debug="stamina">ゲージ回復</button>
       <button type="button" data-debug="zukan">図鑑全開放</button>
       <button type="button" data-debug="win">次当たり</button>
+      <button type="button" data-debug="nearmiss">次惜しい</button>
+      <button type="button" data-debug="receipt">次レシート</button>
+      <button type="button" data-debug="forgotten">取り忘れ</button>
       <button type="button" data-debug="cat">猫</button>
       <button type="button" data-debug="reset">初期化</button>
     </div>

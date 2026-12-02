@@ -469,17 +469,23 @@
   /**
    * 押しボタンの点灯・売切状態を反映
    */
-  function updateButtons(refs, inserted, freePick, hasPending) {
+  function updateButtons(refs, inserted, freePick, hasPending, opts) {
     if (!refs || !refs.slotButtons) return;
+    const wave = Boolean(opts && opts.winWave);
     for (const entry of refs.slotButtons) {
-      const { btn, slotData } = entry;
-      btn.classList.remove("is-ready", "is-free", "is-soldout");
+      const { index, btn, slotData } = entry;
+      btn.classList.remove("is-ready", "is-free", "is-soldout", "is-free-wave");
       if (slotData.soldOut) {
         btn.classList.add("is-soldout");
         btn.disabled = true;
         btn.textContent = "売切";
       } else if (freePick) {
         btn.classList.add("is-free");
+        if (wave) {
+          btn.style.setProperty("--btn-wave-delay", `${index * 22}ms`);
+          void btn.offsetWidth;
+          btn.classList.add("is-free-wave");
+        }
         btn.disabled = false;
         btn.textContent = "もう1本";
       } else if (!hasPending && inserted >= slotData.price) {
@@ -512,7 +518,7 @@
   /**
    * 返却口の小銭を描画
    */
-  function updateReturnCup(refs, coinsObj) {
+  function updateReturnCup(refs, coinsObj, isForgotten) {
     if (!refs) return;
     const oldCoins = refs.cupWell.querySelectorAll(".cup-mini-coin");
     oldCoins.forEach((n) => n.remove());
@@ -525,6 +531,7 @@
 
     if (total > 0) {
       refs.returnCup.classList.add("has-change");
+      refs.returnCup.classList.toggle("is-forgotten", Boolean(isForgotten));
       refs.cupAmount.hidden = false;
       refs.cupAmount.textContent = `${total}円`;
 
@@ -537,7 +544,7 @@
         }
       }
     } else {
-      refs.returnCup.classList.remove("has-change");
+      refs.returnCup.classList.remove("has-change", "is-forgotten");
       refs.cupAmount.hidden = true;
       refs.cupAmount.textContent = "";
     }
