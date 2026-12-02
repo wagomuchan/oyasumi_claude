@@ -44,6 +44,8 @@
 - 図鑑に「結婚した」「ふられた」が周回をこえて残る。全県と結婚すると称号「日本と結婚した人」
 - `?debug` をURLにつけると、日数や好感度をいじれるデバッグボタンが出る
 
+※ 第2夜の残りの仕上げは [NEXT.md](NEXT.md) に書いてあります。
+
 ## 公開方法
 1. GitHub のリポジトリの Settings → Pages
 2. Source を「Deploy from a branch」、ブランチを `main`、フォルダを `/(root)` にして Save

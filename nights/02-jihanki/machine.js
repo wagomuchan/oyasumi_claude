@@ -132,11 +132,22 @@
         if (copy && !isMystery) {
           label.appendChild(el("span", "drink-copy", copy.slice(0, 7)));
         }
-        const maxLen = size === "card" ? 8 : 6;
-        const shortName = isMystery ? "？" : (name.length > maxLen ? name.slice(0, maxLen) : name);
-        label.appendChild(el("span", "drink-name", shortName));
-        if (volume && size !== "mini") {
-          label.appendChild(el("span", "drink-vol", volume.slice(0, 5)));
+        const maxLen = size === "card"
+          ? 8
+          : ((type === "pet" || type === "bottle") ? 5 : 6);
+        const cleanName = isMystery
+          ? "？"
+          : name.replace(/[（(][^）)]*[）)]/g, "").trim() || name;
+        const shortName = isMystery
+          ? "？"
+          : (cleanName.length > maxLen ? cleanName.slice(0, maxLen) : cleanName);
+        const nameEl = el("span", "drink-name", shortName);
+        if (!isMystery && shortName.length <= 4) {
+          nameEl.classList.add("is-short");
+        }
+        label.appendChild(nameEl);
+        if (volume && size === "card") {
+          label.appendChild(el("span", "drink-vol", volume.slice(0, 6)));
         }
       }
       return label;
@@ -401,11 +412,13 @@
     const returnCup = el("button", "vm-return-cup");
     returnCup.type = "button";
     returnCup.setAttribute("aria-label", "おつり・返却口");
-    returnCup.appendChild(el("span", "vm-cup-label", "おつり・返却"));
-    const cupWell = el("div", "vm-cup-well");
+    const cupHead = el("div", "vm-cup-head");
+    cupHead.appendChild(el("span", "vm-cup-label", "おつり・返却"));
     const cupAmount = el("span", "vm-cup-amount");
     cupAmount.hidden = true;
-    cupWell.appendChild(cupAmount);
+    cupHead.appendChild(cupAmount);
+    returnCup.appendChild(cupHead);
+    const cupWell = el("div", "vm-cup-well");
     returnCup.appendChild(cupWell);
     returnCup.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -465,7 +478,7 @@
         btn.classList.add("is-soldout");
         btn.disabled = true;
         btn.textContent = "売切";
-      } else if (!hasPending && freePick) {
+      } else if (freePick) {
         btn.classList.add("is-free");
         btn.disabled = false;
         btn.textContent = "もう1本";
