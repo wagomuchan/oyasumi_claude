@@ -12,7 +12,7 @@
       <!-- 登録画面 -->
       <section id="screen-register" class="screen screen-register" hidden></section>
 
-      <!-- メインアプリ画面（ホーム：ヘッダー＋タブコンテンツ＋下部タブバー） -->
+      <!-- メインアプリ画面（ホーム：ヘッダー＋バナー＋タブコンテンツ＋下部タブバー） -->
       <section id="screen-main" class="screen screen-main" hidden>
         <header id="app-header" class="app-header"></header>
         <div id="day-banner" class="day-banner" hidden></div>
@@ -20,7 +20,7 @@
         <nav id="tab-bar" class="tab-bar" aria-label="メインメニュー"></nav>
       </section>
 
-      <!-- 全画面演出・モーダル・トースト用レイヤー -->
+      <!-- 全画面紙芝居・モーダル用レイヤー -->
       <div id="overlay-layer" class="overlay-layer" hidden></div>
       <div id="toast-layer" class="toast-layer" aria-live="assertive"></div>
 
@@ -29,16 +29,18 @@
     </div>
   </div>
 
-  <!-- 県データ・共通データ（仕様通りの順で読み込み） -->
+  <!-- 県データ・共通データ・v2追加データ（file:// 対応のためすべてjs読み込み） -->
   <script src="data/prefs-a.js"></script>
   <script src="data/prefs-b.js"></script>
   <script src="data/common.js"></script>
+  <script src="data/v2-extras.js"></script>
   <!-- 本番データが未配置のときだけ動作する3県テストデータ -->
   <script src="data/sample.js"></script>
 
   <!-- ゲーム本体モジュール -->
   <script src="sound.js"></script>
   <script src="avatar.js"></script>
+  <script src="art.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
