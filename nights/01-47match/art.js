@@ -153,8 +153,8 @@
     const accent = (ownerPref && ownerPref.color) || "#ef6a55";
     const canLoadImg = Boolean(resolved.fromId && resolved.fromId !== "special" && resolved.idx >= 0);
     const shortPref = ownerPref
-      ? ownerPref.name.replace(/[都道府県]$/, "")
-      : ((item && item.fromName) ? item.fromName.replace(/[都道府県]$/, "") : "名産");
+      ? ownerPref.name.replace(/[都府県]$/, "")
+      : ((item && item.fromName) ? item.fromName.replace(/[都府県]$/, "") : "名産");
 
     return `
       <div class="art-box art-item ${esc(cls)}" style="--pref-color:${esc(accent)};">
