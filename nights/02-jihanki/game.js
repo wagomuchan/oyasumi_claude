@@ -1,0 +1,1712 @@
+// 第2夜「自販機」ゲーム本体（状態・操作・保存・下をさぐる・図鑑・リサイクル・隠しネタ）
+(function () {
+  "use strict";
+
+  const COINS = [500, 100, 50, 10];
+  const MAX_STAMINA = 3;
+  const STAMINA_REGEN_MS = 10 * 60 * 1000; // 10分
+  const FORGOTTEN_CHANGE_MS = 30 * 60 * 1000; // 30分
+  const SELL_PRICES = { 1: 10, 2: 30, 3: 60, 4: 150 };
+  const RARITY_LABELS = { 1: "ふつう", 2: "ちょいレア", 3: "レア", 4: "激レア" };
+
+  // --- 安全な Sound ラッパー（sound.js 未配置でも落ちない） ---
+  let soundBooted = false;
+  function safeSound(fnName) {
+    try {
+      if (window.Sound && typeof window.Sound[fnName] === "function") {
+        const args = Array.prototype.slice.call(arguments, 1);
+        return window.Sound[fnName].apply(window.Sound, args);
+      }
+    } catch (_) {
+      // 音声失敗は無視して続行
+    }
+    return undefined;
+  }
+
+  function ensureSoundInit() {
+    if (soundBooted) return;
+    soundBooted = true;
+    safeSound("init");
+    safeSound("setMuted", state.muted);
+    if (!state.muted) {
+      safeSound("hum", true);
+    }
+  }
+
+  // --- 安全な localStorage（キーはすべて jihanki. 始まり・try/catch） ---
+  function storageGet(key, fallback) {
+    try {
+      const raw = window.localStorage.getItem("jihanki." + key);
+      if (raw === null || raw === undefined) return fallback;
+      return JSON.parse(raw);
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function storageSet(key, value) {
+    try {
+      window.localStorage.setItem("jihanki." + key, JSON.stringify(value));
+    } catch (_) {
+      // 保存できなくても遊べる
+    }
+  }
+
+  function storageClearAll() {
+    try {
+      const keys = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith("jihanki.")) keys.push(k);
+      }
+      keys.forEach((k) => window.localStorage.removeItem(k));
+    } catch (_) {}
+  }
+
+  // --- ハッシュ & 決定論的乱数 ---
+  function fnv1a(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return h >>> 0;
+  }
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // --- 硬貨ユーティリティ ---
+  function emptyCoins() {
+    return { 500: 0, 100: 0, 50: 0, 10: 0 };
+  }
+
+  function sumCoins(obj) {
+    if (!obj) return 0;
+    return (obj[500] || 0) * 500 + (obj[100] || 0) * 100 + (obj[50] || 0) * 50 + (obj[10] || 0) * 10;
+  }
+
+  function amountToCoins(amount) {
+    let rem = Math.max(0, Math.floor(amount / 10) * 10);
+    const out = emptyCoins();
+    for (const d of COINS) {
+      out[d] = Math.floor(rem / d);
+      rem %= d;
+    }
+    return out;
+  }
+
+  function addCoins(target, delta) {
+    for (const d of COINS) {
+      target[d] = (target[d] || 0) + (delta[d] || 0);
+    }
+  }
+
+  function getItemsList() {
+    return Array.isArray(window.ITEMS) ? window.ITEMS : [];
+  }
+
+  function getItemById(id) {
+    return getItemsList().find((it) => it && it.id === id) || null;
+  }
+
+  // --- ゲーム状態 ---
+  function createDefaultState() {
+    return {
+      wallet: { 500: 0, 100: 1, 50: 0, 10: 3 }, // 初期130円
+      inserted: 0,
+      changeTray: emptyCoins(),
+      forgottenChange: false,
+      collection: {},
+      inventory: [],
+      pending: null, // { itemId, isNew }
+      freePick: false,
+      stats: { bought: 0, searches: 0, wins: 0, knocks: 0, recycled: 0 },
+      stamina: { count: MAX_STAMINA, lastTick: Date.now() },
+      lastCell: "cell-default",
+      visitedCells: ["cell-default"],
+      geoAllowed: false,
+      lastVisit: Date.now(),
+      muted: false
+    };
+  }
+
+  function loadState() {
+    const def = createDefaultState();
+    const wallet = storageGet("wallet", null);
+    const inserted = storageGet("inserted", 0);
+    const changeTray = storageGet("changeTray", null);
+    const collection = storageGet("collection", {});
+    const inventory = storageGet("inventory", []);
+    const pending = storageGet("pending", null);
+    const freePick = storageGet("freePick", false);
+    const stats = storageGet("stats", def.stats);
+    const stamina = storageGet("stamina", def.stamina);
+    const lastCell = storageGet("lastCell", def.lastCell);
+    const visitedCells = storageGet("visitedCells", def.visitedCells);
+    const geoAllowed = storageGet("geoAllowed", false);
+    const lastVisit = storageGet("lastVisit", Date.now());
+    const muted = storageGet("muted", false);
+
+    return {
+      wallet: wallet && typeof wallet === "object" ? Object.assign(emptyCoins(), wallet) : def.wallet,
+      inserted: typeof inserted === "number" && inserted >= 0 ? inserted : 0,
+      changeTray: changeTray && typeof changeTray === "object" ? Object.assign(emptyCoins(), changeTray) : emptyCoins(),
+      forgottenChange: false,
+      collection: collection && typeof collection === "object" ? collection : {},
+      inventory: Array.isArray(inventory) ? inventory : [],
+      pending: pending && pending.itemId ? pending : null,
+      freePick: Boolean(freePick),
+      stats: Object.assign({}, def.stats, stats || {}),
+      stamina: stamina && typeof stamina.count === "number" ? stamina : def.stamina,
+      lastCell: typeof lastCell === "string" ? lastCell : def.lastCell,
+      visitedCells: Array.isArray(visitedCells) && visitedCells.length ? visitedCells : def.visitedCells,
+      geoAllowed: Boolean(geoAllowed),
+      lastVisit: typeof lastVisit === "number" ? lastVisit : Date.now(),
+      muted: Boolean(muted)
+    };
+  }
+
+  function saveState() {
+    storageSet("wallet", state.wallet);
+    storageSet("inserted", state.inserted);
+    storageSet("changeTray", state.changeTray);
+    storageSet("collection", state.collection);
+    storageSet("inventory", state.inventory);
+    storageSet("pending", state.pending);
+    storageSet("freePick", state.freePick);
+    storageSet("stats", state.stats);
+    storageSet("stamina", state.stamina);
+    storageSet("lastCell", state.lastCell);
+    storageSet("visitedCells", state.visitedCells);
+    storageSet("geoAllowed", state.geoAllowed);
+    storageSet("lastVisit", Date.now());
+    storageSet("muted", state.muted);
+  }
+
+  let state = loadState();
+  let machineRefs = null;
+  let lineup = [];
+  let ledDisplayValue = state.inserted;
+  let ledTimer = null;
+  let rouletteRunning = false;
+  let purchaseBusy = false;
+  let debugForceWin = false;
+
+  // 隠しネタ用ランタイム状態
+  let emptyLeverStreak = 0;
+  let emptyLeverResetTimer = null;
+  let knockTimestamps = [];
+  let cameraLockedUntil = 0;
+  let cameraUnlockTimer = null;
+  let toastTimer = null;
+
+  // --- DOM参照 ---
+  const dom = {
+    scene: document.getElementById("scene"),
+    dawnWhisper: document.getElementById("dawn-whisper"),
+    btnMute: document.getElementById("btn-mute"),
+    iconSoundOn: document.querySelector(".icon-sound-on"),
+    iconSoundOff: document.querySelector(".icon-sound-off"),
+    mothLayer: document.getElementById("moth-layer"),
+    machineMount: document.getElementById("machine-mount"),
+    recycleBox: document.getElementById("recycle-box"),
+    recycleBadge: document.getElementById("recycle-badge"),
+    catWalker: document.getElementById("cat-walker"),
+    btnCrouch: document.getElementById("btn-crouch"),
+    crouchDots: document.getElementById("crouch-stamina-dots"),
+    walletPanel: document.getElementById("wallet-panel"),
+    walletTotal: document.getElementById("wallet-total"),
+    walletCoins: document.getElementById("wallet-coins"),
+    dragCoin: document.getElementById("drag-coin"),
+    btnZukan: document.getElementById("btn-zukan"),
+    zukanCount: document.getElementById("zukan-count"),
+    btnBag: document.getElementById("btn-bag"),
+    bagCount: document.getElementById("bag-count"),
+    toast: document.getElementById("toast"),
+    // 商品カード
+    modalCard: document.getElementById("modal-card"),
+    cardNewBadge: document.getElementById("card-new-badge"),
+    cardDrinkMount: document.getElementById("card-drink-mount"),
+    cardTemp: document.getElementById("card-temp"),
+    cardRarity: document.getElementById("card-rarity"),
+    cardGenre: document.getElementById("card-genre"),
+    cardTitle: document.getElementById("card-title"),
+    cardCopy: document.getElementById("card-copy"),
+    cardVolume: document.getElementById("card-volume"),
+    cardPrice: document.getElementById("card-price"),
+    cardDesc: document.getElementById("card-desc"),
+    cardIngredients: document.getElementById("card-ingredients-text"),
+    cardActions: document.getElementById("card-actions"),
+    btnCardRecycle: document.getElementById("btn-card-recycle"),
+    btnCardKeep: document.getElementById("btn-card-keep"),
+    // 下をさぐる
+    modalUnder: document.getElementById("modal-under"),
+    btnUnderClose: document.getElementById("btn-under-close"),
+    underStaminaSlots: document.getElementById("under-stamina-slots"),
+    underStaminaTimer: document.getElementById("under-stamina-timer"),
+    underGap: document.getElementById("under-gap"),
+    underGlints: document.getElementById("under-glints"),
+    underDustLayer: document.getElementById("under-dust-layer"),
+    underProgressFill: document.getElementById("under-progress-fill"),
+    underPrompt: document.getElementById("under-prompt"),
+    underResult: document.getElementById("under-result"),
+    underResultVisual: document.getElementById("under-result-visual"),
+    underResultText: document.getElementById("under-result-text"),
+    underResultSub: document.getElementById("under-result-sub"),
+    btnGeoSearch: document.getElementById("btn-geo-search"),
+    geoStatus: document.getElementById("geo-status"),
+    // 図鑑
+    modalZukan: document.getElementById("modal-zukan"),
+    btnZukanClose: document.getElementById("btn-zukan-close"),
+    zukanTitleBadge: document.getElementById("zukan-title-badge"),
+    statCollected: document.getElementById("stat-collected"),
+    statMachines: document.getElementById("stat-machines"),
+    statSearches: document.getElementById("stat-searches"),
+    statWins: document.getElementById("stat-wins"),
+    zukanSort: document.getElementById("zukan-sort"),
+    zukanFilter: document.getElementById("zukan-filter"),
+    zukanGrid: document.getElementById("zukan-grid"),
+    // リサイクル
+    modalRecycle: document.getElementById("modal-recycle"),
+    btnRecycleClose: document.getElementById("btn-recycle-close"),
+    recycleList: document.getElementById("recycle-list"),
+    btnRecycleAll: document.getElementById("btn-recycle-all"),
+    // デバッグ
+    debugBar: document.getElementById("debug-bar")
+  };
+
+  // --- トースト通知 ---
+  function showToast(message, duration) {
+    if (!dom.toast) return;
+    dom.toast.textContent = message;
+    dom.toast.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      dom.toast.hidden = true;
+    }, duration || 2400);
+  }
+
+  // --- 時間帯の雰囲気と蛾の数を設定 ---
+  function applyTimeAtmosphere() {
+    const h = new Date().getHours();
+    let mode = "night";
+    let mothCount = 3;
+    if (h >= 0 && h <= 4) {
+      mode = "late";
+      mothCount = 5;
+    } else if (h >= 5 && h <= 7) {
+      mode = "dawn";
+      mothCount = 2;
+    }
+    dom.scene.setAttribute("data-time", mode);
+    dom.dawnWhisper.hidden = mode !== "dawn";
+    if (window.Machine) {
+      window.Machine.startMoths(dom.mothLayer, mothCount);
+    }
+  }
+
+  // --- ラインナップ生成（6時間ごと × 場所マス目IDで決定論的） ---
+  function buildLineup() {
+    const items = getItemsList();
+    if (items.length === 0) return [];
+
+    const now = new Date();
+    const dateKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+    const slot6h = Math.floor(now.getHours() / 6);
+    const seed = fnv1a(`${dateKey}|${slot6h}|${state.lastCell}`);
+    const rand = mulberry32(seed);
+
+    const weights = { 1: 45, 2: 30, 3: 14, 4: 3 };
+    const picked = [];
+    const usedIds = new Set();
+    let r4Count = 0;
+
+    // まず130円以下で買える商品を最低3本確保（初期130円で必ず買えるように）
+    const affordable = items.filter((it) => (it.price || 120) <= 130);
+    const affCopy = affordable.slice();
+    while (picked.length < 3 && affCopy.length > 0) {
+      const idx = Math.floor(rand() * affCopy.length);
+      const chosen = affCopy.splice(idx, 1)[0];
+      if (!usedIds.has(chosen.id)) {
+        usedIds.add(chosen.id);
+        picked.push(chosen);
+        if (chosen.rarity === 4) r4Count++;
+      }
+    }
+
+    // 残り14本をレア度重み付きで選ぶ（17本 + なにが出るかな缶1本 = 18本）
+    let guard = 0;
+    while (picked.length < 17 && guard < 300) {
+      guard++;
+      const pool = items.filter((it) => {
+        if (usedIds.has(it.id) && usedIds.size < items.length) return false;
+        if (it.rarity === 4 && r4Count >= 1) return false;
+        return true;
+      });
+      const activePool = pool.length > 0 ? pool : items;
+      let totalW = 0;
+      for (const it of activePool) totalW += weights[it.rarity] || 20;
+      let roll = rand() * totalW;
+      let chosen = activePool[0];
+      for (const it of activePool) {
+        roll -= weights[it.rarity] || 20;
+        if (roll <= 0) {
+          chosen = it;
+          break;
+        }
+      }
+      usedIds.add(chosen.id);
+      if (chosen.rarity === 4) r4Count++;
+      picked.push(chosen);
+    }
+
+    // 冷たいを上段〜中段、温かいを下段寄りに自然整列（日本の自販機らしさ）
+    const coldItems = picked.filter((it) => it.temp !== "hot");
+    const hotItems = picked.filter((it) => it.temp === "hot");
+    const ordered = coldItems.concat(hotItems).slice(0, 17);
+
+    const slots = ordered.map((item) => ({
+      item,
+      price: item.price || 120,
+      isMystery: false,
+      soldOut: false
+    }));
+
+    // 18本のうち1本を「？」なにが出るかな缶にする（2段目右端付近に配置）
+    const mysteryPos = Math.min(11, slots.length);
+    slots.splice(mysteryPos, 0, {
+      item: {
+        id: "__mystery__",
+        name: "なにが出るかな缶",
+        type: "can",
+        temp: "cold",
+        price: 120,
+        colors: ["#27222b", "#f7d66d", "#ffe27a"],
+        pattern: "stripe"
+      },
+      price: 120,
+      isMystery: true,
+      soldOut: false
+    });
+
+    // 売切を1〜2本つける（ただし130円以下の買える本数が2本以上残るようにする）
+    const soldOutCount = rand() < 0.5 ? 1 : 2;
+    let marked = 0;
+    let tries = 0;
+    while (marked < soldOutCount && tries < 40) {
+      tries++;
+      const idx = Math.floor(rand() * slots.length);
+      const s = slots[idx];
+      if (!s || s.isMystery || s.soldOut) continue;
+      const affordableLeft = slots.filter((x, i) => i !== idx && !x.soldOut && !x.isMystery && x.price <= 130).length;
+      if (s.price <= 130 && affordableLeft < 2) continue;
+      s.soldOut = true;
+      marked++;
+    }
+
+    return slots;
+  }
+
+  // --- 自販機の描画＆更新 ---
+  function mountMachine() {
+    lineup = buildLineup();
+    machineRefs = window.Machine.renderMachine(dom.machineMount, lineup, {
+      onBuy: handleBuySlot,
+      onReturnLever: handleReturnLever,
+      onTapCoinSlot: handleInsertLargestCoin,
+      onOpenChute: handleOpenChute,
+      onCollectChange: handleCollectChange,
+      onKnockMachine: handleKnockMachine
+    });
+    ledDisplayValue = state.inserted;
+    window.Machine.setSevenSeg(machineRefs.amountSeg, formatAmount(state.inserted));
+    window.Machine.setSevenSeg(machineRefs.rouletteSeg, state.freePick ? "7777" : "----");
+    if (state.freePick) {
+      machineRefs.rouletteBox.classList.add("is-win");
+    }
+    refreshAllUI();
+  }
+
+  function formatAmount(val) {
+    return String(Math.max(0, Math.min(9999, Math.floor(val)))).padStart(4, " ");
+  }
+
+  function animateAmountLED(target) {
+    if (!machineRefs) return;
+    if (ledTimer) {
+      clearInterval(ledTimer);
+      ledTimer = null;
+    }
+    const goal = Math.max(0, Math.min(9999, Math.floor(target)));
+    if (ledDisplayValue === goal) {
+      window.Machine.setSevenSeg(machineRefs.amountSeg, formatAmount(goal));
+      return;
+    }
+    const diff = goal - ledDisplayValue;
+    const stepSize = Math.abs(diff) >= 200 ? 50 : 10;
+    const dir = diff > 0 ? 1 : -1;
+
+    ledTimer = setInterval(() => {
+      ledDisplayValue += dir * stepSize;
+      if ((dir > 0 && ledDisplayValue >= goal) || (dir < 0 && ledDisplayValue <= goal)) {
+        ledDisplayValue = goal;
+        clearInterval(ledTimer);
+        ledTimer = null;
+      }
+      window.Machine.setSevenSeg(machineRefs.amountSeg, formatAmount(ledDisplayValue));
+    }, 24);
+  }
+
+  // --- 全UI同期 ---
+  function refreshAllUI() {
+    syncStamina();
+
+    if (machineRefs) {
+      window.Machine.updateButtons(machineRefs, state.inserted, state.freePick, Boolean(state.pending));
+      const pendingItem = state.pending ? getItemById(state.pending.itemId) : null;
+      window.Machine.updateChute(machineRefs, pendingItem);
+      window.Machine.updateReturnCup(machineRefs, state.changeTray);
+    }
+
+    renderWallet();
+    renderCrouchDots();
+    renderBadges();
+    renderMuteUI();
+  }
+
+  function renderMuteUI() {
+    dom.btnMute.setAttribute("aria-pressed", String(state.muted));
+    dom.iconSoundOn.hidden = state.muted;
+    dom.iconSoundOff.hidden = !state.muted;
+  }
+
+  function renderBadges() {
+    const ownedCount = Object.keys(state.collection).length;
+    const totalCount = getItemsList().length;
+    dom.zukanCount.textContent = `${ownedCount}/${totalCount}`;
+
+    const invCount = state.inventory.length;
+    dom.bagCount.textContent = String(invCount);
+    dom.recycleBadge.textContent = String(invCount);
+    dom.recycleBadge.hidden = invCount === 0;
+  }
+
+  function renderCrouchDots() {
+    dom.crouchDots.innerHTML = "";
+    for (let i = 0; i < MAX_STAMINA; i++) {
+      const dot = document.createElement("span");
+      dot.className = "crouch-dot" + (i < state.stamina.count ? " is-full" : "");
+      dom.crouchDots.appendChild(dot);
+    }
+  }
+
+  // --- 財布描画 & 硬貨ドラッグ/タップ（Pointer Events） ---
+  function renderWallet() {
+    const total = sumCoins(state.wallet);
+    dom.walletTotal.textContent = `${total}円`;
+    dom.walletCoins.innerHTML = "";
+
+    if (total === 0) {
+      const empty = document.createElement("div");
+      empty.className = "wallet-empty-msg";
+      empty.textContent = "小銭がない……自販機の下をさぐるか、あきかんを売ろう";
+      dom.walletCoins.appendChild(empty);
+      return;
+    }
+
+    for (const denom of COINS) {
+      const count = state.wallet[denom] || 0;
+      const stack = document.createElement("div");
+      stack.className = "coin-stack";
+
+      const coinBtn = document.createElement("button");
+      coinBtn.type = "button";
+      coinBtn.className = `jp-coin coin-${denom}`;
+      coinBtn.disabled = count <= 0;
+      coinBtn.setAttribute("aria-label", `${denom}円玉（残り${count}枚）`);
+      coinBtn.innerHTML = `<span class="coin-num">${denom}</span>`;
+
+      if (count > 0) {
+        bindCoinPointer(coinBtn, denom);
+      }
+
+      const cnt = document.createElement("span");
+      cnt.className = "coin-count";
+      cnt.textContent = `×${count}`;
+
+      stack.appendChild(coinBtn);
+      stack.appendChild(cnt);
+      dom.walletCoins.appendChild(stack);
+    }
+  }
+
+  function bindCoinPointer(coinEl, denom) {
+    coinEl.addEventListener("pointerdown", (e) => {
+      if (e.button && e.button !== 0) return;
+      ensureSoundInit();
+      e.preventDefault();
+      coinEl.setPointerCapture(e.pointerId);
+
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let isDragging = false;
+      let overSlot = false;
+
+      function getSlotRect() {
+        return machineRefs && machineRefs.coinSlot
+          ? machineRefs.coinSlot.getBoundingClientRect()
+          : null;
+      }
+
+      function isNearCoinSlot(x, y) {
+        const r = getSlotRect();
+        if (!r) return false;
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const dist = Math.hypot(x - cx, y - cy);
+        return dist < 74;
+      }
+
+      function onMove(ev) {
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (!isDragging && Math.hypot(dx, dy) > 8) {
+          isDragging = true;
+          dom.dragCoin.hidden = false;
+          dom.dragCoin.className = "drag-coin";
+          dom.dragCoin.innerHTML = `<div class="jp-coin coin-${denom}"><span class="coin-num">${denom}</span></div>`;
+        }
+        if (isDragging) {
+          dom.dragCoin.style.left = ev.clientX + "px";
+          dom.dragCoin.style.top = ev.clientY + "px";
+          overSlot = isNearCoinSlot(ev.clientX, ev.clientY);
+          if (machineRefs && machineRefs.coinSlot) {
+            machineRefs.coinSlot.classList.toggle("is-drop-target", overSlot);
+          }
+        }
+      }
+
+      function cleanup() {
+        coinEl.removeEventListener("pointermove", onMove);
+        coinEl.removeEventListener("pointerup", onUp);
+        coinEl.removeEventListener("pointercancel", onCancel);
+        if (machineRefs && machineRefs.coinSlot) {
+          machineRefs.coinSlot.classList.remove("is-drop-target");
+        }
+      }
+
+      function onUp(ev) {
+        cleanup();
+        if (!isDragging) {
+          // タップ投入
+          insertCoinFromPoint(denom, ev.clientX, ev.clientY);
+          return;
+        }
+        if (overSlot) {
+          suckCoinIntoSlot(denom);
+        } else {
+          dom.dragCoin.hidden = true;
+        }
+      }
+
+      function onCancel() {
+        cleanup();
+        dom.dragCoin.hidden = true;
+      }
+
+      coinEl.addEventListener("pointermove", onMove);
+      coinEl.addEventListener("pointerup", onUp);
+      coinEl.addEventListener("pointercancel", onCancel);
+    });
+  }
+
+  function handleInsertLargestCoin() {
+    ensureSoundInit();
+    for (const d of COINS) {
+      if ((state.wallet[d] || 0) > 0) {
+        const r = dom.walletPanel.getBoundingClientRect();
+        insertCoinFromPoint(d, r.left + r.width / 2, r.top + 30);
+        return;
+      }
+    }
+    showToast("財布に小銭が入っていません");
+  }
+
+  function insertCoinFromPoint(denom, x, y) {
+    if ((state.wallet[denom] || 0) <= 0) return;
+    if (state.inserted + denom > 9990) {
+      showToast("これ以上は入りません");
+      return;
+    }
+    dom.dragCoin.hidden = false;
+    dom.dragCoin.className = "drag-coin";
+    dom.dragCoin.innerHTML = `<div class="jp-coin coin-${denom}"><span class="coin-num">${denom}</span></div>`;
+    dom.dragCoin.style.left = x + "px";
+    dom.dragCoin.style.top = y + "px";
+    // 次フレームで投入口へ吸い込み
+    requestAnimationFrame(() => {
+      suckCoinIntoSlot(denom);
+    });
+  }
+
+  function suckCoinIntoSlot(denom) {
+    if ((state.wallet[denom] || 0) <= 0) {
+      dom.dragCoin.hidden = true;
+      return;
+    }
+    if (state.inserted + denom > 9990) {
+      dom.dragCoin.hidden = true;
+      showToast("これ以上は入りません");
+      return;
+    }
+
+    const r = machineRefs && machineRefs.coinSlot
+      ? machineRefs.coinSlot.getBoundingClientRect()
+      : { left: window.innerWidth / 2, top: 200, width: 34, height: 34 };
+
+    dom.dragCoin.classList.add("is-sucking");
+    dom.dragCoin.style.left = (r.left + r.width / 2) + "px";
+    dom.dragCoin.style.top = (r.top + r.height / 2) + "px";
+
+    if (machineRefs && machineRefs.coinSlot) {
+      machineRefs.coinSlot.classList.add("is-swallow");
+      setTimeout(() => machineRefs.coinSlot.classList.remove("is-swallow"), 240);
+    }
+
+    state.wallet[denom] -= 1;
+    state.inserted += denom;
+    emptyLeverStreak = 0;
+    safeSound("coin", denom);
+    saveState();
+
+    setTimeout(() => {
+      dom.dragCoin.hidden = true;
+      dom.dragCoin.classList.remove("is-sucking");
+    }, 200);
+
+    animateAmountLED(state.inserted);
+    refreshAllUI();
+  }
+
+  // --- 商品購入フロー ---
+  function handleBuySlot(slotIdx) {
+    ensureSoundInit();
+    if (purchaseBusy) return;
+    const slot = lineup[slotIdx];
+    if (!slot) return;
+
+    if (slot.soldOut) {
+      safeSound("button");
+      showToast("売り切れです");
+      return;
+    }
+
+    if (state.pending) {
+      showToast("先に取り出し口の商品を取ってください");
+      if (machineRefs) {
+        machineRefs.chuteBtn.classList.add("has-item");
+      }
+      return;
+    }
+
+    const isFree = state.freePick;
+    if (!isFree && state.inserted < slot.price) {
+      safeSound("button");
+      showToast(`あと ${slot.price - state.inserted}円 足りません`);
+      return;
+    }
+
+    purchaseBusy = true;
+    safeSound("button");
+
+    // 実際に落ちる商品を決定（なにが出るかな缶なら未入手優先で全商品から抽選）
+    let actualItem = slot.item;
+    if (slot.isMystery) {
+      actualItem = pickMysteryItem();
+    }
+    if (!actualItem) {
+      purchaseBusy = false;
+      return;
+    }
+
+    if (isFree) {
+      state.freePick = false;
+      if (machineRefs) {
+        machineRefs.rouletteBox.classList.remove("is-win");
+        window.Machine.setSevenSeg(machineRefs.rouletteSeg, "----");
+      }
+    } else {
+      const changeAmount = state.inserted - slot.price;
+      state.inserted = 0;
+      animateAmountLED(0);
+      if (changeAmount > 0) {
+        setTimeout(() => {
+          addCoins(state.changeTray, amountToCoins(changeAmount));
+          state.forgottenChange = false;
+          safeSound("change");
+          saveState();
+          if (machineRefs) window.Machine.updateReturnCup(machineRefs, state.changeTray);
+        }, 260);
+      }
+    }
+
+    const isNew = !state.collection[actualItem.id];
+    state.collection[actualItem.id] = (state.collection[actualItem.id] || 0) + 1;
+    state.stats.bought = (state.stats.bought || 0) + 1;
+
+    if (machineRefs) {
+      window.Machine.updateButtons(machineRefs, state.inserted, state.freePick, true);
+    }
+
+    // 落下までのリアルな間（ゴトン…ガコン！）
+    setTimeout(() => {
+      safeSound("drop");
+      if (machineRefs) {
+        machineRefs.cabinet.classList.remove("shake-drop");
+        void machineRefs.cabinet.offsetWidth;
+        machineRefs.cabinet.classList.add("shake-drop");
+      }
+
+      state.pending = { itemId: actualItem.id, isNew };
+      saveState();
+      refreshAllUI();
+
+      safeSound("speak", "ありがとうございました");
+      purchaseBusy = false;
+
+      // 通常購入なら当たりルーレットを回す
+      if (!isFree) {
+        runRoulette();
+      }
+    }, 380);
+  }
+
+  function pickMysteryItem() {
+    const items = getItemsList();
+    if (items.length === 0) return null;
+    const unowned = items.filter((it) => !state.collection[it.id]);
+    // 75%の確率で未入手から抽選
+    const pool = (unowned.length > 0 && Math.random() < 0.75) ? unowned : items;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  // --- 当たりルーレット（7セグ4桁・確率1/20） ---
+  function runRoulette() {
+    if (!machineRefs || rouletteRunning) return;
+    rouletteRunning = true;
+    machineRefs.rouletteBox.classList.remove("is-win");
+
+    const isWin = debugForceWin || Math.random() < 0.05;
+    debugForceWin = false;
+
+    const winDigit = String(Math.floor(Math.random() * 9) + 1);
+    let finalDigits;
+    if (isWin) {
+      finalDigits = [winDigit, winDigit, winDigit, winDigit];
+    } else {
+      finalDigits = [
+        String(Math.floor(Math.random() * 10)),
+        String(Math.floor(Math.random() * 10)),
+        String(Math.floor(Math.random() * 10)),
+        String(Math.floor(Math.random() * 10))
+      ];
+      // 偶然そろわないように調整
+      if (finalDigits[0] === finalDigits[1] && finalDigits[1] === finalDigits[2] && finalDigits[2] === finalDigits[3]) {
+        finalDigits[3] = String((Number(finalDigits[3]) + 1) % 10);
+      }
+    }
+
+    let locked = 0;
+    safeSound("roulette", 1520);
+    const spinInterval = setInterval(() => {
+      let disp = "";
+      for (let i = 0; i < 4; i++) {
+        disp += i < locked ? finalDigits[i] : String(Math.floor(Math.random() * 10));
+      }
+      window.Machine.setSevenSeg(machineRefs.rouletteSeg, disp);
+    }, 68);
+
+    [460, 780, 1120, 1520].forEach((delay, idx) => {
+      setTimeout(() => {
+        locked = idx + 1;
+        if (locked === 4) {
+          clearInterval(spinInterval);
+          window.Machine.setSevenSeg(machineRefs.rouletteSeg, finalDigits.join(""));
+          rouletteRunning = false;
+
+          if (isWin) {
+            state.freePick = true;
+            state.stats.wins = (state.stats.wins || 0) + 1;
+            machineRefs.rouletteBox.classList.add("is-win");
+            safeSound("fanfare");
+            safeSound("speak", "当たりが出たらもう1本！");
+            saveState();
+            refreshAllUI();
+            showToast("当たり！ もう1本えらべます！", 3600);
+          }
+        }
+      }, delay);
+    });
+  }
+
+  // --- 取り出し口フラップを開けて商品カードを見る ---
+  let currentCardItem = null;
+  let currentCardReadOnly = false;
+
+  function handleOpenChute() {
+    ensureSoundInit();
+    if (!state.pending) {
+      safeSound("flap");
+      showToast("取り出し口は空です");
+      return;
+    }
+
+    const pending = state.pending;
+    const item = getItemById(pending.itemId);
+    safeSound("flap");
+
+    if (machineRefs) {
+      machineRefs.chuteBtn.classList.add("is-open");
+    }
+
+    setTimeout(() => {
+      state.pending = null;
+      if (item) {
+        state.inventory.push(item.id);
+      }
+      saveState();
+      refreshAllUI();
+      if (item) {
+        openItemCard(item, { isNew: pending.isNew, readOnly: false });
+      }
+    }, 200);
+  }
+
+  function openItemCard(item, opts) {
+    const options = opts || {};
+    currentCardItem = item;
+    currentCardReadOnly = Boolean(options.readOnly);
+
+    dom.cardNewBadge.hidden = !options.isNew;
+    dom.cardDrinkMount.innerHTML = "";
+    dom.cardDrinkMount.appendChild(window.Machine.createDrinkElement(item, { size: "card" }));
+
+    dom.cardTemp.className = "card-temp " + (item.temp === "hot" ? "hot" : "cold");
+    dom.cardTemp.textContent = item.temp === "hot" ? "あったか〜い" : "つめた〜い";
+
+    const r = item.rarity || 1;
+    dom.cardRarity.className = `card-rarity r${r}`;
+    dom.cardRarity.textContent = RARITY_LABELS[r] || "ふつう";
+
+    dom.cardGenre.textContent = item.genre || "";
+    dom.cardGenre.hidden = !item.genre;
+
+    dom.cardTitle.textContent = item.name || "";
+    dom.cardCopy.textContent = item.copy ? `「${item.copy}」` : "";
+    dom.cardVolume.textContent = `内容量：${item.volume || "不明"}`;
+    dom.cardPrice.textContent = `定価：${item.price || 120}円`;
+    dom.cardDesc.textContent = item.desc || "";
+    dom.cardIngredients.textContent = item.ingredients || "ひみつ";
+
+    if (currentCardReadOnly) {
+      dom.btnCardRecycle.hidden = true;
+      dom.btnCardKeep.textContent = "閉じる";
+    } else {
+      const sellVal = SELL_PRICES[r] || 10;
+      dom.btnCardRecycle.hidden = false;
+      dom.btnCardRecycle.textContent = `あきかん箱で売る（+${sellVal}円）`;
+      dom.btnCardKeep.textContent = "ポケットにしまっておく";
+    }
+
+    dom.modalCard.hidden = false;
+  }
+
+  function closeItemCard() {
+    dom.modalCard.hidden = true;
+    currentCardItem = null;
+  }
+
+  // --- 返却レバー（＋空連打の隠しネタ） ---
+  function handleReturnLever(btn) {
+    ensureSoundInit();
+    btn.classList.add("is-pulled");
+    setTimeout(() => btn.classList.remove("is-pulled"), 180);
+
+    if (state.inserted > 0) {
+      const amt = state.inserted;
+      state.inserted = 0;
+      addCoins(state.changeTray, amountToCoins(amt));
+      state.forgottenChange = false;
+      emptyLeverStreak = 0;
+      safeSound("change");
+      saveState();
+      animateAmountLED(0);
+      refreshAllUI();
+      showToast(`${amt}円 が返却口に戻りました`);
+      return;
+    }
+
+    // 隠しネタ：空のまま連打すると「----」→「なにも入ってないよ」
+    emptyLeverStreak++;
+    if (emptyLeverResetTimer) clearTimeout(emptyLeverResetTimer);
+    emptyLeverResetTimer = setTimeout(() => {
+      emptyLeverStreak = 0;
+    }, 3200);
+
+    if (emptyLeverStreak >= 3) {
+      emptyLeverStreak = 0;
+      if (machineRefs) {
+        window.Machine.setSevenSeg(machineRefs.amountSeg, "----");
+        setTimeout(() => {
+          if (state.inserted === 0 && machineRefs) {
+            window.Machine.setSevenSeg(machineRefs.amountSeg, "   0");
+          }
+        }, 1300);
+      }
+      showToast("なにも入ってないよ");
+    }
+  }
+
+  // --- 返却口の小銭を回収 ---
+  function handleCollectChange() {
+    ensureSoundInit();
+    const total = sumCoins(state.changeTray);
+    if (total <= 0) {
+      showToast("返却口には何もない");
+      return;
+    }
+
+    const wasForgotten = state.forgottenChange;
+    addCoins(state.wallet, state.changeTray);
+    state.changeTray = emptyCoins();
+    state.forgottenChange = false;
+    safeSound("find", "coin");
+    saveState();
+    refreshAllUI();
+
+    if (wasForgotten) {
+      showToast(`誰かの取り忘れ（${total}円）を財布に入れた`);
+    } else {
+      showToast(`${total}円 を財布に戻した`);
+    }
+  }
+
+  // --- 30分以上ぶりで誰かの取り忘れチェック ---
+  function checkForgottenChange() {
+    const elapsed = Date.now() - (state.lastVisit || Date.now());
+    if (elapsed >= FORGOTTEN_CHANGE_MS && sumCoins(state.changeTray) === 0) {
+      if (Math.random() < 0.45) {
+        const table = [10, 10, 20, 50, 100];
+        const amt = table[Math.floor(Math.random() * table.length)];
+        addCoins(state.changeTray, amountToCoins(amt));
+        state.forgottenChange = true;
+      }
+    }
+    state.lastVisit = Date.now();
+    saveState();
+  }
+
+  // --- 隠しネタ：自販機をたたく ---
+  function handleKnockMachine() {
+    ensureSoundInit();
+    const now = Date.now();
+    if (now < cameraLockedUntil) {
+      showToast("防犯カメラが作動中だ……そっとしておこう");
+      return;
+    }
+
+    safeSound("knock");
+    if (machineRefs) {
+      machineRefs.cabinet.classList.remove("shake-knock");
+      void machineRefs.cabinet.offsetWidth;
+      machineRefs.cabinet.classList.add("shake-knock");
+    }
+
+    state.stats.knocks = (state.stats.knocks || 0) + 1;
+    knockTimestamps = knockTimestamps.filter((t) => now - t < 10000);
+    knockTimestamps.push(now);
+
+    if (knockTimestamps.length >= 6) {
+      knockTimestamps = [];
+      cameraLockedUntil = now + 30000;
+      if (machineRefs) machineRefs.cameraPlate.classList.add("is-alert");
+      showToast("防犯カメラ作動中ランプが点いた！（30秒たたけません）", 3200);
+      if (cameraUnlockTimer) clearTimeout(cameraUnlockTimer);
+      cameraUnlockTimer = setTimeout(() => {
+        if (machineRefs) machineRefs.cameraPlate.classList.remove("is-alert");
+      }, 30000);
+      saveState();
+      return;
+    }
+
+    // 5%の確率で100円が返却口に落ちる
+    if (Math.random() < 0.05) {
+      addCoins(state.changeTray, { 100: 1 });
+      safeSound("change");
+      saveState();
+      refreshAllUI();
+      showToast("ガタン……返却口に100円が落ちてきた！");
+    } else {
+      saveState();
+    }
+  }
+
+  // --- 隠しネタ：小銭ゼロのとき迷い猫が横切る ---
+  function triggerStrayCat(force) {
+    if (!dom.catWalker) return;
+    if (!force) {
+      const allMoney = sumCoins(state.wallet) + state.inserted + sumCoins(state.changeTray);
+      if (allMoney > 0) return;
+      if (!dom.modalCard.hidden || !dom.modalUnder.hidden || !dom.modalZukan.hidden || !dom.modalRecycle.hidden) return;
+    }
+    dom.catWalker.hidden = false;
+    dom.catWalker.classList.remove("is-walking");
+    void dom.catWalker.offsetWidth;
+    dom.catWalker.classList.add("is-walking");
+    setTimeout(() => {
+      dom.catWalker.hidden = true;
+      dom.catWalker.classList.remove("is-walking");
+    }, 6700);
+  }
+
+  // --- 腕のホコリゲージ回復計算 ---
+  function syncStamina() {
+    const now = Date.now();
+    if (state.stamina.count >= MAX_STAMINA) {
+      state.stamina.count = MAX_STAMINA;
+      state.stamina.lastTick = now;
+      return;
+    }
+    const elapsed = now - (state.stamina.lastTick || now);
+    if (elapsed >= STAMINA_REGEN_MS) {
+      const gained = Math.floor(elapsed / STAMINA_REGEN_MS);
+      state.stamina.count = Math.min(MAX_STAMINA, state.stamina.count + gained);
+      if (state.stamina.count >= MAX_STAMINA) {
+        state.stamina.lastTick = now;
+      } else {
+        state.stamina.lastTick += gained * STAMINA_REGEN_MS;
+      }
+      saveState();
+    }
+  }
+
+  // --- 自販機の下をさぐる ---
+  let underRubProgress = 0;
+  let underLastRubSound = 0;
+  let underTimerInterval = null;
+
+  function openUnderModal() {
+    ensureSoundInit();
+    syncStamina();
+    underRubProgress = 0;
+    dom.underProgressFill.style.width = "0%";
+    dom.underResult.hidden = true;
+    renderUnderGlints();
+    renderUnderStamina();
+    dom.modalUnder.hidden = false;
+
+    if (underTimerInterval) clearInterval(underTimerInterval);
+    underTimerInterval = setInterval(() => {
+      syncStamina();
+      renderUnderStamina();
+      renderCrouchDots();
+    }, 1000);
+  }
+
+  function closeUnderModal() {
+    dom.modalUnder.hidden = true;
+    if (underTimerInterval) {
+      clearInterval(underTimerInterval);
+      underTimerInterval = null;
+    }
+  }
+
+  function renderUnderGlints() {
+    dom.underGlints.innerHTML = "";
+    const count = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < count; i++) {
+      const g = document.createElement("span");
+      g.className = "under-glint";
+      g.style.left = (10 + Math.random() * 80) + "%";
+      g.style.top = (15 + Math.random() * 70) + "%";
+      g.style.animationDelay = (Math.random() * 2.5).toFixed(2) + "s";
+      dom.underGlints.appendChild(g);
+    }
+  }
+
+  function renderUnderStamina() {
+    dom.underStaminaSlots.innerHTML = "";
+    for (let i = 0; i < MAX_STAMINA; i++) {
+      const slot = document.createElement("span");
+      slot.className = "stamina-slot" + (i < state.stamina.count ? " is-full" : "");
+      dom.underStaminaSlots.appendChild(slot);
+    }
+
+    if (state.stamina.count >= MAX_STAMINA) {
+      dom.underStaminaTimer.textContent = "満タン";
+      dom.underPrompt.textContent = "暗いすき間を左右にぐりぐりこする";
+    } else {
+      const remainMs = Math.max(0, STAMINA_REGEN_MS - (Date.now() - state.stamina.lastTick));
+      const m = Math.floor(remainMs / 60000);
+      const s = Math.floor((remainMs % 60000) / 1000);
+      dom.underStaminaTimer.textContent = `あと ${m}:${String(s).padStart(2, "0")}`;
+      dom.underPrompt.textContent = state.stamina.count > 0
+        ? "暗いすき間を左右にぐりぐりこする"
+        : "腕がホコリだらけ……時間回復か、別の自販機をさがそう";
+    }
+  }
+
+  function bindUnderRubbing() {
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    dom.underGap.addEventListener("pointerdown", (e) => {
+      ensureSoundInit();
+      if (!dom.underResult.hidden) {
+        dom.underResult.hidden = true;
+        underRubProgress = 0;
+        dom.underProgressFill.style.width = "0%";
+        renderUnderGlints();
+        return;
+      }
+      syncStamina();
+      if (state.stamina.count <= 0) {
+        showToast("腕のホコリゲージが空です（10分で1回復）");
+        return;
+      }
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      dom.underGap.setPointerCapture(e.pointerId);
+    });
+
+    dom.underGap.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const dist = Math.hypot(e.clientX - lastX, e.clientY - lastY);
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (dist < 2) return;
+
+      underRubProgress = Math.min(100, underRubProgress + dist * 0.24);
+      dom.underProgressFill.style.width = underRubProgress.toFixed(1) + "%";
+
+      const now = performance.now();
+      if (now - underLastRubSound > 170) {
+        underLastRubSound = now;
+        safeSound("rub");
+        spawnDustPuff(e.clientX, e.clientY);
+      }
+
+      if (underRubProgress >= 100) {
+        dragging = false;
+        completeUnderSearch();
+      }
+    });
+
+    function endDrag() {
+      dragging = false;
+    }
+    dom.underGap.addEventListener("pointerup", endDrag);
+    dom.underGap.addEventListener("pointercancel", endDrag);
+  }
+
+  function spawnDustPuff(clientX, clientY) {
+    const r = dom.underGap.getBoundingClientRect();
+    const puff = document.createElement("span");
+    puff.className = "dust-puff";
+    puff.style.left = (clientX - r.left) + "px";
+    puff.style.top = (clientY - r.top) + "px";
+    dom.underDustLayer.appendChild(puff);
+    setTimeout(() => puff.remove(), 580);
+  }
+
+  function rollUnderFind() {
+    const r = Math.random();
+    if (r < 0.32) return { kind: "coin", denom: 10, title: "10円玉を見つけた！", sub: "少し黒ずんでいるが、問題なく使える。" };
+    if (r < 0.48) return { kind: "coin", denom: 50, title: "50円玉を見つけた！", sub: "穴のまわりにホコリが少し詰まっていた。" };
+    if (r < 0.60) return { kind: "coin", denom: 100, title: "100円玉を見つけた！", sub: "暗がりでキラッと光っていた。ありがたい。" };
+    if (r < 0.63) return { kind: "coin", denom: 500, title: "500円玉を見つけた！！", sub: "こんなところに落ちていたとは。今夜は運がいい。" };
+
+    // 変なゴミ・小物たち
+    const items = getItemsList();
+    const sampleItem = items.length > 0 ? items[Math.floor(Math.random() * items.length)] : null;
+    const receiptLine = sampleItem
+      ? `印字：「${sampleItem.name} ×${2 + Math.floor(Math.random() * 3)}」`
+      : "印字：「ぬるいやる気 ×3」";
+
+    const junks = [
+      { title: "ホコリのかたまり", sub: "ふわふわしている。そっと元に戻した。" },
+      { title: "くしゃくしゃのレシート", sub: `${receiptLine} と書いてある。誰が買ったんだろう。` },
+      { title: "シャツの白いボタン", sub: "糸が少しだけついたまま落ちていた。" },
+      { title: "乾いたドングリ", sub: "振るとかすかにカラカラ鳴る。" },
+      { title: "曲がったヘアピン", sub: "少し錆びている。深夜の落とし物。" },
+      { title: "昔の硬券切符", sub: "駅名も日付もかすれて読めない。" },
+      { title: "知らない国の硬貨", sub: "自販機には入らなさそうな不思議な模様だ。" }
+    ];
+    const picked = junks[Math.floor(Math.random() * junks.length)];
+    return Object.assign({ kind: "junk" }, picked);
+  }
+
+  function completeUnderSearch() {
+    syncStamina();
+    if (state.stamina.count <= 0) return;
+
+    if (state.stamina.count === MAX_STAMINA) {
+      state.stamina.lastTick = Date.now();
+    }
+    state.stamina.count = Math.max(0, state.stamina.count - 1);
+    state.stats.searches = (state.stats.searches || 0) + 1;
+
+    const found = rollUnderFind();
+    safeSound("find", found.kind);
+
+    dom.underResultVisual.innerHTML = "";
+    if (found.kind === "coin") {
+      addCoins(state.wallet, { [found.denom]: 1 });
+      const coinEl = document.createElement("div");
+      coinEl.className = `jp-coin coin-${found.denom}`;
+      coinEl.innerHTML = `<span class="coin-num">${found.denom}</span>`;
+      dom.underResultVisual.appendChild(coinEl);
+    } else {
+      const tag = document.createElement("div");
+      tag.style.cssText = "padding:6px 12px;border-radius:6px;background:rgba(255,255,255,0.08);font-size:12px;color:#cfd7e6;border:1px solid rgba(255,255,255,0.16);";
+      tag.textContent = "落とし物";
+      dom.underResultVisual.appendChild(tag);
+    }
+
+    dom.underResultText.textContent = found.title;
+    dom.underResultSub.textContent = found.sub + "（タップで続ける）";
+    dom.underResult.hidden = false;
+
+    saveState();
+    renderUnderStamina();
+    refreshAllUI();
+  }
+
+  // --- あいまいな位置情報（約500m四方に丸めてハッシュのみ保存・生座標は残さない） ---
+  function requestFuzzyLocation(silent) {
+    if (!navigator.geolocation) {
+      if (!silent) dom.geoStatus.textContent = "この環境では位置情報が使えません。時間回復（10分）で普通に遊べます。";
+      return;
+    }
+
+    if (!silent) {
+      dom.geoStatus.textContent = "おおまかな場所を確認しています…";
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        // 取得直後に約500m四方（0.005度単位）へ切り捨て→ハッシュ化。元の緯度経度は一切保持しない。
+        const cellId = "cell-" + fnv1a(
+          Math.floor(pos.coords.latitude / 0.005) + ":" + Math.floor(pos.coords.longitude / 0.005)
+        ).toString(16);
+
+        state.geoAllowed = true;
+        if (cellId !== state.lastCell) {
+          state.lastCell = cellId;
+          if (!state.visitedCells.includes(cellId)) {
+            state.visitedCells.push(cellId);
+          }
+          state.stamina.count = MAX_STAMINA;
+          state.stamina.lastTick = Date.now();
+          saveState();
+          mountMachine();
+          renderUnderStamina();
+          const msg = "ここは知らない自販機だ… 腕のホコリゲージが全回復し、品ぞろえも変わった！";
+          dom.geoStatus.textContent = msg;
+          showToast("ここは知らない自販機だ…（全回復）", 3200);
+        } else {
+          saveState();
+          if (!silent) {
+            dom.geoStatus.textContent = "さっきと同じ自販機みたいだ（約500m以上移動すると別の自販機になります）。";
+          }
+        }
+      },
+      () => {
+        if (!silent) {
+          dom.geoStatus.textContent = "位置情報は許可されませんでした。10分ごとの時間回復でそのまま遊べます。";
+        }
+      },
+      {
+        enableHighAccuracy: false,
+        maximumAge: 10 * 60 * 1000,
+        timeout: 10000
+      }
+    );
+  }
+
+  // --- あきかんリサイクルボックス（売却） ---
+  function sellInventoryAt(invIndex) {
+    const itemId = state.inventory[invIndex];
+    const item = getItemById(itemId);
+    if (!item) return 0;
+    const reward = SELL_PRICES[item.rarity || 1] || 10;
+    state.inventory.splice(invIndex, 1);
+    addCoins(state.wallet, amountToCoins(reward));
+    state.stats.recycled = (state.stats.recycled || 0) + 1;
+    return reward;
+  }
+
+  function bumpRecycleBox() {
+    dom.recycleBox.classList.remove("is-bump");
+    void dom.recycleBox.offsetWidth;
+    dom.recycleBox.classList.add("is-bump");
+  }
+
+  function openRecycleModal() {
+    ensureSoundInit();
+    renderRecycleList();
+    dom.modalRecycle.hidden = false;
+  }
+
+  function closeRecycleModal() {
+    dom.modalRecycle.hidden = true;
+  }
+
+  function renderRecycleList() {
+    dom.recycleList.innerHTML = "";
+    if (state.inventory.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "recycle-empty";
+      empty.textContent = "いま持っている空き缶はありません。自販機で買ってからここへ入れよう。";
+      dom.recycleList.appendChild(empty);
+      dom.btnRecycleAll.hidden = true;
+      return;
+    }
+
+    let totalReward = 0;
+    state.inventory.forEach((itemId, idx) => {
+      const item = getItemById(itemId);
+      if (!item) return;
+      const r = item.rarity || 1;
+      const reward = SELL_PRICES[r] || 10;
+      totalReward += reward;
+
+      const row = document.createElement("div");
+      row.className = "recycle-row";
+
+      const thumb = document.createElement("div");
+      thumb.appendChild(window.Machine.createDrinkElement(item, { size: "mini" }));
+
+      const info = document.createElement("div");
+      info.className = "recycle-row-info";
+      info.innerHTML = `<div class="recycle-row-name">${escapeHtml(item.name)}</div><div class="recycle-row-sub">${RARITY_LABELS[r] || "ふつう"}</div>`;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "recycle-sell-btn";
+      btn.textContent = `+${reward}円`;
+      btn.addEventListener("click", () => {
+        const gained = sellInventoryAt(idx);
+        safeSound("coin", gained);
+        bumpRecycleBox();
+        saveState();
+        refreshAllUI();
+        renderRecycleList();
+        showToast(`あきかんを入れて +${gained}円`);
+      });
+
+      row.appendChild(thumb);
+      row.appendChild(info);
+      row.appendChild(btn);
+      dom.recycleList.appendChild(row);
+    });
+
+    dom.btnRecycleAll.hidden = false;
+    dom.btnRecycleAll.textContent = `まとめて全部売る（+${totalReward}円）`;
+  }
+
+  // --- 図鑑 ---
+  function getTitleForCount(owned, total) {
+    if (total > 0 && owned >= total && total >= 20) return "自販機の神様";
+    if (owned >= 100) return "深夜の収集家";
+    if (owned >= 60) return "小銭の達人";
+    if (owned >= 30) return "夜の目利き";
+    if (owned >= 10) return "自販機の常連";
+    return "通りすがり";
+  }
+
+  function populateZukanGenres() {
+    const genres = Array.from(new Set(getItemsList().map((it) => it.genre).filter(Boolean)));
+    dom.zukanFilter.innerHTML = `<option value="all">すべてのジャンル</option>`;
+    genres.forEach((g) => {
+      const opt = document.createElement("option");
+      opt.value = g;
+      opt.textContent = g;
+      dom.zukanFilter.appendChild(opt);
+    });
+  }
+
+  function openZukanModal() {
+    ensureSoundInit();
+    populateZukanGenres();
+    renderZukan();
+    dom.modalZukan.hidden = false;
+  }
+
+  function closeZukanModal() {
+    dom.modalZukan.hidden = true;
+  }
+
+  function renderZukan() {
+    const items = getItemsList();
+    const ownedCount = items.filter((it) => Boolean(state.collection[it.id])).length;
+
+    dom.statCollected.textContent = `${ownedCount}/${items.length}`;
+    dom.statMachines.textContent = String(Math.max(1, state.visitedCells.length));
+    dom.statSearches.textContent = String(state.stats.searches || 0);
+    dom.statWins.textContent = String(state.stats.wins || 0);
+    dom.zukanTitleBadge.textContent = `称号：${getTitleForCount(ownedCount, items.length)}`;
+
+    const genre = dom.zukanFilter.value || "all";
+    const sort = dom.zukanSort.value || "id";
+
+    let list = items.slice();
+    if (genre !== "all") {
+      list = list.filter((it) => it.genre === genre);
+    }
+
+    if (sort === "rarity-desc") {
+      list.sort((a, b) => (b.rarity || 1) - (a.rarity || 1));
+    } else if (sort === "rarity-asc") {
+      list.sort((a, b) => (a.rarity || 1) - (b.rarity || 1));
+    } else if (sort === "genre") {
+      list.sort((a, b) => String(a.genre || "").localeCompare(String(b.genre || ""), "ja"));
+    } else if (sort === "owned") {
+      list.sort((a, b) => (state.collection[b.id] ? 1 : 0) - (state.collection[a.id] ? 1 : 0));
+    }
+
+    dom.zukanGrid.innerHTML = "";
+    if (list.length === 0) {
+      dom.zukanGrid.innerHTML = `<div class="recycle-empty" style="grid-column:1/-1">まだ商品データがありません</div>`;
+      return;
+    }
+
+    for (const item of list) {
+      const owned = Boolean(state.collection[item.id]);
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = "zukan-cell" + (owned ? " is-owned" : "");
+
+      const drinkBox = document.createElement("div");
+      drinkBox.className = "zukan-cell-drink";
+      drinkBox.appendChild(window.Machine.createDrinkElement(item, { size: "mini", silhouette: !owned }));
+      if (!owned) {
+        const q = document.createElement("span");
+        q.className = "zukan-q";
+        q.textContent = "？";
+        drinkBox.appendChild(q);
+      }
+
+      const name = document.createElement("div");
+      name.className = "zukan-cell-name";
+      name.textContent = owned ? item.name : "？？？";
+
+      cell.appendChild(drinkBox);
+      cell.appendChild(name);
+
+      if (owned) {
+        cell.addEventListener("click", () => {
+          openItemCard(item, { isNew: false, readOnly: true });
+        });
+      }
+
+      dom.zukanGrid.appendChild(cell);
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  // --- ?debug デバッグモード ---
+  function initDebugBar() {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("debug")) return;
+
+    dom.debugBar.hidden = false;
+    dom.debugBar.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-debug]");
+      if (!btn) return;
+      ensureSoundInit();
+      const act = btn.dataset.debug;
+
+      if (act === "money") {
+        addCoins(state.wallet, { 500: 1, 100: 2, 10: 3 });
+        saveState();
+        refreshAllUI();
+        showToast("[DEBUG] 所持金を増やしました");
+      } else if (act === "stamina") {
+        state.stamina.count = MAX_STAMINA;
+        state.stamina.lastTick = Date.now();
+        saveState();
+        refreshAllUI();
+        if (!dom.modalUnder.hidden) renderUnderStamina();
+        showToast("[DEBUG] ゲージ全回復");
+      } else if (act === "zukan") {
+        getItemsList().forEach((it) => {
+          state.collection[it.id] = (state.collection[it.id] || 0) + 1;
+        });
+        saveState();
+        refreshAllUI();
+        if (!dom.modalZukan.hidden) renderZukan();
+        showToast("[DEBUG] 図鑑を全開放しました");
+      } else if (act === "win") {
+        debugForceWin = true;
+        showToast("[DEBUG] 次の購入でルーレットが当たります");
+      } else if (act === "cat") {
+        triggerStrayCat(true);
+      } else if (act === "reset") {
+        storageClearAll();
+        state = createDefaultState();
+        mountMachine();
+        showToast("[DEBUG] セーブデータを初期化しました");
+      }
+    });
+  }
+
+  // --- イベントバインド ---
+  function bindEvents() {
+    // ミュート切替
+    dom.btnMute.addEventListener("click", () => {
+      ensureSoundInit();
+      state.muted = !state.muted;
+      safeSound("setMuted", state.muted);
+      if (!state.muted) {
+        safeSound("hum", true);
+      } else {
+        safeSound("hum", false);
+      }
+      saveState();
+      renderMuteUI();
+    });
+
+    // 財布の空白部分タップでも一番大きい硬貨を投入
+    dom.walletPanel.addEventListener("click", (e) => {
+      if (e.target.closest(".jp-coin")) return;
+      handleInsertLargestCoin();
+    });
+
+    // しゃがむ（下をさぐる）
+    dom.btnCrouch.addEventListener("click", openUnderModal);
+    dom.btnUnderClose.addEventListener("click", closeUnderModal);
+    dom.modalUnder.addEventListener("click", (e) => {
+      if (e.target === dom.modalUnder) closeUnderModal();
+    });
+    dom.btnGeoSearch.addEventListener("click", () => {
+      ensureSoundInit();
+      requestFuzzyLocation(false);
+    });
+    bindUnderRubbing();
+
+    // 商品カード
+    dom.btnCardRecycle.addEventListener("click", () => {
+      if (!currentCardItem) return;
+      const idx = state.inventory.lastIndexOf(currentCardItem.id);
+      let gained = 0;
+      if (idx !== -1) {
+        gained = sellInventoryAt(idx);
+      } else {
+        gained = SELL_PRICES[currentCardItem.rarity || 1] || 10;
+        addCoins(state.wallet, amountToCoins(gained));
+      }
+      safeSound("coin", gained);
+      bumpRecycleBox();
+      saveState();
+      refreshAllUI();
+      closeItemCard();
+      showToast(`あきかん箱に入れて +${gained}円`);
+    });
+
+    dom.btnCardKeep.addEventListener("click", closeItemCard);
+    dom.modalCard.addEventListener("click", (e) => {
+      if (e.target === dom.modalCard) closeItemCard();
+    });
+
+    // 図鑑
+    dom.btnZukan.addEventListener("click", openZukanModal);
+    dom.btnZukanClose.addEventListener("click", closeZukanModal);
+    dom.zukanSort.addEventListener("change", renderZukan);
+    dom.zukanFilter.addEventListener("change", renderZukan);
+    dom.modalZukan.addEventListener("click", (e) => {
+      if (e.target === dom.modalZukan) closeZukanModal();
+    });
+
+    // あきかんリサイクルボックス
+    dom.recycleBox.addEventListener("click", openRecycleModal);
+    dom.btnBag.addEventListener("click", openRecycleModal);
+    dom.btnRecycleClose.addEventListener("click", closeRecycleModal);
+    dom.modalRecycle.addEventListener("click", (e) => {
+      if (e.target === dom.modalRecycle) closeRecycleModal();
+    });
+    dom.btnRecycleAll.addEventListener("click", () => {
+      let total = 0;
+      while (state.inventory.length > 0) {
+        total += sellInventoryAt(0);
+      }
+      if (total > 0) {
+        safeSound("change");
+        bumpRecycleBox();
+        saveState();
+        refreshAllUI();
+        renderRecycleList();
+        showToast(`まとめて売って +${total}円！`);
+      }
+    });
+
+    // Escキーでモーダルを閉じる
+    window.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (!dom.modalCard.hidden) closeItemCard();
+      else if (!dom.modalUnder.hidden) closeUnderModal();
+      else if (!dom.modalZukan.hidden) closeZukanModal();
+      else if (!dom.modalRecycle.hidden) closeRecycleModal();
+    });
+  }
+
+  // --- 初期化 ---
+  function init() {
+    applyTimeAtmosphere();
+    checkForgottenChange();
+    mountMachine();
+    bindEvents();
+    initDebugBar();
+
+    // 以前に位置情報を許可済みなら、ページを開いたときに静かに確認
+    if (state.geoAllowed) {
+      requestFuzzyLocation(true);
+    }
+
+    // 定期チェック（スタミナ回復＆小銭ゼロ時の迷い猫）
+    setInterval(() => {
+      syncStamina();
+      renderCrouchDots();
+    }, 15000);
+
+    setInterval(() => {
+      if (Math.random() < 0.35) {
+        triggerStrayCat(false);
+      }
+    }, 18000);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();

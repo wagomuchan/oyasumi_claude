@@ -1,0 +1,3290 @@
+/* ==========================================================================
+   第2夜「自販機」スタイルシート
+   システムフォントのみ・外部アセット禁止・写真級の質感表現
+   ========================================================================== */
+
+:root {
+  --font-sans: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", "Meiryo", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: "Hiragino Mincho ProN", "Yu Mincho", "MS PMincho", serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
+
+  /* SVG feTurbulence ノイズ（塗装・金属・アスファルト・曇りアクリル用） */
+  --noise-paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  --noise-asphalt: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='a'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23a)' opacity='0.7'/%3E%3C/svg%3E");
+  --noise-brushed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='60'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.04 0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23b)' opacity='0.5'/%3E%3C/svg%3E");
+
+  --led-red: #ff2b22;
+  --led-red-dim: #2a0a09;
+  --led-green: #3dff85;
+  --body-ivory-top: #dfdcd1;
+  --body-ivory-mid: #cbc7ba;
+  --body-ivory-bot: #9d998d;
+  --body-red-top: #8f2424;
+  --body-red-bot: #5c1415;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: #06080d;
+  color: #e8eaee;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: hidden;
+}
+
+button {
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ==========================================================================
+   夜の背景・アスファルト照り返し・時間帯変化
+   ========================================================================== */
+
+.scene {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  isolation: isolate;
+}
+
+.bg-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: #05070c;
+}
+
+.bg-sky {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 44%, rgba(220, 238, 255, 0.14) 0%, rgba(70, 95, 130, 0.06) 42%, transparent 74%),
+    linear-gradient(180deg, #05070d 0%, #090d16 42%, #0e121a 68%, #0c0d11 100%);
+  transition: background 1.2s ease;
+}
+
+/* 朝5時〜：始発の気配 */
+.scene[data-time="dawn"] .bg-sky {
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 44%, rgba(210, 228, 250, 0.14) 0%, transparent 70%),
+    linear-gradient(180deg, #1b2842 0%, #2a3954 32%, #3a4256 54%, #151720 74%, #0d0e13 100%);
+}
+
+/* 深夜0〜4時：より深い闇 */
+.scene[data-time="late"] .bg-sky {
+  background:
+    radial-gradient(ellipse 85% 50% at 50% 42%, rgba(215, 238, 255, 0.16) 0%, rgba(50, 72, 105, 0.05) 45%, transparent 72%),
+    linear-gradient(180deg, #020307 0%, #060910 46%, #0b0d13 72%, #090a0d 100%);
+}
+
+/* 電柱・電線・ブロック塀の微かな気配（画像がない時の写真風フォールバック） */
+.bg-wires {
+  position: absolute;
+  inset: 0;
+  opacity: 0.52;
+  background-image:
+    /* 左遠くの電柱シルエット */
+    linear-gradient(90deg, transparent 0, rgba(3, 5, 9, 0.85) 35%, rgba(28, 34, 46, 0.35) 68%, rgba(3, 5, 9, 0.9) 100%),
+    /* 電線のたるみ曲線 */
+    radial-gradient(ellipse 140% 24% at 50% -6%, transparent 94%, rgba(3, 5, 9, 0.92) 94.5%, rgba(3, 5, 9, 0.92) 95.3%, transparent 96%),
+    radial-gradient(ellipse 130% 34% at 48% -8%, transparent 95%, rgba(4, 6, 11, 0.82) 95.4%, rgba(4, 6, 11, 0.82) 96%, transparent 96.5%),
+    /* ブロック塀の上端笠木影＋目地 */
+    linear-gradient(180deg, rgba(255,255,255,0.04) 0 2px, rgba(0,0,0,0.45) 2px 6px, transparent 6px),
+    repeating-linear-gradient(90deg, transparent 0 46px, rgba(0, 0, 0, 0.22) 46px 48px),
+    repeating-linear-gradient(180deg, transparent 0 22px, rgba(0, 0, 0, 0.16) 22px 24px);
+  background-size: 16px 76%, 100% 220px, 100% 280px, 100% 42%, 100% 42%, 100% 42%;
+  background-position: 10.6% 0, 0 0, 0 18px, 0 56%, 0 56%, 0 56%;
+  background-repeat: no-repeat;
+}
+
+/* 遠くのナトリウム街灯（にぶいオレンジを1か所だけ） */
+.bg-streetlight {
+  position: absolute;
+  top: 14%;
+  left: 11%;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 168, 76, 0.32) 0%, rgba(235, 130, 48, 0.11) 24%, rgba(190, 95, 30, 0.03) 50%, transparent 72%);
+  filter: blur(2px);
+}
+
+.bg-streetlight::after {
+  content: "";
+  position: absolute;
+  top: 66px;
+  left: 66px;
+  width: 6px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 206, 138, 0.85);
+  box-shadow: 0 0 12px 4px rgba(255, 155, 64, 0.45);
+}
+
+/* 本番背景画像（配置されれば自動で上書き表示・無ければ透過のままフォールバックが活きる） */
+.bg-photo {
+  position: absolute;
+  inset: 0;
+  background-image: url("img/bg-night.webp");
+  background-size: cover;
+  background-position: center bottom;
+  opacity: 0.72;
+}
+
+.bg-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    var(--noise-asphalt),
+    radial-gradient(ellipse 85% 85% at 50% 48%, transparent 45%, rgba(2, 3, 6, 0.72) 100%);
+  opacity: 0.42;
+  mix-blend-mode: overlay;
+}
+
+/* 足元のアスファルト＋自販機からの白い光の落ち込み */
+.bg-asphalt {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 44vh;
+  background:
+    linear-gradient(180deg, rgba(10, 12, 16, 0) 0%, rgba(12, 14, 19, 0.92) 16%, #13161c 45%, #0c0e13 100%);
+}
+
+.bg-asphalt::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--noise-asphalt);
+  opacity: 0.22;
+  mix-blend-mode: soft-light;
+}
+
+.asphalt-light-spill {
+  position: absolute;
+  top: -28px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(860px, 150vw);
+  height: 390px;
+  background:
+    radial-gradient(ellipse 40% 30% at 50% 24%, rgba(235, 246, 255, 0.36) 0%, rgba(196, 222, 248, 0.18) 36%, rgba(128, 160, 198, 0.06) 62%, transparent 82%),
+    radial-gradient(ellipse 68% 44% at 50% 38%, rgba(170, 200, 232, 0.10) 0%, transparent 72%);
+  filter: blur(10px);
+}
+
+.asphalt-crack {
+  position: absolute;
+  inset: 0;
+  opacity: 0.25;
+  background:
+    linear-gradient(164deg, transparent 49.5%, rgba(0, 0, 0, 0.75) 50%, transparent 50.8%) 22% 40% / 140px 80px no-repeat,
+    linear-gradient(24deg, transparent 49.4%, rgba(0, 0, 0, 0.65) 50%, transparent 50.7%) 74% 58% / 170px 70px no-repeat;
+}
+
+/* ==========================================================================
+   トップバー
+   ========================================================================== */
+
+.top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px 2px;
+  pointer-events: none;
+}
+
+.top-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 13, 20, 0.64);
+  backdrop-filter: blur(6px);
+  color: #cfd6e3;
+  font-size: 11.5px;
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.top-btn:hover {
+  background: rgba(24, 30, 44, 0.82);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.top-mute {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+}
+
+.top-mute[aria-pressed="true"] {
+  color: #838b9b;
+}
+
+.dawn-whisper {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: rgba(208, 224, 248, 0.76);
+  background: rgba(20, 30, 52, 0.45);
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(180, 205, 245, 0.18);
+}
+
+/* ==========================================================================
+   メインステージ（自販機 + あきかん箱 + 蛾 + 足元）
+   ========================================================================== */
+
+.stage {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  padding: 6px 6px 6px;
+}
+
+.machine-stage {
+  position: relative;
+  width: 100%;
+  max-width: 556px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.street-unit {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* アスファルト上の重い接地影（自販機＋あきかん箱の足元） */
+.street-unit::after {
+  content: "";
+  position: absolute;
+  left: 3%;
+  right: 2%;
+  bottom: -4px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse 50% 50% at 48% 50%, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.56) 56%, transparent 82%);
+  filter: blur(3px);
+  z-index: -1;
+  pointer-events: none;
+}
+
+.machine-mount {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 446px;
+}
+
+/* ==========================================================================
+   自販機本体（写真級の多層塗装・金属・アクリル・汚れ・傷・蛍光灯）
+   ========================================================================== */
+
+.vm-cabinet {
+  position: relative;
+  width: 100%;
+  border-radius: 6px 6px 2px 2px;
+  /* 外装：わずかに黄ばんだオフホワイトの焼付塗装鋼板 */
+  background:
+    linear-gradient(90deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.03) 4%, transparent 14%, transparent 86%, rgba(0,0,0,0.16) 96%, rgba(0,0,0,0.34) 100%),
+    linear-gradient(180deg, #e5e1d4 0%, #d4d0c3 32%, #beb9ab 66%, #999488 100%);
+  box-shadow:
+    /* 自販機本体が周囲の夜に放つ白い光 */
+    0 -14px 48px rgba(210, 234, 255, 0.18),
+    0 0 84px rgba(196, 224, 255, 0.15),
+    /* 筐体の物理的な厚み・接地影 */
+    4px 0 0 #5b5952,
+    6px 10px 28px rgba(0, 0, 0, 0.88),
+    0 24px 36px -8px rgba(0, 0, 0, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 1px 0 0 rgba(255, 255, 255, 0.35),
+    inset -2px 0 3px rgba(0, 0, 0, 0.28);
+  padding: 10px 9px 0;
+  user-select: none;
+  transition: transform 0.08s ease;
+}
+
+/* 塗装の微細なざらつき・経年ノイズ */
+.vm-cabinet::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: var(--noise-paint);
+  opacity: 0.22;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  z-index: 6;
+}
+
+/* 上部の雨よけ庇（スチール天板の張り出しと影） */
+.vm-canopy {
+  position: absolute;
+  top: -7px;
+  left: -2px;
+  right: -4px;
+  height: 11px;
+  border-radius: 5px 5px 2px 2px;
+  background:
+    linear-gradient(180deg, #b8b5ab 0%, #7d7a72 48%, #413f3b 100%);
+  box-shadow:
+    0 3px 5px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  z-index: 8;
+}
+
+/* ドアの縦継ぎ目と右側シリンダー鍵穴 */
+.vm-door-seam {
+  position: absolute;
+  top: 6px;
+  bottom: 24px;
+  left: 5px;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.18), rgba(0,0,0,0.4));
+  box-shadow: 1px 0 0 rgba(255,255,255,0.28);
+  pointer-events: none;
+  z-index: 7;
+}
+
+/* 経年の雨じみ・角の小さな傷・汚れ */
+.vm-weathering {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+  border-radius: inherit;
+  overflow: hidden;
+  background:
+    /* 左上・右上の雨垂れじみ */
+    linear-gradient(180deg, rgba(46, 42, 34, 0.24) 0%, transparent 100%) 8px 4px / 3px 34px no-repeat,
+    linear-gradient(180deg, rgba(46, 42, 34, 0.20) 0%, transparent 100%) calc(100% - 14px) 5px / 4px 44px no-repeat,
+    /* 右下フレームの小さな塗装剥がれ・引っかき傷 */
+    linear-gradient(112deg, transparent 42%, rgba(42, 38, 34, 0.65) 48%, rgba(255,255,255,0.35) 54%, transparent 60%) 95% 63% / 14px 12px no-repeat,
+    linear-gradient(64deg, transparent 44%, rgba(38, 35, 30, 0.55) 50%, transparent 56%) 6% 74% / 16px 8px no-repeat,
+    /* 下端の泥はね汚れ */
+    linear-gradient(0deg, rgba(28, 25, 20, 0.34) 0%, transparent 100%) 0 100% / 100% 42px no-repeat;
+}
+
+/* 揺れアニメーション（落下・たたく） */
+.vm-cabinet.shake-drop {
+  animation: vmShakeDrop 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+.vm-cabinet.shake-knock {
+  animation: vmShakeKnock 0.22s ease-out;
+}
+
+@keyframes vmShakeDrop {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-1.5px, 2px); }
+  45% { transform: translate(1.5px, -1px); }
+  70% { transform: translate(-1px, 1px); }
+}
+
+@keyframes vmShakeKnock {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(-3px, 0.5px) rotate(-0.35deg); }
+  55% { transform: translate(2.5px, -0.5px) rotate(0.25deg); }
+  80% { transform: translate(-1px, 0) rotate(-0.1deg); }
+}
+
+/* ==========================================================================
+   上段：商品見本ディスプレイ（透明アクリル・蛍光灯・3段×6列）
+   ========================================================================== */
+
+.vm-showcase-frame {
+  position: relative;
+  border-radius: 4px;
+  padding: 4px;
+  background:
+    linear-gradient(180deg, #272a30 0%, #595e68 30%, #3a3e46 72%, #202328 100%);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.88),
+    0 1px 0 rgba(255, 255, 255, 0.65),
+    0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+.vm-showcase {
+  position: relative;
+  border-radius: 2px;
+  overflow: hidden;
+  /* 庫内の白い蛍光灯のまぶしい照り返し＋縦リブ成型バックパネル＋左右側面の反射 */
+  background:
+    linear-gradient(90deg, rgba(240, 248, 255, 0.42) 0%, transparent 5%, transparent 95%, rgba(230, 242, 255, 0.35) 100%),
+    radial-gradient(ellipse 100% 28% at 50% 0%, rgba(255, 255, 255, 0.98) 0%, rgba(232, 246, 255, 0.72) 42%, transparent 82%),
+    repeating-linear-gradient(90deg, rgba(255,255,255,0.14) 0 3px, rgba(60, 76, 94, 0.08) 3px 6px),
+    linear-gradient(180deg, #eff6fc 0%, #cfdbe6 30%, #b5c3cf 64%, #8e9ca8 100%);
+  box-shadow:
+    inset 0 14px 24px -6px rgba(255, 255, 255, 0.98),
+    inset 0 0 16px rgba(10, 18, 28, 0.56),
+    0 0 32px rgba(220, 240, 255, 0.42);
+  padding: 7px 4px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* 天井の蛍光灯バー＋時々の微かなちらつき */
+.vm-fluorescent {
+  position: absolute;
+  top: 0;
+  left: 6px;
+  right: 6px;
+  height: 6px;
+  border-radius: 0 0 4px 4px;
+  background: linear-gradient(180deg, #ffffff 0%, #eef8ff 65%, rgba(216, 240, 255, 0.25) 100%);
+  box-shadow:
+    0 2px 12px 3px rgba(230, 245, 255, 0.92),
+    0 8px 26px 6px rgba(210, 236, 255, 0.45);
+  z-index: 4;
+  pointer-events: none;
+  animation: fluorescentFlicker 11s infinite;
+}
+
+@keyframes fluorescentFlicker {
+  0%, 71%, 74%, 76%, 100% { opacity: 1; }
+  72% { opacity: 0.82; }
+  73% { opacity: 0.96; }
+  75% { opacity: 0.74; }
+}
+
+/* 透明アクリル窓の斜め映り込み・ゴムパッキン影・うっすら汚れ */
+.vm-acrylic-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  background:
+    /* 斜めのシャープな映り込みハイライト */
+    linear-gradient(122deg,
+      transparent 0%,
+      transparent 16%,
+      rgba(255, 255, 255, 0.16) 17%,
+      rgba(255, 255, 255, 0.04) 24%,
+      transparent 25%,
+      transparent 56%,
+      rgba(255, 255, 255, 0.11) 57%,
+      rgba(255, 255, 255, 0.02) 63%,
+      transparent 64%
+    ),
+    /* 下隅のうっすらした曇り・ホコリ */
+    radial-gradient(circle at 8% 96%, rgba(160, 168, 174, 0.16), transparent 30%),
+    radial-gradient(circle at 92% 94%, rgba(155, 162, 168, 0.14), transparent 28%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(20, 24, 30, 0.52),
+    inset 0 4px 10px rgba(0, 0, 0, 0.22),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.18);
+}
+
+/* 棚（1段 × 6列）：上段の棚が落とす奥行き影＋白い商品台 */
+.vm-shelf {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px 2px 0;
+  background:
+    linear-gradient(180deg, rgba(18, 28, 40, 0.28) 0%, rgba(18, 28, 40, 0.06) 14%, rgba(255, 255, 255, 0.22) 56%, rgba(44, 54, 66, 0.34) 68%, transparent 72%);
+  border-radius: 2px;
+}
+
+.vm-shelf:first-of-type {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0.14) 55%, rgba(44, 54, 66, 0.3) 68%, transparent 72%);
+}
+
+.vm-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+/* 見本の上の「つめた〜い」（青帯）「あったか〜い」（赤帯） */
+.temp-tag {
+  width: 96%;
+  height: 11px;
+  margin-bottom: 2px;
+  border-radius: 2px 2px 1px 1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 6.5px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  box-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.temp-tag.cold {
+  background: linear-gradient(180deg, #1b78d4 0%, #0d4fa0 100%);
+  color: #eef7ff;
+  text-shadow: 0 1px 0 rgba(0, 20, 60, 0.6);
+}
+
+.temp-tag.hot {
+  background: linear-gradient(180deg, #d83728 0%, #9b1812 100%);
+  color: #fff3ea;
+  text-shadow: 0 1px 0 rgba(60, 5, 0, 0.6);
+}
+
+.temp-tag.mystery {
+  background: linear-gradient(180deg, #3c3a44 0%, #1d1c22 100%);
+  color: #f6d56f;
+}
+
+/* 見本置き場（棚板に落ちる接地影） */
+.slot-stage {
+  position: relative;
+  width: 100%;
+  height: 55px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 2px;
+}
+
+.slot-stage::after {
+  content: "";
+  position: absolute;
+  bottom: 1px;
+  left: 16%;
+  right: 16%;
+  height: 5px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(15, 22, 30, 0.56) 0%, transparent 74%);
+  z-index: 0;
+}
+
+/* 棚のフロントレール（価格ラベル＋押しボタン） */
+.slot-rail {
+  width: 100%;
+  padding: 3px 2px 4px;
+  background:
+    linear-gradient(180deg, #eef0f2 0%, #c9ced4 14%, #a1a8b0 45%, #737a84 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.85);
+  border-bottom: 1px solid rgba(20, 24, 30, 0.55);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  z-index: 2;
+}
+
+.slot-price {
+  width: 84%;
+  height: 12px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, #fcfbf7 0%, #e4e1d6 100%);
+  border: 1px solid rgba(40, 44, 50, 0.35);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.14);
+  color: #191c22;
+  font-size: 8.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 10px;
+  text-align: center;
+  letter-spacing: -0.02em;
+}
+
+.slot-price .yen {
+  font-size: 6.5px;
+  font-weight: 700;
+  margin-left: 0.5px;
+  opacity: 0.72;
+}
+
+/* 丸い／オーバル押しボタン（日本の自販機の半透明プラスチックボタン） */
+.vm-btn {
+  position: relative;
+  width: 86%;
+  height: 18px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1.5px solid #2b3038;
+  /* 消灯状態：くもった乳白色のプラスチック */
+  background:
+    linear-gradient(180deg, #e5e8ec 0%, #bcc3cc 52%, #9aa2ad 100%);
+  box-shadow:
+    0 2px 2px rgba(0, 0, 0, 0.45),
+    inset 0 2px 2px rgba(255, 255, 255, 0.72),
+    inset 0 -2px 3px rgba(30, 38, 48, 0.32);
+  color: rgba(40, 46, 54, 0.55);
+  font-size: 7.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.07s ease, box-shadow 0.12s ease, background 0.12s ease;
+  z-index: 6; /* アクリルオーバーレイより前面で確実に押せる */
+}
+
+.vm-btn:active:not(:disabled) {
+  transform: translateY(1.5px) scale(0.97);
+  box-shadow:
+    0 0 1px rgba(0, 0, 0, 0.6),
+    inset 0 2px 4px rgba(0, 0, 0, 0.45);
+}
+
+/* 購入可能：鮮やかな緑色LED点灯 */
+.vm-btn.is-ready {
+  border-color: #164f2c;
+  background:
+    radial-gradient(ellipse 85% 75% at 50% 42%, #d8ffe6 0%, #52f28e 48%, #16b554 100%);
+  color: #093d1d;
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.8);
+  box-shadow:
+    0 0 9px 2px rgba(52, 240, 126, 0.72),
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    inset 0 1px 2px rgba(255, 255, 255, 0.85);
+}
+
+/* 当たり時（もう1本無料） */
+.vm-btn.is-free {
+  border-color: #1d5d2d;
+  background:
+    radial-gradient(ellipse 85% 75% at 50% 42%, #fffbe0 0%, #68ff9a 48%, #18c75c 100%);
+  color: #083b1b;
+  animation: btnFreePulse 0.75s ease-in-out infinite alternate;
+}
+
+@keyframes btnFreePulse {
+  from {
+    box-shadow: 0 0 6px 1px rgba(72, 255, 140, 0.55), inset 0 1px 2px rgba(255, 255, 255, 0.85);
+  }
+  to {
+    box-shadow: 0 0 14px 4px rgba(110, 255, 165, 0.95), inset 0 1px 3px rgba(255, 255, 255, 0.95);
+  }
+}
+
+/* 売切：赤いLEDが点灯 */
+.vm-btn.is-soldout {
+  border-color: #461212;
+  background:
+    radial-gradient(ellipse 80% 70% at 50% 45%, #ff8278 0%, #d4261c 56%, #7d0f0b 100%);
+  color: #fff0ec;
+  text-shadow: 0 0 5px rgba(255, 90, 70, 0.9);
+  box-shadow:
+    0 0 7px 1px rgba(235, 38, 28, 0.62),
+    inset 0 1px 2px rgba(255, 200, 190, 0.48);
+  cursor: not-allowed;
+}
+
+/* 商品データ空のときのフォールバック表示 */
+.vm-empty-showcase {
+  grid-column: 1 / -1;
+  padding: 34px 12px;
+  text-align: center;
+  color: #475361;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+/* ==========================================================================
+   飲料パッケージ精密描画（缶・ペットボトル・瓶・紙パック）
+   ========================================================================== */
+
+.drink {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  z-index: 1;
+  --c-base: #336699;
+  --c-accent: #e0ebf5;
+  --c-text: #ffffff;
+  --drink-scale: 1;
+}
+
+/* サイズ別（ディスプレイ用 / 商品カード大 / 図鑑ミニ） */
+.drink.size-shelf {
+  transform: scale(1);
+}
+.drink.size-card {
+  transform: scale(2.15);
+  transform-origin: center center;
+}
+.drink.size-mini {
+  transform: scale(0.84);
+  transform-origin: center bottom;
+}
+.drink.size-chute {
+  transform: rotate(-84deg) scale(1.18);
+  transform-origin: center center;
+}
+
+/* 共通ラベル模様（colors + pattern） */
+.drink-label {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--c-base);
+  color: var(--c-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.drink-label.pat-stripe {
+  background-image: repeating-linear-gradient(
+    -35deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--c-accent) 34%, transparent) 5px 8px
+  );
+}
+
+.drink-label.pat-dot {
+  background-image: radial-gradient(
+    circle at 4px 4px,
+    color-mix(in srgb, var(--c-accent) 42%, transparent) 1.5px,
+    transparent 1.8px
+  );
+  background-size: 8px 8px;
+}
+
+.drink-label.pat-wave {
+  background-image:
+    radial-gradient(ellipse 110% 45% at 50% 108%, color-mix(in srgb, var(--c-accent) 44%, transparent) 48%, transparent 51%),
+    radial-gradient(ellipse 110% 45% at 50% -10%, color-mix(in srgb, var(--c-accent) 30%, transparent) 45%, transparent 48%);
+}
+
+.drink-label.pat-check {
+  background-image:
+    linear-gradient(45deg, color-mix(in srgb, var(--c-accent) 26%, transparent) 25%, transparent 25%, transparent 75%, color-mix(in srgb, var(--c-accent) 26%, transparent) 75%),
+    linear-gradient(45deg, color-mix(in srgb, var(--c-accent) 26%, transparent) 25%, transparent 25%, transparent 75%, color-mix(in srgb, var(--c-accent) 26%, transparent) 75%);
+  background-size: 8px 8px;
+  background-position: 0 0, 4px 4px;
+}
+
+.drink-label.pat-sun {
+  background-image:
+    radial-gradient(circle at 50% 34%, color-mix(in srgb, var(--c-accent) 68%, transparent) 0 28%, transparent 30%),
+    repeating-conic-gradient(from 0deg at 50% 34%, color-mix(in srgb, var(--c-accent) 18%, transparent) 0 12deg, transparent 12deg 24deg);
+}
+
+.drink-label.pat-plain {
+  background-image:
+    linear-gradient(180deg, color-mix(in srgb, var(--c-accent) 24%, transparent) 0 18%, transparent 18% 84%, color-mix(in srgb, var(--c-accent) 30%, transparent) 84% 100%);
+}
+
+/* 縦書き商品名とキャッチコピー（1列にすっきり収めて重なりゼロ） */
+.drink-name {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  white-space: nowrap;
+  font-size: 5.2px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  max-height: 94%;
+  overflow: hidden;
+  text-align: center;
+  z-index: 2;
+  padding: 1px 0;
+  text-shadow: 0 0.6px 1.4px rgba(0, 0, 0, 0.48);
+}
+
+.drink-pet .drink-name,
+.drink-bottle .drink-name {
+  font-size: 4.4px;
+}
+
+.drink-copy {
+  display: none;
+}
+
+.drink.size-card .drink-copy {
+  display: block;
+  position: absolute;
+  left: 1.5px;
+  top: 2px;
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+  font-size: 3.3px;
+  font-weight: 700;
+  opacity: 0.82;
+  letter-spacing: -0.04em;
+  max-height: 84%;
+  overflow: hidden;
+  z-index: 2;
+  text-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.65);
+}
+
+.drink.size-card .drink-name {
+  transform: translateX(2px);
+}
+
+.drink-vol {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  font-size: 3.2px;
+  font-weight: 800;
+  opacity: 0.76;
+  z-index: 2;
+  text-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.7);
+}
+
+/* --- 1. アルミ缶（円柱の陰影＋プルタブのふち＋底部チャイム） --- */
+.drink-can {
+  width: 26px;
+  height: 46px;
+}
+
+.drink-can .can-lid {
+  width: 22px;
+  height: 3.5px;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(90deg, #747a82 0%, #eceff2 26%, #b2b8c0 56%, #f4f7fa 74%, #656b72 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+
+.drink-can .can-shoulder {
+  width: 25px;
+  height: 3px;
+  background: linear-gradient(90deg, #6b7178 0%, #dfe4e8 28%, #9aa1a9 62%, #595e66 100%);
+  clip-path: polygon(6% 0, 94% 0, 100% 100%, 0 100%);
+}
+
+.drink-can .can-body {
+  position: relative;
+  width: 26px;
+  height: 37px;
+  border-radius: 1px 1px 2px 2px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* 円柱の金属光沢・左右の丸み影オーバーレイ */
+.drink-can .can-body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.48) 0%,
+    rgba(0, 0, 0, 0.12) 13%,
+    rgba(255, 255, 255, 0.58) 24%,
+    rgba(255, 255, 255, 0.16) 34%,
+    rgba(255, 255, 255, 0) 50%,
+    rgba(0, 0, 0, 0.18) 76%,
+    rgba(0, 0, 0, 0.50) 93%,
+    rgba(255, 255, 255, 0.24) 100%
+  );
+}
+
+.drink-can .can-base {
+  width: 22px;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: linear-gradient(90deg, #5e636a, #cfd5dc 32%, #7e848d 72%, #4a4f55);
+}
+
+/* --- 2. ペットボトル（透明感＋キャップ＋肩の液面＋くびれ＋成型リブ） --- */
+.drink-pet {
+  width: 25px;
+  height: 52px;
+}
+
+.drink-pet .pet-cap {
+  width: 9px;
+  height: 5px;
+  border-radius: 2px 2px 0.5px 0.5px;
+  background:
+    repeating-linear-gradient(90deg, rgba(255,255,255,0.22) 0 1px, transparent 1px 2px),
+    linear-gradient(90deg, rgba(0,0,0,0.35), rgba(255,255,255,0.4) 30%, transparent 60%, rgba(0,0,0,0.35)),
+    var(--c-accent);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.25);
+}
+
+.drink-pet .pet-neck {
+  width: 10px;
+  height: 3px;
+  background: linear-gradient(90deg, rgba(190, 210, 226, 0.65), rgba(255, 255, 255, 0.92) 35%, rgba(150, 175, 198, 0.55));
+}
+
+.drink-pet .pet-shoulder {
+  position: relative;
+  width: 24px;
+  height: 11px;
+  border-radius: 9px 9px 1px 1px;
+  background:
+    linear-gradient(180deg, rgba(235, 246, 255, 0.68) 0 36%, color-mix(in srgb, var(--c-base) 58%, rgba(230, 240, 250, 0.4)) 38% 100%);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.8);
+  overflow: hidden;
+}
+
+.drink-pet .pet-shoulder::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(0,0,0,0.24) 0%, rgba(255,255,255,0.68) 22%, rgba(255,255,255,0.12) 38%, transparent 64%, rgba(255,255,255,0.32) 86%, rgba(0,0,0,0.28) 100%);
+}
+
+.drink-pet .pet-label {
+  width: 24px;
+  height: 27px;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.45);
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.25);
+}
+
+.drink-pet .pet-label::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(90deg, rgba(0,0,0,0.35) 0%, rgba(255,255,255,0.44) 24%, transparent 48%, rgba(0,0,0,0.16) 80%, rgba(0,0,0,0.38) 100%);
+}
+
+.drink-pet .pet-bottom {
+  position: relative;
+  width: 24px;
+  height: 9px;
+  border-radius: 1px 1px 4px 4px;
+  background:
+    repeating-linear-gradient(180deg, rgba(255,255,255,0.22) 0 1px, rgba(0,0,0,0.24) 1px 2.5px, transparent 2.5px 4.5px),
+    linear-gradient(180deg, color-mix(in srgb, var(--c-base) 65%, rgba(220,235,248,0.5)) 0%, color-mix(in srgb, var(--c-base) 78%, rgba(20,30,45,0.4)) 100%);
+  box-shadow: inset 0 -2px 3px rgba(0, 0, 0, 0.32);
+}
+
+.drink-pet .pet-bottom::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgba(0,0,0,0.26) 0%, rgba(255,255,255,0.55) 22%, transparent 48%, rgba(255,255,255,0.22) 84%, rgba(0,0,0,0.3) 100%);
+}
+
+/* --- 3. 瓶（ガラス・アルミボトル：くびれた首と艶） --- */
+.drink-bottle {
+  width: 24px;
+  height: 51px;
+}
+
+.drink-bottle .btl-cap {
+  width: 10px;
+  height: 4.5px;
+  border-radius: 1.5px 1.5px 0 0;
+  background: linear-gradient(90deg, #5e5a52, #f1ebd8 30%, #9b9586 70%, #4b4740);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.45);
+}
+
+.drink-bottle .btl-neck {
+  width: 9px;
+  height: 8px;
+  background:
+    linear-gradient(90deg, rgba(0,0,0,0.45) 0%, rgba(255,255,255,0.65) 28%, rgba(0,0,0,0.18) 64%, rgba(0,0,0,0.45) 100%),
+    color-mix(in srgb, var(--c-base) 70%, #1b1917);
+}
+
+.drink-bottle .btl-shoulder {
+  width: 23px;
+  height: 11px;
+  border-radius: 10px 10px 0 0;
+  background:
+    linear-gradient(90deg, rgba(0,0,0,0.42) 0%, rgba(255,255,255,0.62) 25%, transparent 50%, rgba(0,0,0,0.38) 92%),
+    color-mix(in srgb, var(--c-base) 78%, #161412);
+}
+
+.drink-bottle .btl-body {
+  position: relative;
+  width: 23px;
+  height: 30px;
+  border-radius: 0 0 3px 3px;
+  background: color-mix(in srgb, var(--c-base) 82%, #141210);
+  padding: 3px 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.drink-bottle .btl-paper {
+  width: 100%;
+  height: 100%;
+  border-radius: 1px;
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.4);
+}
+
+.drink-bottle .btl-body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(90deg, rgba(0,0,0,0.4) 0%, rgba(255,255,255,0.45) 24%, transparent 46%, rgba(0,0,0,0.16) 78%, rgba(0,0,0,0.42) 100%);
+}
+
+/* --- 4. 紙パック（角柱＋屋根折り目＋マット紙質） --- */
+.drink-pack {
+  width: 25px;
+  height: 44px;
+}
+
+.drink-pack .pack-roof {
+  width: 23px;
+  height: 7px;
+  background:
+    linear-gradient(90deg, rgba(255,255,255,0.35) 0 66%, rgba(0,0,0,0.22) 66% 100%),
+    var(--c-accent);
+  clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.65);
+}
+
+.drink-pack .pack-body {
+  position: relative;
+  width: 24px;
+  height: 36px;
+  border-radius: 0 0 1px 1px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* 角柱の左正面＋右側面（2.5Dの折り目影） */
+.drink-pack .pack-body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.04) 68%,
+    rgba(0, 0, 0, 0.32) 70%,
+    rgba(0, 0, 0, 0.44) 100%
+  );
+}
+
+/* なにが出るかな缶（？）特別スタイル */
+.drink.is-mystery .drink-label {
+  background:
+    repeating-linear-gradient(135deg, #27222b 0 4px, #352e3a 4px 8px);
+  color: #f7d66d;
+}
+
+.drink.is-mystery .drink-name {
+  writing-mode: horizontal-tb;
+  font-size: 16px;
+  font-weight: 900;
+  color: #ffe27a;
+  text-shadow: 0 0 6px rgba(255, 215, 90, 0.55), 0 1px 2px #000;
+}
+
+/* 図鑑未入手シルエット */
+.drink.is-silhouette {
+  filter: brightness(0) opacity(0.38);
+}
+
+/* ==========================================================================
+   中段：フロントパネル（左：ステッカー・ランプ / 右：金属操作パネル）
+   ========================================================================== */
+
+/* 中段ステンレス仕切り帯（上部の蛍光灯の光を上面で拾う） */
+.vm-mid-divider {
+  height: 6px;
+  margin: 5px -9px 0;
+  background: linear-gradient(180deg, #eff4fa 0%, #c8ccd2 28%, #6d727a 72%, #23252a 100%);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.42), 0 -1px 4px rgba(215, 236, 255, 0.25);
+}
+
+.vm-mid-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
+  gap: 7px;
+  padding: 6px 1px 5px;
+}
+
+/* 左側：塗装パネル・アクセント帯・防犯ランプ・故障番号・はがし跡・鍵穴 */
+.vm-info-panel {
+  position: relative;
+  border-radius: 3px;
+  padding: 8px 7px 7px;
+  /* 少し色あせた日本の自販機風の深い赤帯パネル（艶の縦ハイライト＋プレス段差線） */
+  background:
+    linear-gradient(90deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.03) 14%, transparent 32%, rgba(0,0,0,0.16) 100%),
+    linear-gradient(180deg, transparent 51%, rgba(0,0,0,0.34) 51.5%, rgba(255,255,255,0.12) 52.5%, transparent 53.5%),
+    linear-gradient(180deg, #831f21 0%, #681719 54%, #4e1012 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.52),
+    0 1px 2px rgba(0, 0, 0, 0.42);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.vm-info-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--noise-paint);
+  opacity: 0.14;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/* チューブラーキーシリンダー（ドアの鍵穴） */
+.vm-keyhole {
+  position: absolute;
+  top: 7px;
+  right: 6px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #eef1f5, #8f96a0 55%, #484d54 100%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.65), inset 0 0 0 2px #363a40;
+}
+
+.vm-keyhole::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 5.5px;
+  width: 2px;
+  height: 7px;
+  border-radius: 1px;
+  background: #14161a;
+}
+
+/* 防犯カメラ作動中インジケーター（叩きすぎで赤く点滅） */
+.vm-camera-plate {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 3px 6px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #f2efe4 0%, #d8d4c5 100%);
+  border: 1px solid rgba(0, 0, 0, 0.45);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+  color: #1c1e22;
+  font-size: 7.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  max-width: calc(100% - 18px);
+}
+
+.vm-camera-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3d1414;
+  border: 1px solid #1e0909;
+  flex-shrink: 0;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+
+.vm-camera-plate.is-alert .vm-camera-led {
+  background: #ff2a1e;
+  box-shadow: 0 0 8px 2px rgba(255, 42, 30, 0.9);
+  animation: cameraBlink 0.55s steps(2) infinite;
+}
+
+.vm-camera-plate.is-alert {
+  border-color: #ff453a;
+  box-shadow: 0 0 10px rgba(255, 42, 30, 0.35);
+}
+
+@keyframes cameraBlink {
+  0% { opacity: 1; }
+  100% { opacity: 0.2; }
+}
+
+/* シールのはがし跡（古びた白紙の破れ残り＋黄ばんだ糊の四角跡） */
+.vm-peel-mark {
+  position: relative;
+  width: 56px;
+  height: 18px;
+  margin-left: 6px;
+  transform: rotate(-1.8deg);
+  background:
+    radial-gradient(ellipse 32% 45% at 14% 55%, rgba(242, 236, 218, 0.72) 0 55%, transparent 65%),
+    radial-gradient(ellipse 26% 35% at 86% 32%, rgba(235, 228, 206, 0.58) 0 52%, transparent 64%),
+    linear-gradient(108deg, rgba(210, 198, 168, 0.22) 0%, rgba(168, 152, 120, 0.12) 48%, rgba(215, 204, 174, 0.24) 100%);
+  border: 1px solid rgba(235, 225, 195, 0.16);
+  box-shadow: inset 0 0 4px rgba(30, 16, 10, 0.28);
+  clip-path: polygon(0 6%, 94% 0, 100% 54%, 88% 72%, 97% 100%, 2% 96%, 0 45%);
+}
+
+.vm-peel-mark::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 14px;
+  height: 12px;
+  background: rgba(244, 240, 226, 0.58);
+  clip-path: polygon(0 0, 100% 15%, 64% 62%, 86% 100%, 0 92%);
+}
+
+/* 故障の際はこちら（管理番号シール） */
+.vm-contact-sticker {
+  position: relative;
+  padding: 4px 5px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #eae7dc 0%, #cfcbbb 100%);
+  border: 1px solid rgba(30, 28, 24, 0.45);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  color: #222428;
+  line-height: 1.25;
+}
+
+.vm-contact-head {
+  font-size: 6.5px;
+  font-weight: 800;
+  color: #7c1818;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.16);
+  padding-bottom: 1px;
+  margin-bottom: 2px;
+}
+
+.vm-contact-tel {
+  font-size: 8.5px;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  letter-spacing: 0.02em;
+  color: #1c1f24;
+  filter: blur(0.35px);
+}
+
+.vm-contact-id {
+  font-size: 6px;
+  color: #555960;
+  margin-top: 1px;
+}
+
+/* 右側：操作パネル（暗い金属ベゼル・当たりルーレット・7セグ・硬貨投入口・返却レバー・紙幣口） */
+.vm-control-panel {
+  position: relative;
+  border-radius: 4px;
+  padding: 6px 6px 7px;
+  background:
+    var(--noise-brushed),
+    linear-gradient(180deg, #343840 0%, #24272d 46%, #191b20 100%);
+  border: 1px solid #484d57;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.18),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.72),
+    0 2px 4px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* 当たりルーレットブロック */
+.vm-roulette-box {
+  background: #101216;
+  border: 1px solid #444954;
+  border-radius: 3px;
+  padding: 3px 4px 4px;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.9);
+}
+
+.vm-roulette-header {
+  font-size: 6.8px;
+  font-weight: 800;
+  text-align: center;
+  color: #e9d9a4;
+  letter-spacing: 0.02em;
+  margin-bottom: 3px;
+  background: linear-gradient(90deg, transparent, rgba(190, 42, 32, 0.55), transparent);
+  padding: 1px 2px;
+  border-radius: 1px;
+}
+
+.vm-roulette-box.is-win {
+  border-color: #ff6b52;
+  box-shadow: inset 0 0 8px rgba(255, 65, 45, 0.45), 0 0 10px rgba(255, 70, 50, 0.5);
+}
+
+/* 7セグメントLED（本物の7セグ形状・フォント不使用） */
+.seg-window {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 3px 5px;
+  border-radius: 2px;
+  background:
+    linear-gradient(180deg, #160506 0%, #0b0203 100%);
+  border: 1px solid #2e2022;
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.95),
+    inset 0 0 8px rgba(120, 12, 10, 0.25);
+  position: relative;
+}
+
+/* スモークアクリルの微かなツヤ */
+.seg-window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(160deg, rgba(255,255,255,0.09) 0%, transparent 45%);
+  pointer-events: none;
+}
+
+.seg-digit {
+  width: 14px;
+  height: 22px;
+  display: block;
+  overflow: visible;
+}
+
+.seg-window.seg-sm .seg-digit {
+  width: 12px;
+  height: 19px;
+}
+
+.seg-poly {
+  fill: var(--led-red-dim);
+  transition: fill 0.05s linear, filter 0.05s linear;
+}
+
+.seg-poly.on {
+  fill: var(--led-red);
+  filter: drop-shadow(0 0 2.5px rgba(255, 45, 34, 0.95)) drop-shadow(0 0 6px rgba(255, 30, 20, 0.55));
+}
+
+/* 金額表示＋おつり切れランプ＋硬貨投入口＋返却レバー */
+.vm-coin-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px;
+  align-items: center;
+}
+
+.vm-amount-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.vm-lamp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+}
+
+.vm-status-lamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 6px;
+  font-weight: 700;
+  color: #a9b0bc;
+  white-space: nowrap;
+}
+
+.vm-jewel {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #7a2626, #2d0808);
+  border: 1px solid #0e0505;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22);
+}
+
+.vm-status-lamp.is-on .vm-jewel {
+  background: radial-gradient(circle at 35% 35%, #ffaaa0, #ff261b 60%, #990800);
+  box-shadow: 0 0 6px 1px rgba(255, 45, 32, 0.85);
+}
+
+/* 硬貨投入口（金属プレート＋縦スロット＋コイン擦り傷） */
+.vm-coin-slot-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.vm-coin-slot {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1.5px solid #22252b;
+  padding: 0;
+  background:
+    var(--noise-brushed),
+    radial-gradient(circle at 32% 28%, #eef1f5 0%, #b5bcc4 42%, #767d86 82%, #4a4f57 100%);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.8),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.55),
+    0 2px 3px rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+/* 投入口まわりの細かい引っかき傷 */
+.vm-coin-slot::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  border: 1px solid rgba(40, 44, 52, 0.35);
+  background:
+    linear-gradient(125deg, transparent 48%, rgba(255,255,255,0.45) 50%, transparent 52%) 2px 5px / 10px 6px no-repeat,
+    linear-gradient(60deg, transparent 48%, rgba(0,0,0,0.35) 50%, transparent 52%) 18px 16px / 9px 7px no-repeat;
+  pointer-events: none;
+}
+
+/* 縦長の暗いスロット穴 */
+.vm-coin-slit {
+  width: 4.5px;
+  height: 20px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #040507 0%, #15181e 55%, #030405 100%);
+  box-shadow:
+    inset 1px 0 2px #000,
+    1px 0 0 rgba(255, 255, 255, 0.55),
+    -1px 0 0 rgba(0, 0, 0, 0.45);
+  position: relative;
+  z-index: 2;
+}
+
+.vm-coin-slot.is-drop-target {
+  box-shadow:
+    0 0 0 2px rgba(90, 245, 155, 0.9),
+    0 0 16px 4px rgba(72, 240, 140, 0.65),
+    inset 0 1px 2px rgba(255, 255, 255, 0.9);
+  transform: scale(1.06);
+}
+
+.vm-coin-slot.is-swallow .vm-coin-slit {
+  box-shadow: 0 0 8px rgba(255, 224, 140, 0.85), inset 0 0 3px #000;
+}
+
+.vm-coin-caption {
+  font-size: 5.5px;
+  color: #aeb6c2;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* 返却レバー */
+.vm-return-lever {
+  position: relative;
+  height: 21px;
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid #181a1f;
+  background:
+    linear-gradient(180deg, #dde2e8 0%, #a3aab4 44%, #676d77 100%);
+  box-shadow:
+    0 2px 3px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.82);
+  color: #181b20;
+  font-size: 7px;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  transition: transform 0.1s ease;
+}
+
+.vm-return-lever::before {
+  content: "";
+  width: 6px;
+  height: 11px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #4b5058, #cfd5dc 45%, #5b616b);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.6), 0 1px 1px rgba(0,0,0,0.5);
+}
+
+.vm-return-lever.is-pulled,
+.vm-return-lever:active {
+  transform: translateY(1.5px) rotate(-6deg);
+}
+
+/* 紙幣投入口＋「千円札は使えません」手書きシール */
+.vm-bill-slot {
+  position: relative;
+  height: 26px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #1b1e23 0%, #101216 100%);
+  border: 1px solid #3c414b;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vm-bill-mouth {
+  width: 78%;
+  height: 5px;
+  border-radius: 1px;
+  background: #040507;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* 手書き風の白紙テープシール（少し斜めに貼られている） */
+.vm-bill-sticker {
+  position: absolute;
+  inset: 2px 4px;
+  transform: rotate(-1.8deg);
+  background:
+    linear-gradient(180deg, #f8f5ea 0%, #e7e2d1 100%);
+  border: 1px solid rgba(110, 102, 86, 0.45);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1f1c18;
+  font-family: var(--font-serif);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+/* セロハンテープ止め跡 */
+.vm-bill-sticker::before,
+.vm-bill-sticker::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  width: 11px;
+  height: 6px;
+  background: rgba(240, 236, 214, 0.52);
+  border: 0.5px solid rgba(255, 255, 255, 0.35);
+}
+.vm-bill-sticker::before { left: 3px; transform: rotate(-16deg); }
+.vm-bill-sticker::after { right: 3px; transform: rotate(14deg); }
+
+/* ==========================================================================
+   下段：取り出し口（くもった半透明フラップ）＋ 硬貨返却口 ＋ 脚部
+   ========================================================================== */
+
+.vm-lower-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 74px;
+  gap: 8px;
+  padding: 3px 2px 8px;
+  align-items: stretch;
+}
+
+/* 取り出し口ベゼル */
+.vm-chute-bezel {
+  position: relative;
+  height: 66px;
+  border-radius: 5px;
+  padding: 5px;
+  background: linear-gradient(180deg, #272a30 0%, #3d4149 48%, #1e2025 100%);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.85),
+    0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.vm-chute-btn {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 85% 65% at 50% 80%, #1d2128 0%, #090b0f 75%);
+  box-shadow: inset 0 8px 16px rgba(0, 0, 0, 0.95);
+  perspective: 320px;
+}
+
+/* 落下した缶（くもったフラップの奥に透けて見える） */
+.vm-chute-item {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+  opacity: 0.92;
+  filter: blur(0.6px) brightness(0.86);
+  animation: chuteDropIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes chuteDropIn {
+  0% { transform: translateY(-28px) scale(0.95); opacity: 0.2; }
+  65% { transform: translateY(4px) scale(1.02); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 0.92; }
+}
+
+/* くもった半透明プラスチック製押しフラップ（リアルなスモーク・ポリカーボネート） */
+.vm-chute-flap {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 3px;
+  transform-origin: top center;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  background:
+    /* 斜めのプラスチック表面の映り込み */
+    linear-gradient(132deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.02) 28%, transparent 32%, transparent 66%, rgba(255,255,255,0.09) 70%, transparent 82%),
+    /* 成型リブ（うっすら横筋） */
+    repeating-linear-gradient(180deg, rgba(255,255,255,0.04) 0 1.5px, rgba(0,0,0,0.14) 1.5px 4.5px),
+    /* 半透明スモークアクリル本体 */
+    linear-gradient(180deg,
+      rgba(215, 226, 238, 0.28) 0%,
+      rgba(142, 155, 168, 0.16) 14%,
+      rgba(74, 84, 96, 0.15) 55%,
+      rgba(130, 144, 158, 0.20) 90%,
+      rgba(225, 236, 248, 0.34) 100%
+    );
+  border: 1px solid rgba(210, 222, 236, 0.22);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.32),
+    inset 0 -4px 6px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  overflow: hidden;
+}
+
+.vm-chute-flap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--noise-paint);
+  opacity: 0.08;
+  pointer-events: none;
+}
+
+.vm-flap-emboss {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: rgba(235, 240, 246, 0.36);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.72), 0 -1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.vm-flap-sub {
+  font-size: 7px;
+  letter-spacing: 0.18em;
+  color: rgba(225, 232, 240, 0.28);
+}
+
+/* 商品が入っているとき：フラップの縁がほんのり光って誘導 */
+.vm-chute-btn.has-item .vm-chute-flap {
+  border-color: rgba(170, 245, 200, 0.58);
+  box-shadow:
+    inset 0 0 14px rgba(130, 240, 175, 0.22),
+    inset 0 2px 3px rgba(255, 255, 255, 0.35);
+}
+
+.vm-chute-btn.has-item .vm-flap-emboss {
+  color: rgba(232, 255, 240, 0.85);
+}
+
+.vm-chute-btn.is-open .vm-chute-flap {
+  transform: rotateX(58deg);
+}
+
+/* 硬貨返却口（おつりポケット） */
+.vm-return-cup {
+  position: relative;
+  border-radius: 5px;
+  border: 1px solid #2b2e35;
+  padding: 4px;
+  background: linear-gradient(180deg, #32363e 0%, #1d2026 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.85),
+    0 1px 0 rgba(255, 255, 255, 0.42);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  overflow: hidden;
+}
+
+.vm-cup-label {
+  font-size: 7px;
+  font-weight: 700;
+  color: #b4bcc8;
+  letter-spacing: 0.08em;
+}
+
+.vm-cup-well {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  margin-top: 3px;
+  border-radius: 3px;
+  background:
+    radial-gradient(ellipse 90% 60% at 50% 92%, #252932 0%, #090b0f 78%);
+  box-shadow: inset 0 6px 12px rgba(0, 0, 0, 0.95);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 5px;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.vm-return-cup.has-change {
+  border-color: rgba(246, 214, 118, 0.65);
+  box-shadow:
+    0 0 12px rgba(246, 214, 118, 0.35),
+    inset 0 2px 4px rgba(0, 0, 0, 0.85);
+}
+
+.cup-mini-coin {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), inset 0 1px 1px rgba(255, 255, 255, 0.6);
+  animation: coinGlint 2.2s ease-in-out infinite;
+}
+
+.cup-mini-coin.c10 { background: radial-gradient(circle at 35% 30%, #d48c5e, #8d4b28); }
+.cup-mini-coin.c50 { background: radial-gradient(circle at 35% 30%, #eef2f6, #9097a0); border: 3px solid #b5bcc4; }
+.cup-mini-coin.c100 { background: radial-gradient(circle at 35% 30%, #f4f7fa, #98a0aa); }
+.cup-mini-coin.c500 { background: radial-gradient(circle at 35% 30%, #f3e4a8, #a9924d); }
+
+@keyframes coinGlint {
+  0%, 80%, 100% { filter: brightness(1); }
+  90% { filter: brightness(1.45); }
+}
+
+.vm-cup-amount {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font-size: 7.5px;
+  font-weight: 800;
+  color: #f6dc88;
+  text-shadow: 0 1px 2px #000;
+}
+
+/* 脚部：黒い鉄板スカート・通気ルーバー・アジャスター脚・すき間 */
+.vm-base-skirt {
+  position: relative;
+  margin: 0 -9px;
+  height: 24px;
+  background:
+    repeating-linear-gradient(180deg, #1b1d22 0 3px, #0b0c0f 3px 5px),
+    linear-gradient(180deg, #25282e 0%, #121418 100%);
+  border-top: 2px solid #484b52;
+  border-radius: 0 0 2px 2px;
+  box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vm-base-louvers {
+  width: 58%;
+  height: 12px;
+  background: repeating-linear-gradient(180deg, #060709 0 2px, #2b2e35 2px 4px);
+  border-radius: 1px;
+  opacity: 0.85;
+}
+
+.vm-feet {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 18px;
+  height: 11px;
+  position: relative;
+}
+
+.vm-foot {
+  width: 24px;
+  height: 11px;
+  background: linear-gradient(90deg, #090a0d, #2d3038 45%, #0a0b0e);
+  border-radius: 0 0 2px 2px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.95);
+}
+
+/* 自販機の下の暗いすき間（ここが「しゃがむ」対象） */
+.vm-under-shadow {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 11px;
+  background: linear-gradient(180deg, #020305 0%, rgba(2, 3, 5, 0.85) 65%, transparent 100%);
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   横の青いあきかんリサイクルボックス
+   ========================================================================== */
+
+.recycle-column {
+  flex: 0 0 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 11px;
+}
+
+.recycle-box {
+  position: relative;
+  width: 48px;
+  height: 176px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.recycle-box:hover {
+  filter: brightness(1.08);
+}
+
+.recycle-box:active {
+  transform: scale(0.97);
+}
+
+.rb-hood {
+  position: relative;
+  height: 44px;
+  border-radius: 8px 10px 2px 2px;
+  background:
+    linear-gradient(90deg, rgba(255,255,255,0.22) 0%, transparent 25%, rgba(0,0,0,0.34) 100%),
+    linear-gradient(180deg, #2764a6 0%, #19487d 75%, #12335a 100%);
+  border: 1px solid #0e2847;
+  box-shadow:
+    inset 0 2px 2px rgba(175, 216, 255, 0.35),
+    3px 4px 12px rgba(0, 0, 0, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rb-holes {
+  display: flex;
+  gap: 5px;
+}
+
+.rb-hole {
+  width: 14px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 62%, #04070c 58%, #1d395c 100%);
+  border: 1.5px solid #497eb8;
+  box-shadow: inset 0 2px 5px #000;
+}
+
+.rb-body {
+  position: relative;
+  flex: 1;
+  border-radius: 0 0 3px 3px;
+  background:
+    /* 左側の自販機からの白い光の照り返し */
+    linear-gradient(90deg, rgba(235, 246, 255, 0.34) 0%, rgba(220, 238, 255, 0.08) 18%, transparent 50%, rgba(0, 0, 0, 0.46) 100%),
+    linear-gradient(180deg, #1d5491 0%, #153f70 58%, #0e2b4d 100%);
+  border: 1px solid #0c223c;
+  border-top: none;
+  box-shadow:
+    3px 8px 18px rgba(0, 0, 0, 0.85),
+    inset 1px 0 2px rgba(215, 238, 255, 0.32),
+    inset 0 2px 3px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 3px 8px;
+  overflow: hidden;
+}
+
+.rb-grime {
+  position: absolute;
+  inset: 0;
+  background:
+    var(--noise-paint),
+    linear-gradient(0deg, rgba(8, 12, 18, 0.52) 0%, transparent 28%);
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.rb-sticker {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 3px;
+  border-radius: 2px;
+  background: rgba(242, 246, 250, 0.92);
+  color: #133c6e;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.rb-title {
+  writing-mode: vertical-rl;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.rb-sub {
+  writing-mode: vertical-rl;
+  font-size: 5.8px;
+  font-weight: 700;
+  color: #2c5b91;
+  letter-spacing: 0.02em;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.rb-mark {
+  position: relative;
+  z-index: 1;
+  color: rgba(210, 232, 255, 0.72);
+}
+
+.rb-badge {
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #e8b53a;
+  color: #1c1504;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+
+.recycle-box.is-bump {
+  animation: rbBump 0.25s ease-out;
+}
+
+@keyframes rbBump {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.06, 0.94); }
+}
+
+/* ==========================================================================
+   蛾（光のまわりを不規則に飛ぶ）＆ 迷い猫
+   ========================================================================== */
+
+.moth-layer {
+  position: absolute;
+  inset: -16px -14px 40% -14px;
+  pointer-events: none;
+  z-index: 18;
+  overflow: visible;
+}
+
+.moth {
+  position: absolute;
+  width: 14px;
+  height: 10px;
+  will-change: transform;
+  opacity: 0.85;
+  filter: drop-shadow(0 0 3px rgba(240, 238, 220, 0.6));
+}
+
+.moth svg {
+  width: 100%;
+  height: 100%;
+  animation: mothFlutter 0.14s ease-in-out infinite alternate;
+}
+
+@keyframes mothFlutter {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(0.35); }
+}
+
+/* 足元のしゃがむボタン＋迷い猫 */
+.ground-strip {
+  position: relative;
+  width: 100%;
+  max-width: 446px;
+  margin-top: 5px;
+  display: flex;
+  justify-content: center;
+}
+
+.crouch-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(205, 222, 245, 0.22);
+  background: rgba(12, 16, 24, 0.78);
+  backdrop-filter: blur(5px);
+  color: #d6dde8;
+  font-size: 11.5px;
+  font-weight: 700;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+
+.crouch-trigger:hover {
+  background: rgba(24, 31, 46, 0.88);
+  border-color: rgba(205, 222, 245, 0.36);
+}
+
+.crouch-trigger:active {
+  transform: translateY(1px);
+}
+
+.crouch-icon {
+  display: inline-flex;
+  color: #9bb4d4;
+}
+
+.crouch-dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 2px;
+}
+
+.crouch-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.crouch-dot.is-full {
+  background: #d7c38a;
+  border-color: #f3e4b2;
+  box-shadow: 0 0 5px rgba(235, 212, 138, 0.5);
+}
+
+/* 迷い猫（小銭ゼロのときに横切る） */
+.cat-walker {
+  position: absolute;
+  bottom: 24px;
+  left: -90px;
+  pointer-events: none;
+  z-index: 20;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.9));
+}
+
+.cat-walker.is-walking {
+  animation: catWalk 6.5s linear forwards;
+}
+
+@keyframes catWalk {
+  0% { transform: translateX(0) translateY(0); opacity: 0; }
+  8% { opacity: 0.95; }
+  25% { transform: translateX(130px) translateY(-2px); }
+  50% { transform: translateX(270px) translateY(1px); }
+  75% { transform: translateX(410px) translateY(-2px); }
+  92% { opacity: 0.95; }
+  100% { transform: translateX(560px) translateY(0); opacity: 0; }
+}
+
+/* ==========================================================================
+   下部ドック：財布（リアルな日本の硬貨）＋ 図鑑・あきかんボタン
+   ========================================================================== */
+
+.dock {
+  position: relative;
+  z-index: 25;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 0 10px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wallet-panel {
+  position: relative;
+  border-radius: 12px;
+  padding: 7px 12px 7px;
+  background: linear-gradient(180deg, #27211d 0%, #171311 100%);
+  border: 1px solid rgba(206, 178, 146, 0.24);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(255, 232, 206, 0.14);
+  overflow: hidden;
+}
+
+.wallet-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--noise-paint);
+  opacity: 0.07;
+  pointer-events: none;
+}
+
+.wallet-panel::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 8px;
+  border: 1px dashed rgba(214, 186, 152, 0.14);
+  pointer-events: none;
+}
+
+.wallet-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.wallet-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #b4a393;
+  letter-spacing: 0.08em;
+}
+
+.wallet-total {
+  font-size: 18px;
+  font-weight: 800;
+  color: #f4eadb;
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-hint {
+  margin-left: auto;
+  font-size: 10px;
+  color: #8f8479;
+}
+
+.wallet-coins {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 8px;
+  min-height: 46px;
+}
+
+.wallet-empty-msg {
+  font-size: 12px;
+  color: #9e9389;
+  text-align: center;
+  width: 100%;
+  padding: 10px 4px;
+}
+
+.coin-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+/* リアルな日本の硬貨（10円・50円・100円・500円） */
+.jp-coin {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-serif);
+  font-weight: 900;
+  touch-action: none;
+  user-select: none;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.jp-coin:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+}
+
+.jp-coin:disabled {
+  opacity: 0.26;
+  filter: grayscale(0.5);
+  cursor: default;
+}
+
+.jp-coin .coin-num {
+  position: relative;
+  z-index: 2;
+  font-size: 14px;
+  letter-spacing: -0.04em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.38), 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* 10円玉：青銅 */
+.jp-coin.coin-10 {
+  width: 40px;
+  height: 40px;
+  background:
+    radial-gradient(circle at 32% 28%, #d79667 0%, #ad6439 46%, #7d401e 85%, #5c2d13 100%);
+  box-shadow:
+    inset 0 0 0 3px rgba(92, 45, 19, 0.42),
+    inset 0 0 0 4.5px rgba(240, 186, 140, 0.35),
+    0 3px 6px rgba(0, 0, 0, 0.65);
+  color: #4a230e;
+}
+
+/* 50円玉：白銅・中央に穴 */
+.jp-coin.coin-50 {
+  width: 38px;
+  height: 38px;
+  background:
+    radial-gradient(circle at 50% 50%, #181413 0 5px, #7b818a 5.5px 6.5px, transparent 7px),
+    radial-gradient(circle at 32% 28%, #f2f5f9 0%, #c1c7cf 48%, #888f9a 88%, #636973 100%);
+  box-shadow:
+    inset 0 0 0 2.5px rgba(85, 92, 102, 0.45),
+    0 3px 6px rgba(0, 0, 0, 0.65);
+  color: #323740;
+}
+
+.jp-coin.coin-50 .coin-num {
+  font-size: 9.5px;
+  transform: translateY(-9px);
+}
+
+/* 100円玉：白銅 */
+.jp-coin.coin-100 {
+  width: 42px;
+  height: 42px;
+  background:
+    radial-gradient(circle at 32% 28%, #f8fafc 0%, #cdd3db 48%, #8e96a1 88%, #656c77 100%);
+  box-shadow:
+    inset 0 0 0 3px rgba(88, 95, 105, 0.38),
+    inset 0 0 0 4.5px rgba(255, 255, 255, 0.45),
+    0 3px 6px rgba(0, 0, 0, 0.65);
+  color: #2f353e;
+}
+
+/* 500円玉：ニッケル黄銅（淡い金色） */
+.jp-coin.coin-500 {
+  width: 45px;
+  height: 45px;
+  background:
+    radial-gradient(circle at 32% 28%, #f9ecc0 0%, #d4be79 48%, #9e8746 88%, #73602d 100%);
+  box-shadow:
+    inset 0 0 0 3px rgba(115, 96, 45, 0.42),
+    inset 0 0 0 5px rgba(255, 245, 200, 0.42),
+    0 4px 8px rgba(0, 0, 0, 0.72);
+  color: #4c3e18;
+}
+
+.coin-count {
+  font-size: 10px;
+  font-weight: 700;
+  color: #b7aca0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ドラッグ中の浮遊硬貨 */
+.drag-coin {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 120;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(1.1);
+  filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.75));
+}
+
+.drag-coin.is-sucking {
+  transition: left 0.18s ease-in, top 0.18s ease-in, transform 0.18s ease-in, opacity 0.18s ease-in;
+  transform: translate(-50%, -50%) scaleX(0.18) scaleY(0.85);
+  opacity: 0;
+}
+
+/* ドックアクションボタン */
+.dock-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.dock-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(16, 20, 29, 0.84);
+  color: #dce3ee;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.dock-btn:hover {
+  background: rgba(28, 35, 50, 0.92);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.dock-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.11);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: #b7c4d8;
+}
+
+/* ==========================================================================
+   トースト
+   ========================================================================== */
+
+.toast {
+  position: fixed;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 150;
+  max-width: min(360px, calc(100vw - 28px));
+  padding: 9px 15px;
+  border-radius: 999px;
+  background: rgba(14, 18, 28, 0.94);
+  border: 1px solid rgba(215, 230, 250, 0.24);
+  color: #edf2fa;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75);
+  animation: toastIn 0.2s ease-out;
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translate(-50%, -8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* ==========================================================================
+   モーダル共通
+   ========================================================================== */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(4, 6, 11, 0.78);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: 440px;
+  max-height: 88vh;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #1b1f29 0%, #13161e 100%);
+  border: 1px solid rgba(210, 224, 244, 0.16);
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.85);
+  padding: 16px;
+  color: #e9edf5;
+}
+
+.sheet-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.sheet-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.sheet-sub {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: #9ba5b8;
+}
+
+.icon-close {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #d6dde9;
+  border-radius: 8px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.btn-primary {
+  width: 100%;
+  height: 42px;
+  border-radius: 9px;
+  border: 1px solid rgba(110, 220, 155, 0.45);
+  background: linear-gradient(180deg, #276e46 0%, #1a4f31 100%);
+  color: #f0fff5;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.btn-secondary {
+  width: 100%;
+  height: 40px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  color: #dbe2ee;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   商品カードモーダル
+   ========================================================================== */
+
+.card-new-badge {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(74, 212, 130, 0.18);
+  border: 1px solid rgba(74, 212, 130, 0.48);
+  color: #8bf5b5;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.card-hero {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.card-drink-mount {
+  flex: 0 0 106px;
+  height: 146px;
+  border-radius: 10px;
+  background:
+    radial-gradient(ellipse 75% 75% at 50% 42%, rgba(220, 238, 255, 0.16) 0%, rgba(15, 20, 30, 0.72) 78%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.card-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.card-temp,
+.card-rarity,
+.card-genre {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.card-temp.cold { background: #14539c; color: #e8f4ff; }
+.card-temp.hot { background: #a82018; color: #fff1eb; }
+
+.card-rarity.r1 { background: rgba(255,255,255,0.12); color: #d5dce8; }
+.card-rarity.r2 { background: rgba(74, 158, 232, 0.22); color: #9fd0ff; }
+.card-rarity.r3 { background: rgba(224, 165, 58, 0.24); color: #ffd982; }
+.card-rarity.r4 { background: rgba(214, 96, 224, 0.26); color: #f6b3ff; border: 1px solid rgba(235, 130, 245, 0.4); }
+
+.card-genre {
+  background: rgba(255, 255, 255, 0.08);
+  color: #aeb8c9;
+}
+
+.card-title {
+  margin: 0 0 4px;
+  font-size: 18px;
+  line-height: 1.3;
+  font-weight: 800;
+}
+
+.card-copy {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #c3cede;
+}
+
+.card-specs {
+  display: flex;
+  gap: 10px;
+  font-size: 11.5px;
+  color: #939fb2;
+}
+
+.card-desc {
+  margin: 0 0 12px;
+  padding: 11px 12px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 13px;
+  line-height: 1.65;
+  color: #dfe5f0;
+}
+
+.card-ingredients {
+  margin-bottom: 14px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #adb6c7;
+}
+
+.ing-label {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 5px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+  font-weight: 800;
+  color: #dde4ef;
+}
+
+.card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   自販機の下をさぐる画面
+   ========================================================================== */
+
+.under-sheet {
+  max-width: 480px;
+}
+
+.under-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.under-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.under-sub {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: #9ca6b8;
+}
+
+.stamina-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.stamina-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #c5cedc;
+}
+
+.stamina-slots {
+  display: flex;
+  gap: 5px;
+}
+
+.stamina-slot {
+  width: 24px;
+  height: 10px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.stamina-slot.is-full {
+  background: linear-gradient(180deg, #e5d29a, #b89e5c);
+  border-color: #f3e4b2;
+  box-shadow: 0 0 6px rgba(225, 200, 128, 0.45);
+}
+
+.stamina-timer {
+  margin-left: auto;
+  font-size: 11px;
+  color: #98a4b8;
+  font-variant-numeric: tabular-nums;
+}
+
+/* すき間こすりエリア */
+.under-gap {
+  position: relative;
+  height: 218px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    linear-gradient(180deg, #050608 0% 34%, #0d0f14 58%, #1d2027 100%);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  margin-bottom: 12px;
+}
+
+.under-gap:active {
+  cursor: grabbing;
+}
+
+/* 自販機の底の黒い金属縁（上1/4をふさぐ） */
+.under-machine-edge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 26%;
+  background:
+    linear-gradient(180deg, #16181e 0%, #0a0b0e 86%, #2b2f38 94%, #060709 100%);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.95);
+  z-index: 3;
+}
+
+/* 本番画像 under.webp（あれば表示、無ければCSSフォールバック） */
+.under-photo {
+  position: absolute;
+  inset: 0;
+  background-image: url("img/under.webp");
+  background-size: cover;
+  background-position: center;
+  opacity: 0.78;
+  z-index: 1;
+}
+
+/* 暗がりと手前のアスファルトざらつき */
+.under-darkness {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background:
+    radial-gradient(ellipse 95% 58% at 50% 108%, rgba(196, 214, 236, 0.18) 0%, rgba(90, 102, 118, 0.08) 46%, transparent 72%),
+    linear-gradient(180deg, rgba(0,0,0,0.96) 24%, rgba(3,4,6,0.82) 48%, rgba(18,20,25,0.45) 78%, rgba(28,31,38,0.34) 100%);
+}
+
+.under-darkness::after {
+  content: "";
+  position: absolute;
+  inset: 26% 0 0 0;
+  background-image: var(--noise-asphalt);
+  opacity: 0.22;
+  mix-blend-mode: soft-light;
+}
+
+.under-glints {
+  position: absolute;
+  inset: 30% 12% 24% 12%;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* 手前の枯れ葉・小石・ホコリの微かな影（under.webp が無いときの臨場感） */
+.under-debris {
+  position: absolute;
+  inset: 55% 0 0 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0.72;
+  background:
+    radial-gradient(ellipse 14px 5px at 22% 72%, rgba(72, 62, 48, 0.75) 0 60%, transparent 72%),
+    radial-gradient(ellipse 18px 6px at 78% 64%, rgba(62, 56, 46, 0.65) 0 58%, transparent 72%),
+    radial-gradient(circle 3px at 36% 80%, rgba(110, 114, 122, 0.55) 0 65%, transparent 75%),
+    radial-gradient(circle 2.5px at 61% 75%, rgba(96, 100, 108, 0.55) 0 65%, transparent 75%),
+    linear-gradient(118deg, transparent 44%, rgba(215, 212, 202, 0.18) 46%, rgba(190, 188, 178, 0.14) 56%, transparent 58%) 68% 70% / 36px 20px no-repeat;
+}
+
+.under-glint {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 245, 200, 0.95) 0%, transparent 72%);
+  animation: underTwinkle 2.8s ease-in-out infinite;
+}
+
+@keyframes underTwinkle {
+  0%, 70%, 100% { opacity: 0.15; transform: scale(0.8); }
+  85% { opacity: 0.95; transform: scale(1.4); }
+}
+
+.under-dust-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.dust-puff {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(188, 184, 174, 0.45), transparent 70%);
+  transform: translate(-50%, -50%);
+  animation: dustFade 0.55s ease-out forwards;
+}
+
+@keyframes dustFade {
+  from { opacity: 0.9; transform: translate(-50%, -50%) scale(0.6); }
+  to { opacity: 0; transform: translate(-50%, -85%) scale(2.1); }
+}
+
+.under-progress-wrap {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 12px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  z-index: 6;
+  overflow: hidden;
+}
+
+.under-progress-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #b89c54, #f0dc98);
+  transition: width 0.06s linear;
+}
+
+.under-prompt {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 24px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(226, 232, 242, 0.78);
+  text-shadow: 0 1px 4px #000;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.under-result {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  background: rgba(8, 10, 15, 0.86);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
+  animation: toastIn 0.2s ease-out;
+}
+
+.under-result-visual {
+  margin-bottom: 10px;
+}
+
+.under-result-text {
+  font-size: 15px;
+  font-weight: 800;
+  color: #f7f3e8;
+  margin-bottom: 4px;
+}
+
+.under-result-sub {
+  font-size: 11.5px;
+  color: #aeb8ca;
+  max-width: 300px;
+  line-height: 1.5;
+}
+
+.under-geo-box {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 10px;
+}
+
+.geo-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(145, 195, 250, 0.3);
+  background: rgba(32, 54, 84, 0.52);
+  color: #dcecff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.geo-btn:hover {
+  background: rgba(44, 72, 110, 0.68);
+}
+
+.geo-status {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: #8f9bb0;
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   図鑑モーダル
+   ========================================================================== */
+
+.zukan-sheet {
+  max-width: 520px;
+}
+
+.zukan-title-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(235, 198, 102, 0.16);
+  border: 1px solid rgba(235, 198, 102, 0.36);
+  color: #f1d98c;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.zukan-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.z-stat {
+  padding: 7px 4px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  text-align: center;
+}
+
+.z-stat-val {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  color: #edf2fa;
+  font-variant-numeric: tabular-nums;
+}
+
+.z-stat-lbl {
+  display: block;
+  font-size: 9.5px;
+  color: #8f9ab0;
+  margin-top: 2px;
+}
+
+.zukan-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.zukan-select {
+  height: 34px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #10131b;
+  color: #e2e8f2;
+  padding: 0 8px;
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.zukan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 7px;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.zukan-cell {
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  padding: 6px 4px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+  min-height: 92px;
+}
+
+.zukan-cell.is-owned {
+  border-color: rgba(185, 212, 245, 0.24);
+  background: rgba(210, 228, 252, 0.06);
+}
+
+.zukan-cell.is-owned:hover {
+  background: rgba(210, 228, 252, 0.13);
+}
+
+.zukan-cell-drink {
+  height: 52px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  position: relative;
+}
+
+.zukan-q {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+  font-weight: 900;
+  color: rgba(200, 210, 225, 0.55);
+}
+
+.zukan-cell-name {
+  font-size: 9.5px;
+  line-height: 1.25;
+  color: #d6deeb;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ==========================================================================
+   あきかんボックスモーダル
+   ========================================================================== */
+
+.recycle-rates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 10.5px;
+  color: #b4c0d4;
+}
+
+.recycle-rates span {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.recycle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 44vh;
+  overflow-y: auto;
+  margin-bottom: 10px;
+}
+
+.recycle-empty {
+  padding: 26px 10px;
+  text-align: center;
+  font-size: 12.5px;
+  color: #8f9ab0;
+}
+
+.recycle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.recycle-row-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.recycle-row-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e8eef7;
+}
+
+.recycle-row-sub {
+  font-size: 10.5px;
+  color: #9ba7bb;
+}
+
+.recycle-sell-btn {
+  padding: 6px 11px;
+  border-radius: 7px;
+  border: 1px solid rgba(120, 224, 160, 0.4);
+  background: rgba(36, 112, 68, 0.65);
+  color: #e8fff0;
+  font-size: 11.5px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   デバッグバー（?debug）
+   ========================================================================== */
+
+.debug-bar {
+  position: fixed;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 200;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(20, 12, 28, 0.94);
+  border: 1px solid rgba(235, 130, 255, 0.45);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.8);
+}
+
+.debug-tag {
+  font-size: 10px;
+  font-weight: 900;
+  color: #e89bff;
+  margin-right: 2px;
+}
+
+.debug-bar button {
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f3e8ff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   レスポンシブ調整（スマホ 375px〜 / PC 1440px）
+   ========================================================================== */
+
+@media (min-width: 600px) {
+  .stage {
+    padding: 8px 18px 18px;
+  }
+
+  .street-unit {
+    gap: 12px;
+  }
+
+  .vm-cabinet {
+    padding: 13px 12px 0;
+  }
+
+  .vm-mid-divider {
+    margin: 9px -12px 0;
+  }
+
+  .vm-base-skirt {
+    margin: 0 -12px;
+  }
+
+  .slot-stage {
+    height: 70px;
+  }
+
+  .temp-tag {
+    height: 13px;
+    font-size: 7.5px;
+  }
+
+  .slot-price {
+    height: 14px;
+    line-height: 12px;
+    font-size: 9.5px;
+  }
+
+  .vm-btn {
+    height: 20px;
+    font-size: 8.5px;
+  }
+
+  .vm-chute-bezel {
+    height: 86px;
+  }
+
+  .vm-lower-section {
+    grid-template-columns: minmax(0, 1fr) 86px;
+  }
+
+  .recycle-column {
+    flex: 0 0 74px;
+  }
+
+  .recycle-box {
+    width: 74px;
+    height: 214px;
+  }
+
+  .rb-hood {
+    height: 52px;
+  }
+
+  .rb-hole {
+    width: 21px;
+    height: 23px;
+  }
+
+  .rb-title {
+    font-size: 12.5px;
+  }
+
+  .rb-sub {
+    font-size: 6.8px;
+  }
+}
+
+/* PC大画面（1440x900など）で自販機全体と財布が美しく収まるバランス */
+@media (min-width: 960px) and (min-height: 800px) {
+  .top-bar {
+    padding: 8px 16px 0;
+  }
+
+  .stage {
+    padding: 2px 18px 8px;
+  }
+
+  .machine-mount {
+    max-width: 416px;
+  }
+
+  .slot-stage {
+    height: 62px;
+  }
+
+  .vm-chute-bezel {
+    height: 76px;
+  }
+
+  .ground-strip {
+    margin-top: 6px;
+  }
+
+  .dock {
+    padding-bottom: 4px;
+    gap: 6px;
+  }
+
+  .wallet-panel {
+    padding: 8px 12px 8px;
+  }
+
+  .wallet-head {
+    margin-bottom: 6px;
+  }
+
+  .wallet-coins {
+    min-height: 46px;
+  }
+
+  .dock-btn {
+    height: 36px;
+  }
+}
+
+@media (max-width: 374px) {
+  .recycle-column {
+    flex: 0 0 42px;
+  }
+  .recycle-box {
+    width: 42px;
+  }
+  .vm-lower-section {
+    grid-template-columns: minmax(0, 1fr) 64px;
+  }
+}
