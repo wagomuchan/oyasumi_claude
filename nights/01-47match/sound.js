@@ -173,6 +173,70 @@
       seq.forEach(([f, d, len]) => {
         playTone(f, len, { type: "sine", delay: d, vol: 0.1 });
       });
+    },
+
+    // ドキドキ判定中の鼓動音（ドクン・ドクン）
+    heartbeat() {
+      playTone(95, 0.09, { type: "sine", freqEnd: 62, delay: 0.0, vol: 0.14 });
+      playTone(120, 0.08, { type: "sine", freqEnd: 75, delay: 0.12, vol: 0.10 });
+      playTone(95, 0.09, { type: "sine", freqEnd: 62, delay: 0.42, vol: 0.14 });
+      playTone(120, 0.08, { type: "sine", freqEnd: 75, delay: 0.54, vol: 0.10 });
+    },
+
+    // 電車のガタンゴトン音
+    train() {
+      [0, 0.55].forEach((offset) => {
+        playTone(130, 0.07, { type: "triangle", freqEnd: 88, delay: offset + 0.0, vol: 0.10 });
+        playTone(165, 0.06, { type: "triangle", freqEnd: 110, delay: offset + 0.11, vol: 0.08 });
+        playTone(125, 0.07, { type: "triangle", freqEnd: 82, delay: offset + 0.24, vol: 0.10 });
+        playTone(155, 0.06, { type: "triangle", freqEnd: 105, delay: offset + 0.35, vol: 0.08 });
+      });
+    },
+
+    // 記念写真のシャッター音（パシャ！）
+    shutter() {
+      const c = ensureCtx();
+      if (!c) return;
+      // 短いホワイトノイズバーストでシャッター感を出す
+      const bufferSize = Math.floor(c.sampleRate * 0.08);
+      const buffer = c.createBuffer(1, bufferSize, c.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.28));
+      }
+      const src = c.createBufferSource();
+      src.buffer = buffer;
+      const filter = c.createBiquadFilter();
+      filter.type = "highpass";
+      filter.frequency.value = 1400;
+      const gain = c.createGain();
+      gain.gain.value = 0.18;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(c.destination);
+      src.start(c.currentTime);
+      playTone(1100, 0.04, { type: "triangle", freqEnd: 720, delay: 0.02, vol: 0.07 });
+    },
+
+    // 紙袋ガサゴソ音
+    rustle() {
+      playTone(260, 0.05, { type: "triangle", freqEnd: 340, delay: 0.0, vol: 0.07 });
+      playTone(320, 0.05, { type: "triangle", freqEnd: 240, delay: 0.11, vol: 0.07 });
+      playTone(290, 0.05, { type: "triangle", freqEnd: 390, delay: 0.22, vol: 0.07 });
+    },
+
+    // おみやげがポンと出る音
+    pop() {
+      playTone(480, 0.09, { type: "sine", freqEnd: 880, delay: 0.0, vol: 0.12 });
+      playTone(880, 0.16, { type: "triangle", freqEnd: 1174, delay: 0.08, vol: 0.11 });
+    },
+
+    // 指輪がキラッと光る音
+    ring() {
+      const notes = [880, 1174.66, 1567.98, 2093.0];
+      notes.forEach((n, i) => {
+        playTone(n, 0.26, { type: "sine", delay: i * 0.06, vol: 0.11 });
+      });
     }
   };
 
