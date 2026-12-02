@@ -1,18 +1,19 @@
 // ==========================================================
-// 第1夜「47マッチ」ゲーム本体（game.js）
-// 登録・スワイプ・トーク・デート・プレゼント・やきもち・
-// プロポーズ・結婚/独身エンディング・図鑑・リセット・?debug
+// 第1夜「47マッチ」v2 ゲーム本体（game.js）
+// 昭和観光ポスター×リソグラフ調 UI・絵を主役にした全面刷新
+// 登録・スワイプ（判定中＆不成立理由）・トーク・紙芝居デート・
+// おみやげ袋＆飛行演出・結婚式7幕＆失恋・図鑑＆アルバム・?debug
 // ==========================================================
 (function () {
   "use strict";
 
   const SAVE_KEY = "match47_save_v1";
   const ZUKAN_KEY = "match47_zukan_v1";
+  const ALBUM_KEY = "match47_album_v2";
   const MAX_DAYS = 30;
   const MAX_AP = 3;
   const MAX_MATCHES = 5;
 
-  // 登録画面で選ぶ5つの好きなタイプ
   const FAV_TYPES = [
     { id: "海がある", label: "海がある", emoji: "🌊" },
     { id: "雪が降る", label: "雪が降る", emoji: "❄️" },
@@ -21,7 +22,6 @@
     { id: "ご飯がおいしい", label: "ご飯がおいしい", emoji: "🍚" }
   ];
 
-  // 登録画面の出身地セレクト用（本番47県がないサンプル動作時でも47県すべて選べる）
   const ALL_47_LIST = [
     ["hokkaido", "北海道"], ["aomori", "青森県"], ["iwate", "岩手県"], ["miyagi", "宮城県"],
     ["akita", "秋田県"], ["yamagata", "山形県"], ["fukushima", "福島県"], ["ibaraki", "茨城県"],
@@ -37,13 +37,13 @@
     ["miyazaki", "宮崎県"], ["kagoshima", "鹿児島県"], ["okinawa", "沖縄県"]
   ];
 
-  // ---------- データ正規化（外部 data/prefs-*.js・data/common.js と安全に連携） ----------
+  // ---------- データ正規化 ----------
   const RAW_PREFS = Array.isArray(window.PREFS) ? window.PREFS : [];
   const PREFS = RAW_PREFS.map((p, idx) => ({
     id: p.id || `pref_${idx}`,
     name: p.name || `県${idx + 1}`,
     kana: p.kana || "",
-    color: p.color || "#ff8b7b",
+    color: p.color || "#ef6a55",
     motif: p.motif || "🗾",
     age: p.age || "秘密",
     height: p.height || "秘密",
@@ -70,6 +70,12 @@
 
   const PREF_MAP = Object.create(null);
   PREFS.forEach((p) => { PREF_MAP[p.id] = p; });
+
+  const EXTRAS = window.V2_EXTRAS || { prefs: {}, travelRemarks: {}, dateHappenings: [], prefHappeningChoicePairs: [], productEmoji: {} };
+
+  function getPrefExtra(prefId) {
+    return (EXTRAS.prefs && EXTRAS.prefs[prefId]) || {};
+  }
 
   function normalizeSpots(spots) {
     if (!Array.isArray(spots) || !spots.length) {
@@ -129,7 +135,6 @@
     const rawRej = raw.noMatchMessages || raw.rejects || raw.noMatch || raw.missMessages || raw.swipeMiss || raw.swipeRejects || raw.unmatched || [];
     const rejects = Array.isArray(rawRej) && rawRej.length ? rawRej : fallbackRejects;
 
-    // 独身エンディングの柔軟な取り込み
     let single = {
       title: "全国みんなの「いい人」",
       subtitle: "30日間、誰も選ばずフィニッシュ！",
@@ -142,22 +147,17 @@
       ]
     };
     const rawSingle = raw.singleEnding || raw.bachelorEnding || raw.aloneEnding;
-    if (typeof rawSingle === "string") {
-      single.text = rawSingle;
-    } else if (Array.isArray(rawSingle)) {
-      single.quotes = rawSingle;
-    } else if (rawSingle && typeof rawSingle === "object") {
+    if (typeof rawSingle === "string") single.text = rawSingle;
+    else if (Array.isArray(rawSingle)) single.quotes = rawSingle;
+    else if (rawSingle && typeof rawSingle === "object") {
       if (rawSingle.title) single.title = rawSingle.title;
       if (rawSingle.subtitle) single.subtitle = rawSingle.subtitle;
-      if (rawSingle.text || rawSingle.body || rawSingle.ending) {
-        single.text = rawSingle.text || rawSingle.body || rawSingle.ending;
-      }
+      if (rawSingle.text || rawSingle.body || rawSingle.ending) single.text = rawSingle.text || rawSingle.body || rawSingle.ending;
       if (Array.isArray(rawSingle.quotes || rawSingle.lines || rawSingle.messages)) {
         single.quotes = rawSingle.quotes || rawSingle.lines || rawSingle.messages;
       }
     }
 
-    // 称号の取り込み（type/need 形式と min/name 形式の両対応）
     const fallbackTitles = [
       { type: "met", need: 0, name: "県境の旅人" },
       { type: "married", need: 1, name: "県民の伴侶" },
@@ -229,6 +229,11 @@
     return String(pref.likes).includes(favType);
   }
 
+  function formatLikesText(pref) {
+    if (!pref) return "";
+    return Array.isArray(pref.likes) ? pref.likes.join("・") : String(pref.likes || "");
+  }
+
   function isFavoriteGift(pref, itemName) {
     if (!pref || !pref.favorite || !itemName) return false;
     const favs = Array.isArray(pref.favorite) ? pref.favorite : [pref.favorite];
@@ -241,12 +246,20 @@
     return found ? found[1] : "日本";
   }
 
-  function getAffectionLabel(aff) {
-    if (aff >= 80) return "結婚を意識中💍";
-    if (aff >= 60) return "ベタ惚れ💕";
-    if (aff >= 30) return "デートOK✨";
-    if (aff >= 15) return "いい感じ♪";
-    return "知り合ったばかり";
+  function getRelationStage(aff) {
+    if (aff >= 80) return "結婚を意識中 💍";
+    if (aff >= 60) return "両想い ♥";
+    if (aff >= 30) return "デートOK 🚃";
+    if (aff >= 15) return "いい感じ ♪";
+    return "知り合い";
+  }
+
+  function formatTodayStamp() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}.${m}.${day}`;
   }
 
   function isDebugMode() {
@@ -258,13 +271,13 @@
     }
   }
 
-  // ---------- 永続化（localStorage を try/catch で保護） ----------
+  // ---------- 永続化 ----------
   function loadJson(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) return fallback;
       const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === "object" ? parsed : fallback;
+      return parsed != null ? parsed : fallback;
     } catch (_) {
       return fallback;
     }
@@ -273,9 +286,7 @@
   function saveJson(key, value) {
     try {
       localStorage.setItem(key, JSON.stringify(value));
-    } catch (_) {
-      // localStorageが使えない環境でもそのまま続行する
-    }
+    } catch (_) {}
   }
 
   function createFreshState() {
@@ -283,7 +294,7 @@
       registered: false,
       player: {
         name: "",
-        homeId: "tokyo",
+        homeId: "saitama",
         favType: "ご飯がおいしい"
       },
       day: 1,
@@ -292,6 +303,8 @@
       tab: "discover",
       activeChatId: null,
       selectedDatePrefId: null,
+      dateSubTab: "spots",
+      zukanSubTab: "collection",
       deck: shuffle(PREFS.map((p) => p.id)),
       matches: {},
       inventory: [],
@@ -304,14 +317,20 @@
   }
 
   let zukan = loadJson(ZUKAN_KEY, {});
+  if (!zukan || typeof zukan !== "object" || Array.isArray(zukan)) zukan = {};
+  let album = loadJson(ALBUM_KEY, []);
+  if (!Array.isArray(album)) album = [];
   let state = loadState();
-  let debugOpen = true;
+  let debugOpen = false;
+  let debugForceOutcome = null; // null | "win" | "lose"
   let zukanFilter = "all";
   let toastTimer = null;
   let isSwipingCard = false;
+  let isChatTyping = false;
+  let activeSwipeOutcome = null; // { prefId, isSuper, matched, breakdown, secretNote, nopeLine }
   let regDraft = {
     name: state.player.name || "",
-    homeId: state.player.homeId || (PREFS[0] ? PREFS[0].id : "tokyo"),
+    homeId: state.player.homeId || "saitama",
     favType: state.player.favType || FAV_TYPES[0].id
   };
 
@@ -320,7 +339,6 @@
     if (!saved || typeof saved !== "object") return createFreshState();
     const fresh = createFreshState();
     const merged = Object.assign(fresh, saved);
-    // 現在のPREFSに存在しないIDをクリーンアップ
     merged.deck = (Array.isArray(merged.deck) ? merged.deck : []).filter((id) => PREF_MAP[id]);
     const validMatches = {};
     if (merged.matches && typeof merged.matches === "object") {
@@ -329,27 +347,25 @@
       });
     }
     merged.matches = validMatches;
-    if (merged.activeChatId && !validMatches[merged.activeChatId]) {
-      merged.activeChatId = null;
-    }
-    if (merged.selectedDatePrefId && !validMatches[merged.selectedDatePrefId]) {
-      merged.selectedDatePrefId = null;
-    }
-    if (!merged.passStreak || typeof merged.passStreak !== "object") {
-      merged.passStreak = {};
-    }
-    if (!Array.isArray(merged.seenSecrets)) {
-      merged.seenSecrets = [];
-    }
+    if (merged.activeChatId && !validMatches[merged.activeChatId]) merged.activeChatId = null;
+    if (merged.selectedDatePrefId && !validMatches[merged.selectedDatePrefId]) merged.selectedDatePrefId = null;
+    if (!merged.passStreak || typeof merged.passStreak !== "object") merged.passStreak = {};
+    if (!Array.isArray(merged.seenSecrets)) merged.seenSecrets = [];
+    if (!Array.isArray(merged.inventory)) merged.inventory = [];
     return merged;
   }
 
-  function saveState() {
-    saveJson(SAVE_KEY, state);
-  }
+  function saveState() { saveJson(SAVE_KEY, state); }
+  function saveZukan() { saveJson(ZUKAN_KEY, zukan); }
+  function saveAlbum() { saveJson(ALBUM_KEY, album); }
 
-  function saveZukan() {
-    saveJson(ZUKAN_KEY, zukan);
+  function addAlbumPhoto(entry) {
+    album.unshift(Object.assign({
+      id: `ph_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      dateLabel: `Day ${state.day} · ${formatTodayStamp()}`
+    }, entry));
+    if (album.length > 120) album.length = 120;
+    saveAlbum();
   }
 
   function markZukan(prefId, field, extra) {
@@ -381,16 +397,8 @@
   function getCurrentTitle() {
     const stats = getZukanStats();
     const singleCount = Number(zukan.__singleEndings || 0);
-    // 47県すべてと結婚したら最上位称号
-    if (stats.total >= 47 && stats.married >= 47) {
-      return "日本と結婚した人";
-    }
-    const counts = {
-      met: stats.met,
-      married: stats.married,
-      rejected: stats.rejected,
-      single: singleCount
-    };
+    if (stats.total >= 47 && stats.married >= 47) return "日本と結婚した人";
+    const counts = { met: stats.met, married: stats.married, rejected: stats.rejected, single: singleCount };
     const priority = { married: 4, single: 3, met: 2, rejected: 1 };
     const unlocked = COMMON.titles.filter((t) => (counts[t.type] || 0) >= t.need);
     if (!unlocked.length) return "県境の旅人";
@@ -419,26 +427,26 @@
   const LOGO_SVG = `
     <span class="brand-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="none">
-        <path d="M12 20.4s-6.8-4.3-8.6-8.3C1.9 8.7 3.7 5 7.2 5c2 0 3.5 1.1 4.8 2.7C13.3 6.1 14.8 5 16.8 5c3.5 0 5.3 3.7 3.8 7.1-1.8 4-8.6 8.3-8.6 8.3Z" fill="#fff8ef"/>
-        <circle cx="9.2" cy="10.8" r="1.2" fill="#ff5a4d"/>
-        <circle cx="14.8" cy="10.8" r="1.2" fill="#ff5a4d"/>
-        <path d="M10.2 13.6 Q12 15.2 13.8 13.6" stroke="#ff5a4d" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+        <path d="M12 20.4s-6.8-4.3-8.6-8.3C1.9 8.7 3.7 5 7.2 5c2 0 3.5 1.1 4.8 2.7C13.3 6.1 14.8 5 16.8 5c3.5 0 5.3 3.7 3.8 7.1-1.8 4-8.6 8.3-8.6 8.3Z" fill="#f6ecd9"/>
+        <circle cx="9.2" cy="10.8" r="1.2" fill="#2f3e6b"/>
+        <circle cx="14.8" cy="10.8" r="1.2" fill="#2f3e6b"/>
+        <line x1="10.4" y1="13.8" x2="13.6" y2="13.8" stroke="#2f3e6b" stroke-width="1.6" stroke-linecap="round"/>
       </svg>
     </span>
   `;
 
   function iconSound(muted) {
     if (muted) {
-      return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg>`;
+      return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg>`;
     }
-    return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.5a9.2 9.2 0 0 1 0 13"/></svg>`;
+    return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.5a9.2 9.2 0 0 1 0 13"/></svg>`;
   }
 
   function iconGear() {
-    return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>`;
+    return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>`;
   }
 
-  // ---------- 演出ヘルパー（トースト・揺れ・降るパーティクル） ----------
+  // ---------- 演出ヘルパー ----------
   function clearToasts() {
     if (toastTimer) {
       clearTimeout(toastTimer);
@@ -454,12 +462,10 @@
     div.textContent = text;
     elToastLayer.appendChild(div);
     toastTimer = setTimeout(() => {
-      div.style.transition = "opacity 0.25s ease, transform 0.25s ease";
+      div.style.transition = "opacity 0.22s ease, transform 0.22s ease";
       div.style.opacity = "0";
       div.style.transform = "translateY(-8px)";
-      setTimeout(() => {
-        if (div.parentNode) div.remove();
-      }, 260);
+      setTimeout(() => { if (div.parentNode) div.remove(); }, 230);
     }, duration);
   }
 
@@ -472,26 +478,40 @@
 
   function buildParticlesHtml(type) {
     const items = type === "confetti"
-      ? ["🎊", "✨", "💐", "💍", "❤️", "💛", "🌸"]
-      : ["❤️", "💕", "💗", "💖", "💘"];
+      ? ["●", "◆", "■", "▲", "♥", "💍", "🎊"]
+      : ["♥", "♡", "●", "◆"];
+    const colors = ["#ef6a55", "#e3a83a", "#6f9f72", "#2f3e6b"];
     let html = `<div class="fx-layer" aria-hidden="true">`;
-    for (let i = 0; i < 24; i++) {
-      const left = (i * 4.3 + Math.random() * 4) % 98;
-      const dur = (2.8 + Math.random() * 2.4).toFixed(2);
-      const delay = (-Math.random() * 3).toFixed(2);
-      const size = 14 + Math.floor(Math.random() * 14);
-      html += `<span class="fx-particle" style="left:${left}%;font-size:${size}px;animation-duration:${dur}s;animation-delay:${delay}s;">${pick(items)}</span>`;
+    for (let i = 0; i < 20; i++) {
+      const left = (i * 5 + Math.random() * 4) % 96;
+      const dur = (2.8 + Math.random() * 2.2).toFixed(2);
+      const delay = (-Math.random() * 2.8).toFixed(2);
+      const size = 14 + Math.floor(Math.random() * 12);
+      const color = colors[i % colors.length];
+      html += `<span class="fx-particle" style="left:${left}%;font-size:${size}px;color:${color};animation-duration:${dur}s;animation-delay:${delay}s;">${pick(items)}</span>`;
     }
     html += `</div>`;
     return html;
   }
 
-  function openOverlay(html, closable = false) {
+  function buildHeartSprayHtml() {
+    let html = `<div class="fx-layer" aria-hidden="true">`;
+    for (let i = 0; i < 14; i++) {
+      const left = 14 + (i * 5.4) % 72;
+      const delay = (i * 0.05).toFixed(2);
+      html += `<span class="fx-burst-heart" style="left:${left}%;animation-delay:${delay}s;">♥</span>`;
+    }
+    html += `</div>`;
+    return html;
+  }
+
+  function openOverlay(html, closable = false, isKamishibai = false) {
     clearToasts();
     if (isDebugMode() && debugOpen) {
       debugOpen = false;
       renderDebugBar();
     }
+    elOverlay.classList.toggle("is-kamishibai", Boolean(isKamishibai));
     elOverlay.innerHTML = html;
     elOverlay.hidden = false;
     elOverlay.onclick = (e) => {
@@ -503,6 +523,7 @@
 
   function closeOverlay() {
     elOverlay.hidden = true;
+    elOverlay.classList.remove("is-kamishibai");
     elOverlay.innerHTML = "";
     elOverlay.onclick = null;
   }
@@ -528,7 +549,16 @@
   // ---------- 1. 登録画面 ----------
   function renderRegisterScreen() {
     const stats = getZukanStats();
-    const previewPrefs = PREFS.slice(0, 3);
+    // 絵が入っている香川を中央に据えつつ他2県も並べる
+    const paradePrefs = [];
+    const kagawa = PREF_MAP["kagawa"];
+    const others = PREFS.filter((p) => p.id !== "kagawa");
+    if (others[0]) paradePrefs.push(others[0]);
+    if (kagawa) paradePrefs.push(kagawa);
+    else if (others[1]) paradePrefs.push(others[1]);
+    if (others[1] && kagawa) paradePrefs.push(others[1]);
+    else if (others[2]) paradePrefs.push(others[2]);
+
     const optionsList = PREFS.length >= 47
       ? PREFS.map((p) => [p.id, p.name])
       : ALL_47_LIST;
@@ -541,16 +571,18 @@
         </button>
       </div>
 
-      <div class="reg-hero">
+      <div class="reg-hero screen-enter">
+        <div class="reg-poster-kicker">日本列島お見合い案内所</div>
         <div class="reg-logo-wrap">
           ${LOGO_SVG}
           <div class="brand-title"><span>47</span>マッチ</div>
         </div>
-        <p class="reg-tagline">運命の都道府県、見つけよう</p>
+        <p class="reg-tagline">運命の都道府県、見つけよう（30日間婚活ツアー）</p>
         <div class="reg-mini-parade">
-          ${previewPrefs.map((p, i) => `
-            <div class="mini-bubble">
-              ${window.Avatar.renderPrefAvatar(p, { size: i === 1 ? 68 : 56, mood: i === 1 ? "love" : "happy" })}
+          ${paradePrefs.map((p, i) => `
+            <div class="reg-parade-item ${i === 1 ? "featured" : ""}">
+              ${window.Art.renderCharaArt(p, { className: "reg-parade-art", svgSize: i === 1 ? 68 : 54, mood: i === 1 ? "love" : "happy" })}
+              <span class="reg-parade-label">${esc(p.name)}</span>
             </div>
           `).join("")}
         </div>
@@ -582,25 +614,23 @@
           <div class="type-grid">
             ${FAV_TYPES.map((t) => `
               <button type="button" class="type-pill ${regDraft.favType === t.id ? "selected" : ""}" data-type="${esc(t.id)}">
-                <span class="tp-emoji">${t.emoji}</span>
+                <span>${t.emoji}</span>
                 <span>${esc(t.label)}</span>
               </button>
             `).join("")}
           </div>
         </div>
 
-        <button type="submit" class="btn-primary">登録して運命をさがす</button>
+        <button type="submit" class="btn-primary">登録して運命をさがす →</button>
 
         ${window.__USING_SAMPLE_PREFS ? `
-          <div class="reg-sample-note">
-            テスト用データ（3県）で動作中 — 本番47県データ配置後に自動で切り替わります
-          </div>
+          <div class="reg-sample-note">テスト用データ（3県）で動作中</div>
         ` : ""}
       </form>
 
-      ${stats.met > 0 ? `
+      ${stats.met > 0 || album.length > 0 ? `
         <div class="reg-zukan-pill">
-          これまでの図鑑記録：出会った ${stats.met}県 ／ 結婚 ${stats.married}県（称号：${esc(getCurrentTitle())}）
+          これまでの記録：出会った ${stats.met}県 ／ 結婚 ${stats.married}県 ／ 写真 ${album.length}枚（称号：${esc(getCurrentTitle())}）
         </div>
       ` : ""}
     `;
@@ -632,12 +662,13 @@
       state.registered = true;
       state.player = {
         name,
-        homeId: homeSelect.value || "tokyo",
+        homeId: homeSelect.value || "saitama",
         favType: regDraft.favType || FAV_TYPES[0].id
       };
+      activeSwipeOutcome = null;
       saveState();
       render();
-      showToast(`ようこそ ${name}さん！ 30日間の婚活スタート！`, "coral");
+      showToast(`ようこそ ${name}さん！ 30日間の婚活ツアー出発！`, "coral");
     };
   }
 
@@ -654,7 +685,9 @@
       </div>
 
       <div class="header-status" title="現在の日数と残り行動ポイント（1日3回）">
-        <span class="day-pill ${state.day >= MAX_DAYS ? "last-day" : ""}">Day ${state.day} / ${MAX_DAYS}</span>
+        <span class="day-pill ${state.day >= MAX_DAYS ? "last-day" : ""}">
+          Day <span class="big-num">${state.day}</span>/${MAX_DAYS}
+        </span>
         <span class="ap-dots" aria-label="残り行動ポイント ${state.ap} / ${MAX_AP}">${apDots}</span>
       </div>
 
@@ -682,18 +715,24 @@
     if (state.finished) {
       elDayBanner.hidden = false;
       elToastLayer.classList.add("below-banner");
-      elDayBanner.className = "day-banner gold";
-      elDayBanner.innerHTML = `
-        <span>${state.finished.type === "married" ? "💍 結婚エンディング達成！" : "🌙 30日間の婚活が終了しました"}</span>
-        <button type="button" class="day-banner-btn" id="banner-ending-btn">結果を見る</button>
-      `;
-      elDayBanner.querySelector("#banner-ending-btn").onclick = () => {
-        if (state.finished.type === "married" && PREF_MAP[state.finished.prefId]) {
-          showMarriageEnding(PREF_MAP[state.finished.prefId]);
-        } else {
-          showSingleEnding();
-        }
-      };
+      if (state.finished.type === "married" && PREF_MAP[state.finished.prefId]) {
+        const marriedPref = PREF_MAP[state.finished.prefId];
+        elDayBanner.className = "day-banner newlywed";
+        elDayBanner.innerHTML = `
+          <span>${esc(marriedPref.name)}と新婚生活中 💍</span>
+          <button type="button" class="day-banner-btn" id="banner-ending-btn">結婚記録を見る</button>
+        `;
+        elDayBanner.querySelector("#banner-ending-btn").onclick = () => {
+          showMarriageRecordModal(marriedPref);
+        };
+      } else {
+        elDayBanner.className = "day-banner gold";
+        elDayBanner.innerHTML = `
+          <span>🌙 30日間の婚活が終了しました</span>
+          <button type="button" class="day-banner-btn" id="banner-ending-btn">結果を見る</button>
+        `;
+        elDayBanner.querySelector("#banner-ending-btn").onclick = () => showSingleEnding();
+      }
       return;
     }
 
@@ -728,27 +767,29 @@
 
   function renderTabBar() {
     const unreadCount = Object.values(state.matches).filter((m) => m.unread).length;
+    const invCount = state.inventory.length;
     const tabs = [
       {
         id: "discover",
         label: "さがす",
-        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M12 15.2s-3.3-2.1-4.1-4a2.4 2.4 0 0 1 4.1-2.2 2.4 2.4 0 0 1 4.1 2.2c-.8 1.9-4.1 4-4.1 4Z"/></svg>`
+        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 15.2s-3.3-2.1-4.1-4a2.4 2.4 0 0 1 4.1-2.2 2.4 2.4 0 0 1 4.1 2.2c-.8 1.9-4.1 4-4.1 4Z"/></svg>`
       },
       {
         id: "talk",
         label: "トーク",
         badge: unreadCount,
-        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.3A8.5 8.5 0 1 1 21 11.5Z"/></svg>`
+        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.3A8.5 8.5 0 1 1 21 11.5Z"/></svg>`
       },
       {
         id: "date",
         label: "デート",
-        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.4-7-11a7 7 0 1 1 14 0c0 5.6-7 11-7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>`
+        badge: invCount > 0 ? invCount : 0,
+        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.4-7-11a7 7 0 1 1 14 0c0 5.6-7 11-7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>`
       },
       {
         id: "zukan",
         label: "図鑑",
-        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5v-13Z"/><path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H20"/></svg>`
+        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5v-13Z"/><path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H20"/></svg>`
       }
     ];
 
@@ -776,18 +817,19 @@
 
   function renderTabContent() {
     elTabContent.scrollTop = 0;
+    const isChat = state.tab === "talk" && Boolean(state.activeChatId && state.matches[state.activeChatId]);
     elTabContent.classList.toggle("is-discover", state.tab === "discover");
+    elTabContent.classList.toggle("is-chat", isChat);
     if (state.tab === "discover") renderDiscoverTab();
     else if (state.tab === "talk") renderTalkTab();
     else if (state.tab === "date") renderDateTab();
     else renderZukanTab();
   }
 
-  // ---------- 日付進行ロジック ----------
+  // ---------- 日付進行 ----------
   function advanceDay(steps = 1) {
     if (state.finished) return;
     if (state.day >= MAX_DAYS) {
-      // 30日目が終わったら独身エンディングへ
       state.finished = { type: "single" };
       saveState();
       render();
@@ -800,7 +842,6 @@
     state.superLikeUsedToday = false;
     state.jealousyCountToday = 0;
 
-    // 好感度35以上の相手から自発的に話題が届く演出
     const candidates = Object.values(state.matches).filter((m) => m.affection >= 35 && !m.pendingTopic);
     if (candidates.length > 0 && Math.random() < 0.7) {
       const m = pick(candidates);
@@ -817,9 +858,8 @@
     }
   }
 
-  // ---------- 3. さがす（スワイプ） ----------
+  // ---------- 3. さがす（スワイプ＆不成立の理由） ----------
   function getAvailableDeck() {
-    // すでにマッチ済みの県はデッキから除く
     state.deck = state.deck.filter((id) => PREF_MAP[id] && !state.matches[id]);
     return state.deck;
   }
@@ -827,6 +867,7 @@
   function refillDeck() {
     const unmatched = PREFS.filter((p) => !state.matches[p.id]).map((p) => p.id);
     state.deck = shuffle(unmatched);
+    activeSwipeOutcome = null;
     saveState();
   }
 
@@ -837,7 +878,7 @@
     if (deck.length === 0) {
       const hasUnmatched = PREFS.some((p) => !state.matches[p.id]);
       elTabContent.innerHTML = `
-        <div class="discover-view">
+        <div class="discover-view screen-enter">
           <div class="discover-meta">
             <span>残り 0県</span>
             <span class="match-slots">マッチ中 <strong>${matchCount}</strong> / ${MAX_MATCHES}</span>
@@ -867,32 +908,42 @@
 
     const topPref = PREF_MAP[deck[0]];
     const nextPref = deck[1] ? PREF_MAP[deck[1]] : null;
-
-    // 画面に表示された県を図鑑に「出会った」記録
     markZukan(topPref.id, "met");
 
+    const showingOutcome = activeSwipeOutcome && activeSwipeOutcome.prefId === topPref.id;
+
     elTabContent.innerHTML = `
-      <div class="discover-view">
+      <div class="discover-view screen-enter">
         <div class="discover-meta">
-          <span>あと ${deck.length}県とすれ違い中</span>
+          <span>あと <strong>${deck.length}</strong>県とすれ違い中</span>
           <span class="match-slots">マッチ中 <strong>${matchCount}</strong> / ${MAX_MATCHES}</span>
         </div>
 
         <div class="card-stack" id="card-stack">
-          ${nextPref ? buildPrefCardHtml(nextPref, true) : ""}
-          ${buildPrefCardHtml(topPref, false)}
+          ${nextPref && !showingOutcome ? buildPrefCardHtml(nextPref, true, null) : ""}
+          ${buildPrefCardHtml(topPref, false, showingOutcome ? activeSwipeOutcome : null)}
         </div>
 
-        <div class="swipe-controls">
-          <button type="button" class="ctrl-btn pass" id="btn-pass" aria-label="パス">✕</button>
-          <button type="button" class="ctrl-btn super" id="btn-super" aria-label="スーパーいいね" ${state.superLikeUsedToday ? "disabled" : ""}>
-            ⭐
-            <span class="super-count">${state.superLikeUsedToday ? "使用済" : "残り1"}</span>
-          </button>
-          <button type="button" class="ctrl-btn like" id="btn-like" aria-label="いいね">♡</button>
-        </div>
+        ${showingOutcome ? "" : `
+          <div class="swipe-controls">
+            <button type="button" class="ctrl-btn pass" id="btn-pass" aria-label="パス">✕</button>
+            <button type="button" class="ctrl-btn super" id="btn-super" aria-label="スーパーいいね" ${state.superLikeUsedToday ? "disabled" : ""}>
+              ⭐
+              <span class="super-count">${state.superLikeUsedToday ? "使用済" : "残り1"}</span>
+            </button>
+            <button type="button" class="ctrl-btn like" id="btn-like" aria-label="いいね">♡</button>
+          </div>
+        `}
       </div>
     `;
+
+    if (showingOutcome) {
+      const nextBtn = elTabContent.querySelector("#btn-reason-next");
+      if (nextBtn) {
+        nextBtn.onclick = () => advanceAfterSwipeOutcome();
+      }
+      return;
+    }
 
     const topCard = elTabContent.querySelector("#top-swipe-card");
     bindSwipeGestures(topCard, topPref);
@@ -905,80 +956,227 @@
     };
   }
 
-  function buildPrefCardHtml(pref, isBack) {
+  function buildPrefCardHtml(pref, isBack, outcome) {
     const homeId = state.player.homeId;
     const badges = [];
     if (likesMatches(pref, state.player.favType)) {
-      badges.push(`<span class="chip coral">♡ タイプ一致</span>`);
+      badges.push(`<span class="chip coral">♥ タイプ一致</span>`);
     }
     if (homeId === pref.id) {
       badges.push(`<span class="chip gold">🏠 あなたの地元</span>`);
     } else if (pref.neighbors.includes(homeId)) {
       badges.push(`<span class="chip mint">📍 隣県</span>`);
     } else if (getRivals(pref).includes(homeId)) {
-      badges.push(`<span class="chip danger">⚡ ライバル関係</span>`);
+      badges.push(`<span class="chip danger">⚡ ライバル県</span>`);
     }
     if (zukan[pref.id] && zukan[pref.id].married) {
       badges.push(`<span class="chip gold">💍 結婚済</span>`);
     }
 
+    const isMiss = outcome && !outcome.matched;
+    const isWin = outcome && outcome.matched;
+
     return `
-      <article class="swipe-card ${isBack ? "back-card" : ""}" ${isBack ? "" : 'id="top-swipe-card"'}>
+      <article class="swipe-card ${isBack ? "back-card" : ""} ${outcome ? "has-outcome" : ""}" ${isBack ? "" : 'id="top-swipe-card"'} style="--pref-color:${esc(pref.color)};">
         ${isBack ? "" : `
           <div class="swipe-stamp like" id="stamp-like">いいね！</div>
           <div class="swipe-stamp pass" id="stamp-pass">パス</div>
           <div class="swipe-stamp super" id="stamp-super">スーパーいいね！</div>
-          <div class="swipe-stamp miss" id="stamp-miss">既読スルー…</div>
         `}
-        <div class="card-hero">
-          <div class="card-hero-bg" style="background: linear-gradient(135deg, ${esc(pref.color)} 0%, transparent 90%);"></div>
-          ${window.Avatar.renderPrefAvatar(pref, { size: 84, mood: "normal" })}
-          <div class="card-hero-info">
-            <div class="card-kana">${esc(pref.kana)}</div>
-            <div class="card-name-row">
-              <h2 class="card-name">${esc(pref.name)}</h2>
+
+        <div class="card-art-wrap ${isMiss ? "is-monochrome" : ""}" id="card-art-wrap">
+          <div class="card-accent-bar"></div>
+          ${window.Art.renderCharaArt(pref, {
+            className: "card-art-hero art-contain",
+            svgSize: 128,
+            mood: isMiss ? "pout" : (isWin ? "love" : "normal")
+          })}
+
+          ${isMiss ? `<div class="result-stamp-badge">マッチならず</div>` : ""}
+          ${isWin ? `<div class="result-stamp-badge win">マッチ成立！</div>` : ""}
+
+          <div class="card-station-plate">
+            <div class="card-station-stripe"></div>
+            <div class="card-station-inner">
+              <div>
+                <div class="card-kana">${esc(pref.kana)}</div>
+                <h2 class="card-name">${esc(pref.name)}</h2>
+              </div>
               <span class="card-home">📍 ${esc(pref.home)}</span>
-            </div>
-            <div class="card-badges">
-              ${badges.join("") || `<span class="chip">${esc(pref.motif)} ${esc(pref.likes)}好き</span>`}
             </div>
           </div>
         </div>
 
-        <div class="card-body">
-          <p class="card-bio">${esc(pref.bio)}</p>
-          <div class="spec-grid">
-            <div class="spec-item">
-              <div class="spec-label">年齢</div>
-              <div class="spec-val">${esc(pref.age)}</div>
+        ${outcome ? buildReasonPanelHtml(pref, outcome) : `
+          <div class="card-body">
+            <div class="card-badges">
+              ${badges.join("") || `<span class="chip">${esc(pref.motif)} ${esc(formatLikesText(pref))}好き</span>`}
             </div>
-            <div class="spec-item">
-              <div class="spec-label">居住地</div>
-              <div class="spec-val">${esc(pref.home)}</div>
+            <p class="card-bio">${esc(pref.bio)}</p>
+            <div class="spec-grid">
+              <div class="spec-item">
+                <div class="spec-label">年齢</div>
+                <div class="spec-val">${esc(pref.age)}</div>
+              </div>
+              <div class="spec-item">
+                <div class="spec-label">居住地</div>
+                <div class="spec-val">${esc(pref.home)}</div>
+              </div>
+              <div class="spec-item">
+                <div class="spec-label">身長</div>
+                <div class="spec-val">${esc(pref.height)}</div>
+              </div>
+              <div class="spec-item">
+                <div class="spec-label">体重</div>
+                <div class="spec-val">${esc(pref.weight)}</div>
+              </div>
+              <div class="spec-item full">
+                <div class="spec-label">趣味</div>
+                <div class="spec-val">${esc(pref.hobby)}</div>
+              </div>
+              <div class="spec-item full">
+                <div class="spec-label">好きなタイプ</div>
+                <div class="spec-val">${esc(formatLikesText(pref))}</div>
+              </div>
             </div>
-            <div class="spec-item">
-              <div class="spec-label">身長</div>
-              <div class="spec-val">${esc(pref.height)}</div>
-            </div>
-            <div class="spec-item">
-              <div class="spec-label">体重</div>
-              <div class="spec-val">${esc(pref.weight)}</div>
-            </div>
-            <div class="spec-item full">
-              <div class="spec-label">趣味</div>
-              <div class="spec-val">${esc(pref.hobby)}</div>
-            </div>
-            <div class="spec-item full">
-              <div class="spec-label">好きなタイプ</div>
-              <div class="spec-val">${esc(Array.isArray(pref.likes) ? pref.likes.join("・") : pref.likes)}</div>
+            <div class="ng-box">
+              <span>⚠️</span>
+              <span>苦手なもの：${esc(pref.ng)}</span>
             </div>
           </div>
-          <div class="ng-box">
-            <span>⚠️</span>
-            <span>苦手なもの：${esc(pref.ng)}</span>
-          </div>
-        </div>
+        `}
       </article>
+    `;
+  }
+
+  function buildMatchBreakdown(pref, isSuper, matched, roll) {
+    const typeHit = likesMatches(pref, state.player.favType);
+    const homeId = state.player.homeId;
+    const isSame = homeId === pref.id;
+    const isNeighbor = !isSame && pref.neighbors.includes(homeId);
+    const isRival = !isSame && getRivals(pref).includes(homeId);
+    const prob = calcMatchProb(pref, isSuper);
+    const pct = Math.round(prob * 100);
+
+    const typeRow = {
+      title: "タイプの相性",
+      detail: `あなた：${state.player.favType} × 相手：${formatLikesText(pref)}`,
+      mark: typeHit ? "◎ 相性バッチリ" : "△ すこしズレ",
+      tone: typeHit ? "good" : "bad",
+      width: typeHit ? 92 : 34
+    };
+
+    let homeRow;
+    if (isSame) {
+      homeRow = {
+        title: "出身地の関係",
+        detail: `どちらも${pref.name}！（地元愛ボーナス）`,
+        mark: "◎ 地元愛 +18%",
+        tone: "good",
+        width: 96
+      };
+    } else if (isNeighbor) {
+      homeRow = {
+        title: "出身地の関係",
+        detail: `${getHomeLabel(homeId)}と隣の県＝ちょっと有利`,
+        mark: "○ 隣県 +10%",
+        tone: "good",
+        width: 76
+      };
+    } else if (isRival) {
+      homeRow = {
+        title: "出身地の関係",
+        detail: `${getHomeLabel(homeId)}とはライバル県＝気まずい…`,
+        mark: "△ ライバル -12%",
+        tone: "bad",
+        width: 24
+      };
+    } else {
+      homeRow = {
+        title: "出身地の関係",
+        detail: `${getHomeLabel(homeId)}出身（ふつうの距離感）`,
+        mark: "○ ふつう",
+        tone: "ok",
+        width: 55
+      };
+    }
+
+    let moodRow;
+    if (matched) {
+      moodRow = {
+        title: "相手の気分（運）",
+        detail: isSuper ? "スーパーいいねにテンション爆上がり！" : "今日はノリノリでご機嫌だった！",
+        mark: "◎ ノリノリ",
+        tone: "good",
+        width: 90
+      };
+    } else if (roll - prob < 0.12) {
+      moodRow = {
+        title: "相手の気分（運）",
+        detail: "あと一歩だったけど、今日はちょっと気まぐれ…",
+        mark: "△ あと少し",
+        tone: "ok",
+        width: 46
+      };
+    } else {
+      moodRow = {
+        title: "相手の気分（運）",
+        detail: "今日はのり気じゃなかったみたい…",
+        mark: "△ のり気なし",
+        tone: "bad",
+        width: 22
+      };
+    }
+
+    const rows = [typeRow, homeRow, moodRow];
+    if (isSuper) {
+      rows.push({
+        title: "スーパーいいね補正",
+        detail: "1日1回の熱烈アプローチが効いた！",
+        mark: "◎ +48%",
+        tone: "good",
+        width: 98
+      });
+    }
+
+    return { pct, rows, matched };
+  }
+
+  function buildReasonPanelHtml(pref, outcome) {
+    const bd = outcome.breakdown;
+    const isWin = outcome.matched;
+    return `
+      <div class="reason-panel">
+        <div class="reason-quote">
+          <span class="reason-quote-who">${esc(pref.name)}からのひとこと</span>
+          「${esc(outcome.quoteLine)}」
+        </div>
+
+        <div class="reason-gauges">
+          ${bd.rows.map((r) => `
+            <div class="reason-row">
+              <div class="reason-row-head">
+                <span class="reason-row-title">${esc(r.title)}</span>
+                <span class="reason-row-mark ${r.tone}">${esc(r.mark)}</span>
+              </div>
+              <div class="reason-detail">${esc(r.detail)}</div>
+              <div class="reason-bar">
+                <div class="reason-bar-fill ${r.tone}" style="width:${r.width}%"></div>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+
+        <div class="reason-summary-ticket">
+          <span>マッチ確率：<strong>${bd.pct}%</strong></span>
+          <span class="reason-verdict ${isWin ? "win" : "lose"}">判定：${isWin ? "アタリ！" : "ハズレ"}</span>
+        </div>
+      </div>
+      <div class="reason-footer">
+        <button type="button" class="btn-primary" id="btn-reason-next">
+          ${isWin ? "マッチ成立へすすむ ♥" : "次の県へ →"}
+        </button>
+      </div>
     `;
   }
 
@@ -995,7 +1193,7 @@
     const stampPass = card.querySelector("#stamp-pass");
 
     card.addEventListener("pointerdown", (e) => {
-      if (isSwipingCard || e.button > 0) return;
+      if (isSwipingCard || activeSwipeOutcome || e.button > 0) return;
       startX = e.clientX;
       startY = e.clientY;
       curX = 0;
@@ -1005,12 +1203,11 @@
     });
 
     card.addEventListener("pointermove", (e) => {
-      if (!tracking || isSwipingCard) return;
+      if (!tracking || isSwipingCard || activeSwipeOutcome) return;
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
 
       if (!horizontalLocked) {
-        // 縦スクロールを優先し、横ドラッグが明確なときだけスワイプ開始
         if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
           tracking = false;
           return;
@@ -1045,17 +1242,14 @@
       card.classList.remove("dragging");
       if (!horizontalLocked) return;
 
-      if (curX > 85) {
-        triggerCardDecision("like");
-      } else if (curX < -85) {
-        triggerCardDecision("pass");
-      } else {
-        // しきい値未満ならバネのように元へ戻る
+      if (curX > 85) triggerCardDecision("like");
+      else if (curX < -85) triggerCardDecision("pass");
+      else {
         card.classList.add("animating");
         card.style.transform = "translate3d(0, 0, 0) rotate(0deg)";
         if (stampLike) stampLike.style.opacity = "0";
         if (stampPass) stampPass.style.opacity = "0";
-        setTimeout(() => card.classList.remove("animating"), 300);
+        setTimeout(() => card.classList.remove("animating"), 260);
       }
     }
 
@@ -1081,20 +1275,9 @@
     return clamp(prob, 0.10, 0.95);
   }
 
-  function getRejectStampLabel(msg) {
-    if (msg.includes("検問")) return "🚧 検問中…";
-    if (msg.includes("通過")) return "🚅 通過されました";
-    if (msg.includes("書類")) return "📄 書類不備…";
-    if (msg.includes("保留")) return "⏳ 無期限保留…";
-    if (msg.includes("ふるさと納税")) return "📦 まず納税から";
-    if (msg.includes("祭り")) return "🏮 祭り準備中…";
-    return "💬 既読スルー…";
-  }
-
   // 隠しネタ判定（いいね・スーパーいいね時）
   function checkLikeSecret(pref, isSuper) {
     const prevId = state.lastLikedPrefId;
-    // ① 鳥取＆島根を続けて♡すると名前を取り違えた通知
     if (prevId === "tottori" && pref.id === "shimane") {
       return {
         kicker: "🥚 隠しネタ：鳥取⇔島根 取り違え通知！",
@@ -1111,7 +1294,6 @@
         mood: "pout"
       };
     }
-    // ② 東京にスーパーいいね → 1200万人行列をVIPごぼう抜き
     if (pref.id === "tokyo" && isSuper) {
       return {
         kicker: "🥚 隠しネタ：東京VIP優先レーン！",
@@ -1120,7 +1302,6 @@
         mood: "happy"
       };
     }
-    // ③ 埼玉と千葉を続けて♡ → 関東仁義なき戦い
     if ((prevId === "saitama" && pref.id === "chiba") || (prevId === "chiba" && pref.id === "saitama")) {
       return {
         kicker: "🥚 隠しネタ：埼玉vs千葉 バチバチ通知！",
@@ -1129,7 +1310,6 @@
         mood: "pout"
       };
     }
-    // ④ 自分の出身県に♡ → 実家にプロポーズツッコミ（周回1回）
     if (pref.id === state.player.homeId && !state.seenSecrets.includes("own_home")) {
       state.seenSecrets.push("own_home");
       return {
@@ -1145,14 +1325,14 @@
   function showSecretModal(secret, pref, extraMissMsg = "") {
     window.Sound.jealousy();
     openOverlay(`
-      <div class="modal-card secret-modal">
-        <div class="modal-kicker" style="background:var(--gold-soft);color:#8a5600;">${esc(secret.kicker)}</div>
+      <div class="modal-card">
+        <div class="modal-kicker" style="background:var(--mustard);color:var(--indigo-deep);">${esc(secret.kicker)}</div>
         <h2 class="modal-title">${esc(secret.title)}</h2>
         <div class="modal-avatars">
-          ${window.Avatar.renderPrefAvatar(pref, { size: 82, mood: secret.mood || "pout" })}
+          ${window.Art.renderCharaArt(pref, { className: "modal-chara-art", svgSize: 80, mood: secret.mood || "pout" })}
         </div>
         <div class="quote-box">${esc(secret.text)}</div>
-        ${extraMissMsg ? `<p class="modal-sub" style="margin-bottom:8px;font-size:12px;">※ なおマッチ判定は不成立（${esc(extraMissMsg)}）</p>` : ""}
+        ${extraMissMsg ? `<p class="modal-sub">※ なおマッチ判定は不成立（${esc(extraMissMsg)}）</p>` : ""}
         <div class="modal-actions">
           <button type="button" class="btn-primary" id="secret-ok-btn">くすっと笑って閉じる</button>
         </div>
@@ -1164,7 +1344,6 @@
     };
   }
 
-  // 隠しネタ：同じ県に3回連続✕すると恨み節が届く
   function buildGrudgeLine(pref) {
     const name = state.player.name || "きみ";
     const special = {
@@ -1188,15 +1367,13 @@
     triggerShake();
     openOverlay(`
       <div class="modal-card jealousy-modal">
-        <div class="modal-kicker" style="background:var(--danger-soft);color:#b72838;">🥚 隠しネタ：3連続✕の恨み節！</div>
+        <div class="modal-kicker" style="background:var(--coral);color:var(--paper-light);">🥚 隠しネタ：3連続✕の恨み節！</div>
         <h2 class="modal-title">${esc(pref.name)}から<br>恨み節が届きました</h2>
         <div class="modal-avatars">
-          ${window.Avatar.renderPrefAvatar(pref, { size: 84, mood: "pout" })}
+          ${window.Art.renderCharaArt(pref, { className: "modal-chara-art", svgSize: 80, mood: "pout" })}
         </div>
         <div class="quote-box">${esc(buildGrudgeLine(pref))}</div>
-        <p class="modal-sub" style="margin-bottom:8px;">
-          ※ ${esc(pref.name)}のプロフィールを3回続けてスルーすると届きます。次は優しくしてあげてね。
-        </p>
+        <p class="modal-sub">※ 同じ県を3回続けてパスすると届きます。次は優しくしてあげてね。</p>
         <div class="modal-actions">
           <button type="button" class="btn-primary" id="grudge-ok-btn">ごめんなさい…</button>
         </div>
@@ -1208,15 +1385,14 @@
     };
   }
 
-  // 隠しネタ：東京にいいねすると「マッチ待ち 12,000,000人」の順番待ちになる
   function showTokyoQueueModal(pref, card, secretNote) {
     window.Sound.message();
     openOverlay(`
-      <div class="modal-card secret-modal">
-        <div class="modal-kicker" style="background:var(--gold-soft);color:#8a5600;">🥚 隠しネタ：首都の洗礼</div>
+      <div class="modal-card">
+        <div class="modal-kicker" style="background:var(--mustard);color:var(--indigo-deep);">🥚 隠しネタ：首都の洗礼</div>
         <h2 class="modal-title">東京都 マッチング順番待ち</h2>
         <div class="modal-avatars">
-          ${window.Avatar.renderPrefAvatar(pref, { size: 78, mood: "normal" })}
+          ${window.Art.renderCharaArt(pref, { className: "modal-chara-art", svgSize: 78, mood: "normal" })}
         </div>
         <div class="tokyo-queue-box">
           <div class="tokyo-queue-label">ただいま大変混み合っております</div>
@@ -1224,9 +1400,7 @@
           <div class="tokyo-queue-eta" id="tokyo-q-eta">予想待ち時間：約38年4ヶ月</div>
           <div class="tokyo-queue-bar"><div class="tokyo-queue-bar-fill" id="tokyo-q-fill"></div></div>
         </div>
-        <p class="modal-sub" id="tokyo-q-sub" style="margin-bottom:8px;">
-          ※ 東京は人気すぎて常に大行列です（⭐スーパーいいねなら優先レーンで並ばず突撃できます）。
-        </p>
+        <p class="modal-sub" id="tokyo-q-sub">※ 東京は人気すぎて常に大行列です（⭐スーパーいいねなら優先レーン）。</p>
         <div class="modal-actions">
           <button type="button" class="btn-primary" id="tokyo-q-wait">このまま並んで待つ（気合）</button>
           <button type="button" class="btn-secondary" id="tokyo-q-leave">諦めて列を離れる</button>
@@ -1247,7 +1421,7 @@
       const subEl = elOverlay.querySelector("#tokyo-q-sub");
       if (numEl) numEl.textContent = "マッチ待ち 11,999,999人";
       if (etaEl) etaEl.textContent = "1人進んだ！（残り 約38年4ヶ月）";
-      if (fillEl) fillEl.style.width = "4%";
+      if (fillEl) fillEl.style.width = "6%";
       if (subEl) subEl.textContent = "満員電車並みの待機列に揉まれています…";
 
       setTimeout(() => {
@@ -1257,8 +1431,8 @@
           title: "12,000,000人待ちを突破！",
           text: "奇跡的に前の11,999,999人が全員終電を逃したため、あなたの順番が回ってきました！"
         };
-        finishLikeOutcome(pref, card, false, tokyoNote, "満員電車並みの待機列から押し出されました…（残り11,999,999人）");
-      }, 520);
+        startMatchJudgement(pref, card, false, tokyoNote, "満員電車並みの待機列から押し出されました…（残り11,999,999人）");
+      }, 480);
     };
 
     leaveBtn.onclick = () => {
@@ -1273,14 +1447,13 @@
   }
 
   function triggerCardDecision(action) {
-    if (isSwipingCard) return;
+    if (isSwipingCard || activeSwipeOutcome) return;
     const deck = getAvailableDeck();
     if (!deck.length) return;
     const pref = PREF_MAP[deck[0]];
     const card = elTabContent.querySelector("#top-swipe-card");
     if (!card || !pref) return;
 
-    // いいね系は同時マッチ上限チェック
     if ((action === "like" || action === "super") && Object.keys(state.matches).length >= MAX_MATCHES) {
       window.Sound.miss();
       card.classList.add("animating");
@@ -1298,10 +1471,9 @@
       window.Sound.swipePass();
       const sp = card.querySelector("#stamp-pass");
       if (sp) sp.style.opacity = "1";
-      card.style.transform = "translate3d(-440px, 34px, 0) rotate(-22deg)";
+      card.style.transform = "translate3d(-420px, 30px, 0) rotate(-18deg)";
       card.style.opacity = "0";
 
-      // 同じ県に3回連続✕で恨み節（隠しネタ）
       state.passStreak[pref.id] = (state.passStreak[pref.id] || 0) + 1;
       let grudgePref = null;
       if (state.passStreak[pref.id] >= 3) {
@@ -1314,10 +1486,8 @@
         isSwipingCard = false;
         saveState();
         render();
-        if (grudgePref) {
-          showPassGrudgeModal(grudgePref);
-        }
-      }, 280);
+        if (grudgePref) showPassGrudgeModal(grudgePref);
+      }, 260);
       return;
     }
 
@@ -1326,94 +1496,117 @@
     state.passStreak[pref.id] = 0;
     state.lastLikedPrefId = pref.id;
 
-    // 隠しネタ：東京に通常いいねすると「マッチ待ち 12,000,000人」の順番待ち
-    if (!isSuper && pref.id === "tokyo") {
-      card.classList.remove("dragging");
-      card.style.transform = "translate3d(0, 0, 0) rotate(0deg)";
-      const sl = card.querySelector("#stamp-like");
-      if (sl) sl.style.opacity = "0";
+    // 戻してから判定演出
+    card.classList.remove("dragging");
+    card.style.transform = "translate3d(0, 0, 0) rotate(0deg)";
+    const sl = card.querySelector("#stamp-like");
+    if (sl) sl.style.opacity = "0";
+
+    if (!isSuper && pref.id === "tokyo" && debugForceOutcome === null) {
       showTokyoQueueModal(pref, card, secretNote);
       return;
     }
 
-    finishLikeOutcome(pref, card, isSuper, secretNote);
+    startMatchJudgement(pref, card, isSuper, secretNote);
   }
 
-  function finishLikeOutcome(pref, card, isSuper, secretNote = null, customRejectMsg = null) {
-    const prob = calcMatchProb(pref, isSuper);
-    const matched = Math.random() <= prob;
+  // ♡ / ⭐ 押下後：カード上で「判定中…（0.8秒）」→ 不成立理由カード OR 成立内訳→マッチモーダル
+  let autoWinAdvanceTimer = null;
 
-    if (matched) {
-      card.classList.add("animating");
-      if (isSuper) {
-        window.Sound.superLike();
-        const ss = card.querySelector("#stamp-super");
-        if (ss) ss.style.opacity = "1";
-        card.style.transform = "translate3d(0, -460px, 0) scale(1.04)";
-        card.style.opacity = "0";
+  function startMatchJudgement(pref, card, isSuper, secretNote = null, customRejectMsg = null) {
+    if (autoWinAdvanceTimer) {
+      clearTimeout(autoWinAdvanceTimer);
+      autoWinAdvanceTimer = null;
+    }
+
+    if (isSuper) window.Sound.superLike();
+    else window.Sound.heartbeat();
+
+    const judgeEl = document.createElement("div");
+    judgeEl.className = "judge-overlay";
+    judgeEl.innerHTML = `
+      <div class="judge-heart">${isSuper ? "⭐" : "♥"}</div>
+      <div class="judge-label">判定中…</div>
+    `;
+    card.appendChild(judgeEl);
+
+    // 0.8秒のドキドキ演出
+    setTimeout(() => {
+      const prob = calcMatchProb(pref, isSuper);
+      let roll = Math.random();
+      let matched = roll <= prob;
+      if (debugForceOutcome === "win") {
+        matched = true;
+        roll = Math.max(0.01, prob - 0.15);
+      } else if (debugForceOutcome === "lose") {
+        matched = false;
+        roll = Math.min(0.99, prob + 0.25);
+      }
+
+      const breakdown = buildMatchBreakdown(pref, isSuper, matched, roll);
+      const ex = getPrefExtra(pref.id);
+      const quoteLine = matched
+        ? formatHello(pref, isSuper)
+        : (customRejectMsg || ex.nope || pick(COMMON.rejects));
+
+      if (isSuper) state.superLikeUsedToday = true;
+
+      activeSwipeOutcome = {
+        prefId: pref.id,
+        isSuper,
+        matched,
+        breakdown,
+        secretNote,
+        quoteLine,
+        customRejectMsg
+      };
+      isSwipingCard = false;
+
+      if (matched) {
+        window.Sound.good();
       } else {
-        window.Sound.swipeLike();
-        const sl = card.querySelector("#stamp-like");
-        if (sl) sl.style.opacity = "1";
-        card.style.transform = "translate3d(440px, 34px, 0) rotate(22deg)";
-        card.style.opacity = "0";
+        window.Sound.miss();
       }
 
-      setTimeout(() => {
-        state.deck.shift();
-        if (isSuper) state.superLikeUsedToday = true;
-        createMatch(pref, isSuper);
-        isSwipingCard = false;
-        saveState();
-        render();
-        showMatchOverlay(pref, isSuper, secretNote);
-      }, 280);
+      saveState();
+      renderDiscoverTab();
+
+      // 成立のときは内訳を一瞬見せてから「マッチしました！」へ自動遷移（タップでも即遷移可）
+      if (matched) {
+        autoWinAdvanceTimer = setTimeout(() => {
+          if (activeSwipeOutcome && activeSwipeOutcome.prefId === pref.id && activeSwipeOutcome.matched) {
+            advanceAfterSwipeOutcome();
+          }
+        }, 1250);
+      }
+    }, 800);
+  }
+
+  function advanceAfterSwipeOutcome() {
+    if (autoWinAdvanceTimer) {
+      clearTimeout(autoWinAdvanceTimer);
+      autoWinAdvanceTimer = null;
+    }
+    const outcome = activeSwipeOutcome;
+    if (!outcome) return;
+    const pref = PREF_MAP[outcome.prefId];
+    activeSwipeOutcome = null;
+
+    // デッキから先頭を進める
+    state.deck = state.deck.filter((id) => id !== outcome.prefId);
+
+    if (outcome.matched && pref) {
+      createMatch(pref, outcome.isSuper);
+      saveState();
+      render();
+      showMatchOverlay(pref, outcome.isSuper, outcome.secretNote);
     } else {
-      // 断られたときの「既読スルーされました」しょんぼり演出
-      const msg = customRejectMsg || pick(COMMON.rejects);
-      window.Sound.miss();
-
-      card.classList.remove("dragging", "animating");
-      card.style.transform = "";
-      card.style.opacity = "";
-
-      const sl = card.querySelector("#stamp-like");
-      const sp = card.querySelector("#stamp-pass");
-      const ss = card.querySelector("#stamp-super");
-      const sm = card.querySelector("#stamp-miss");
-      if (sl) sl.style.opacity = "0";
-      if (sp) sp.style.opacity = "0";
-      if (ss) ss.style.opacity = "0";
-      if (sm) {
-        sm.textContent = getRejectStampLabel(msg);
-        sm.style.opacity = "1";
+      window.Sound.tap();
+      saveState();
+      render();
+      if (outcome.secretNote && !outcome.customRejectMsg && pref) {
+        showSecretModal(outcome.secretNote, pref, outcome.quoteLine);
       }
-
-      // カード上のアバターをむっ顔にし、しょんぼり字幕を付けて下に沈んでいく
-      const heroAvatar = card.querySelector(".card-hero .pref-avatar");
-      if (heroAvatar) {
-        heroAvatar.outerHTML = window.Avatar.renderPrefAvatar(pref, { size: 84, mood: "pout" });
-      }
-      const cap = document.createElement("div");
-      cap.className = "reject-caption";
-      cap.textContent = `${pref.name}：${msg}`;
-      card.appendChild(cap);
-
-      void card.offsetWidth;
-      card.classList.add("rejected-droop");
-
-      setTimeout(() => {
-        state.deck.shift();
-        if (isSuper) state.superLikeUsedToday = true;
-        isSwipingCard = false;
-        saveState();
-        render();
-        if (secretNote && !customRejectMsg) {
-          showSecretModal(secretNote, pref, msg);
-        } else {
-          showToast(`💔 ${pref.name}：${msg}`, "miss", 2800);
-        }
-      }, 640);
     }
   }
 
@@ -1447,15 +1640,15 @@
     const helloPreview = formatHello(pref, isSuper);
     openOverlay(`
       ${buildParticlesHtml("hearts")}
-      <div class="modal-card match-modal">
-        <div class="modal-kicker">${isSuper ? "⭐ スーパーマッチ成立！" : "💘 マッチ成立！"}</div>
+      <div class="modal-card">
+        <div class="modal-kicker" style="background:var(--coral);color:var(--paper-light);">${isSuper ? "⭐ スーパーマッチ成立！" : "♥ マッチ成立！"}</div>
         <h2 class="modal-title">マッチしました！<br>（${esc(pref.name)}と）</h2>
         <div class="modal-avatars">
           ${window.Avatar.renderPlayerAvatar(state.player.name, 78)}
           <span class="modal-heart-bridge">♥</span>
-          ${window.Avatar.renderPrefAvatar(pref, { size: 84, mood: "love" })}
+          ${window.Art.renderCharaArt(pref, { className: "modal-chara-art", svgSize: 84, mood: "love" })}
         </div>
-        <div class="quote-box" style="font-size:12.5px;">「${esc(helloPreview)}」</div>
+        <div class="quote-box">「${esc(helloPreview)}」</div>
         ${secretNote ? `
           <div class="secret-banner">
             <strong>${esc(secretNote.kicker)}</strong>
@@ -1463,7 +1656,7 @@
           </div>
         ` : ""}
         <div class="modal-actions">
-          <button type="button" class="btn-primary" id="match-go-talk">すぐトークする</button>
+          <button type="button" class="btn-primary" id="match-go-talk">すぐトークする →</button>
           <button type="button" class="btn-secondary" id="match-keep-swipe">さがすを続ける</button>
         </div>
       </div>
@@ -1483,7 +1676,7 @@
     };
   }
 
-  // ---------- 4. トーク（マッチ一覧・チャット） ----------
+  // ---------- 4. トーク（一覧＆専用ルーム） ----------
   function renderTalkTab() {
     if (state.activeChatId && state.matches[state.activeChatId]) {
       renderChatRoom(state.activeChatId);
@@ -1497,10 +1690,10 @@
 
     if (!list.length) {
       elTabContent.innerHTML = `
-        <div class="empty-state">
+        <div class="empty-state screen-enter">
           <div class="empty-emoji">💬</div>
           <h3 class="empty-title">まだマッチした県がいません</h3>
-          <p class="empty-desc">「さがす」タブで気になる都道府県に「いいね！」を送ってみましょう。</p>
+          <p class="empty-desc">「さがす」タブで気になる都道府県に「♡」を送ってみましょう。</p>
           <button type="button" class="btn-primary" id="talk-go-discover">都道府県をさがす</button>
         </div>
       `;
@@ -1514,9 +1707,9 @@
     }
 
     elTabContent.innerHTML = `
-      <div class="list-view">
+      <div class="list-view screen-enter">
         <div class="section-heading">
-          <h2>マッチ中の都道府県</h2>
+          <h2>トーク相手（マッチ中）</h2>
           <span>${list.length} / ${MAX_MATCHES}県</span>
         </div>
         ${list.map((m) => {
@@ -1524,16 +1717,17 @@
           const lastMsg = m.messages[m.messages.length - 1];
           const mood = m.moodOverride || window.Avatar.moodFromAffection(m.affection);
           return `
-            <button type="button" class="match-row ${m.unread ? "has-unread" : ""}" data-id="${esc(m.id)}">
-              ${window.Avatar.renderPrefAvatar(pref, { size: 58, mood })}
+            <button type="button" class="match-row ${m.unread ? "has-unread" : ""}" data-id="${esc(m.id)}" style="--pref-color:${esc(pref.color)};">
+              ${window.Art.renderCharaArt(pref, { className: "talk-row-art", svgSize: 54, mood })}
               <div class="match-row-body">
                 <div class="match-row-top">
                   <span class="match-row-name">
                     ${esc(pref.name)}
                     ${m.unread ? `<span class="unread-dot">新着</span>` : ""}
                   </span>
-                  <span class="match-row-aff">♥ ${m.affection}</span>
+                  <span class="match-row-aff">♥ <span class="big-num">${m.affection}</span></span>
                 </div>
+                <div class="match-row-stage">${esc(getRelationStage(m.affection))}${pref.gobi ? ` ／ 口調：${esc(pref.gobi)}` : ""}</div>
                 <div class="match-row-preview">${esc(lastMsg ? lastMsg.text : "")}</div>
                 <div class="aff-bar"><div class="aff-bar-fill" style="width:${clamp(m.affection, 0, 100)}%"></div></div>
               </div>
@@ -1553,7 +1747,7 @@
     });
   }
 
-  function renderChatRoom(prefId) {
+  function renderChatRoom(prefId, opts = {}) {
     const pref = PREF_MAP[prefId];
     const m = state.matches[prefId];
     if (!pref || !m) {
@@ -1570,24 +1764,39 @@
 
     const canPropose = !state.finished && (m.affection >= 80 || state.day >= MAX_DAYS);
     const mood = m.moodOverride || window.Avatar.moodFromAffection(m.affection);
+    const dialectHint = pref.gobi ? `口調：${pref.gobi} ／ ${pref.home}` : `${pref.home}`;
 
     elTabContent.innerHTML = `
-      <div class="chat-room">
-        <div class="chat-topbar">
-          <button type="button" class="chat-back-btn" id="chat-back" aria-label="一覧へ戻る">←</button>
-          ${window.Avatar.renderPrefAvatar(pref, { size: 42, mood })}
-          <div class="chat-peer-info">
-            <div class="chat-peer-name">
-              <span>${esc(pref.name)}</span>
+      <div class="chat-room" id="chat-room" style="--pref-color:${esc(pref.color)};">
+        <div class="chat-spot-backdrop" aria-hidden="true">
+          ${window.Art.renderSpotArt(pref, 0)}
+        </div>
+        <div class="chat-tint-veil" aria-hidden="true"></div>
+
+        <div class="chat-peer-header">
+          <div class="chat-header-top">
+            <button type="button" class="chat-back-btn" id="chat-back" aria-label="一覧へ戻る">←</button>
+            ${window.Art.renderCharaArt(pref, { className: "chat-peer-art", svgSize: 54, mood })}
+            <div class="chat-peer-meta">
+              <div class="chat-peer-name-row">
+                <span class="chat-peer-name">${esc(pref.name)}</span>
+                <span class="chat-stage-pill">${esc(getRelationStage(m.affection))}</span>
+              </div>
+              <div class="chat-dialect-line">${esc(dialectHint)}</div>
             </div>
-            <div class="chat-peer-sub">
-              <span>♥ ${m.affection}</span>
-              <span class="chat-peer-bar"><span style="width:${clamp(m.affection, 0, 100)}%"></span></span>
-              <span>${esc(getAffectionLabel(m.affection))}</span>
+            <div class="chat-header-actions">
+              ${canPropose ? `<button type="button" class="chat-propose-btn" id="chat-propose">💍プロポーズ</button>` : ""}
+              <button type="button" class="chat-more-btn" id="chat-unmatch">整理</button>
             </div>
           </div>
-          ${canPropose ? `<button type="button" class="chat-propose-btn" id="chat-propose">💍プロポーズ</button>` : ""}
-          <button type="button" class="chat-more-btn" id="chat-unmatch" title="マッチ解除">整理</button>
+
+          <div class="chat-aff-row">
+            <span class="chat-aff-num">♥ <span class="big-num">${m.affection}</span></span>
+            <div class="chat-aff-gauge">
+              <div class="chat-aff-gauge-fill" style="width:${clamp(m.affection, 0, 100)}%"></div>
+            </div>
+            <span class="chat-aff-steps">${m.affection >= 80 ? "結婚OK" : (m.affection >= 30 ? "デートOK" : "あと" + (30 - m.affection) + "でデート")}</span>
+          </div>
         </div>
 
         <div class="chat-messages" id="chat-messages">
@@ -1607,28 +1816,44 @@
               `;
             }
             const deltaHtml = typeof msg.delta === "number"
-              ? `<span class="delta-tag ${msg.delta >= 0 ? "up" : "down"}">${msg.delta >= 0 ? `+${msg.delta}` : msg.delta}</span>`
+              ? `<span class="delta-tag ${msg.delta >= 0 ? "up" : "down"}">${msg.delta >= 0 ? `+${msg.delta}♥` : `${msg.delta}💔`}</span>`
               : "";
             return `
               <div class="msg-row them">
-                ${window.Avatar.renderPrefAvatar(pref, { size: 32, mood: msg.mood || mood })}
+                ${window.Art.renderCharaArt(pref, { className: "msg-face-art", svgSize: 32, mood: msg.mood || mood })}
                 <div class="msg-bubble">${esc(msg.text)}${deltaHtml}</div>
               </div>
             `;
           }).join("")}
+
+          ${opts.typing ? `
+            <div class="msg-row them" id="typing-row">
+              ${window.Art.renderCharaArt(pref, { className: "msg-face-art", svgSize: 32, mood })}
+              <div class="msg-bubble">
+                <span class="typing-dots" aria-label="入力中"><span></span><span></span><span></span></span>
+              </div>
+            </div>
+          ` : ""}
         </div>
 
         <div class="chat-composer" id="chat-composer">
-          ${renderChatComposerHtml(pref, m)}
+          ${opts.typing
+            ? `<div class="msg-sys-pill">${esc(pref.name)}が入力中…</div>`
+            : renderChatComposerHtml(pref, m)}
         </div>
       </div>
     `;
 
-    // 最下部へスクロール
     const msgBox = elTabContent.querySelector("#chat-messages");
-    msgBox.scrollTop = msgBox.scrollHeight;
+    if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+
+    // 飛びハート演出の再現
+    if (typeof opts.floatDelta === "number") {
+      spawnChatFloatHeart(opts.floatDelta);
+    }
 
     elTabContent.querySelector("#chat-back").onclick = () => {
+      if (isChatTyping) return;
       window.Sound.tap();
       state.activeChatId = null;
       saveState();
@@ -1651,24 +1876,41 @@
     const startBtn = elTabContent.querySelector("#btn-start-topic");
     if (startBtn) {
       startBtn.onclick = () => {
-        if (state.finished) return;
+        if (state.finished || isChatTyping) return;
         if (state.ap < 1) {
           showToast("今日の行動ポイントがありません！次の日へ進もう");
           return;
         }
-        initiateTopicForMatch(m, false);
-        window.Sound.message();
-        saveState();
-        render();
+        isChatTyping = true;
+        window.Sound.tap();
+        renderChatRoom(prefId, { typing: true });
+        setTimeout(() => {
+          isChatTyping = false;
+          initiateTopicForMatch(m, false);
+          window.Sound.message();
+          saveState();
+          render();
+        }, 300);
       };
     }
 
     elTabContent.querySelectorAll(".choice-btn").forEach((btn) => {
       btn.onclick = () => {
+        if (isChatTyping) return;
         const idx = Number(btn.dataset.choice);
         handleTopicChoice(pref, m, idx);
       };
     });
+  }
+
+  function spawnChatFloatHeart(delta) {
+    const room = elTabContent.querySelector("#chat-room");
+    if (!room) return;
+    const fx = document.createElement("div");
+    fx.className = `float-heart-fx ${delta >= 0 ? "up" : "down"}`;
+    fx.textContent = delta >= 0 ? `+${delta} ♥` : `${delta} 💔`;
+    room.appendChild(fx);
+    setTimeout(() => { if (fx.parentNode) fx.remove(); }, 1100);
   }
 
   function renderChatComposerHtml(pref, m) {
@@ -1678,11 +1920,7 @@
 
     if (m.pendingTopic && m.pendingTopic.topic) {
       if (state.ap < 1) {
-        return `
-          <div style="text-align:center;">
-            <div class="msg-sys-pill" style="margin-bottom:8px;">返信には行動ポイントが1必要です（上の「次の日へ」で回復）</div>
-          </div>
-        `;
+        return `<div class="msg-sys-pill">返信には行動ポイントが1必要です（上の「次の日へ」で回復）</div>`;
       }
       return `
         <div class="choice-list">
@@ -1704,17 +1942,13 @@
 
   function getCallName(m) {
     const base = state.player.name || "きみ";
-    if (m.nicknameUnlocked) {
-      return `${base}っち`;
-    }
-    return `${base}さん`;
+    return m.nicknameUnlocked ? `${base}っち` : `${base}さん`;
   }
 
   function initiateTopicForMatch(m, proactive) {
     const pref = PREF_MAP[m.id];
     if (!pref) return;
 
-    // 県固有の未使用話題を優先し、なくなったら共通話題を使用
     let chosen = null;
     const availPref = pref.topics
       .map((t, i) => ({ t, i }))
@@ -1744,9 +1978,7 @@
       text: `${prefix}${chosen.q}`,
       mood: window.Avatar.moodFromAffection(m.affection)
     });
-    if (proactive) {
-      m.unread = true;
-    }
+    if (proactive) m.unread = true;
   }
 
   function handleTopicChoice(pref, m, choiceIdx) {
@@ -1761,84 +1993,69 @@
 
     state.ap = Math.max(0, state.ap - 1);
     m.pendingTopic = null;
-
-    // 自分の返答を追加
     m.messages.push({ from: "me", text: choice.t });
 
-    // 好感度計算と表情決定
-    const prevAff = m.affection;
-    m.affection = clamp(m.affection + choice.d, 0, 100);
-    let reactMood = window.Avatar.moodFromAffection(m.affection);
+    isChatTyping = true;
+    window.Sound.tap();
+    renderHeader();
+    renderDayBanner();
+    renderChatRoom(pref.id, { typing: true });
 
-    if (choice.d <= -15) {
-      reactMood = "pout";
-      m.moodOverride = "pout";
-      window.Sound.bad();
-      triggerShake();
-    } else if (choice.d < 0) {
-      reactMood = "pout";
-      m.moodOverride = "pout";
-      window.Sound.miss();
-    } else if (choice.d >= 12) {
-      reactMood = m.affection >= 55 ? "love" : "happy";
-      m.moodOverride = null;
-      window.Sound.good();
-    } else {
-      m.moodOverride = null;
-      window.Sound.message();
-    }
+    setTimeout(() => {
+      isChatTyping = false;
+      const prevAff = m.affection;
+      m.affection = clamp(m.affection + choice.d, 0, 100);
+      let reactMood = window.Avatar.moodFromAffection(m.affection);
 
-    m.messages.push({
-      from: "them",
-      text: choice.r,
-      delta: choice.d,
-      mood: reactMood
-    });
+      if (choice.d <= -15) {
+        reactMood = "pout";
+        m.moodOverride = "pout";
+        window.Sound.bad();
+        triggerShake();
+      } else if (choice.d < 0) {
+        reactMood = "pout";
+        m.moodOverride = "pout";
+        window.Sound.miss();
+      } else if (choice.d >= 12) {
+        reactMood = m.affection >= 55 ? "love" : "happy";
+        m.moodOverride = null;
+        window.Sound.good();
+      } else {
+        m.moodOverride = null;
+        window.Sound.message();
+      }
 
-    // 地雷メッセージ
-    if (choice.d <= -15) {
       m.messages.push({
-        from: "sys",
-        text: "⚠️ 地雷を踏みました…（ブロックされかけた）",
-        sysType: "danger"
+        from: "them",
+        text: choice.r,
+        delta: choice.d,
+        mood: reactMood
       });
-    }
 
-    // 好感度30達成でデート解禁のお知らせ
-    if (prevAff < 30 && m.affection >= 30) {
-      m.messages.push({
-        from: "sys",
-        text: `✨ ${pref.name}とのデートが解禁されました！`,
-        sysType: "good"
-      });
-    }
+      if (choice.d <= -15) {
+        m.messages.push({ from: "sys", text: "⚠️ 地雷を踏みました…（ブロックされかけた）", sysType: "danger" });
+      }
+      if (prevAff < 30 && m.affection >= 30) {
+        m.messages.push({ from: "sys", text: `🚃 ${pref.name}とのデートが解禁されました！`, sysType: "good" });
+      }
+      if (!m.nicknameUnlocked && m.affection >= 50) {
+        m.nicknameUnlocked = true;
+        m.messages.push({ from: "sys", text: `♥ 距離が縮まり、${pref.name}からの呼び方が「${getCallName(m)}」に変わった！`, sysType: "good" });
+      }
+      if (prevAff < 80 && m.affection >= 80) {
+        m.messages.push({ from: "sys", text: `💍 好感度80突破！${pref.name}にプロポーズできます！`, sysType: "good" });
+      }
 
-    // 好感度50達成で呼び方が変わる演出
-    if (!m.nicknameUnlocked && m.affection >= 50) {
-      m.nicknameUnlocked = true;
-      m.messages.push({
-        from: "sys",
-        text: `💕 距離が縮まり、${pref.name}からの呼び方が「${getCallName(m)}」に変わった！`,
-        sysType: "good"
-      });
-    }
+      saveState();
+      renderHeader();
+      renderDayBanner();
+      renderTabBar();
+      renderChatRoom(pref.id, { floatDelta: choice.d });
 
-    // 好感度80達成でプロポーズ解禁のお知らせ
-    if (prevAff < 80 && m.affection >= 80) {
-      m.messages.push({
-        from: "sys",
-        text: `💍 好感度80突破！${pref.name}にプロポーズできるようになりました！`,
-        sysType: "good"
-      });
-    }
-
-    saveState();
-    render();
-
-    // 隣県やきもち判定（良い反応のあと）
-    if (choice.d > 0) {
-      maybeTriggerJealousy(pref.id, false);
-    }
+      if (choice.d > 0) {
+        setTimeout(() => maybeTriggerJealousy(pref.id, false), 550);
+      }
+    }, 360);
   }
 
   function showUnmatchConfirmModal(pref) {
@@ -1847,7 +2064,7 @@
         <div class="modal-kicker">マッチ整理</div>
         <h2 class="modal-title">${esc(pref.name)}とお別れしますか？</h2>
         <p class="modal-sub">
-          マッチ枠を1つ空けられます（好感度とトーク履歴はリセットされますが、図鑑の記録は残ります）。
+          マッチ枠を1つ空けられます（好感度とトーク履歴はリセットされますが、図鑑とアルバムは残ります）。
         </p>
         <div class="modal-actions">
           <button type="button" class="btn-primary" id="confirm-unmatch-yes">お別れする</button>
@@ -1869,19 +2086,41 @@
     elOverlay.querySelector("#confirm-unmatch-no").onclick = () => closeOverlay();
   }
 
-  // ---------- 5. デート＆プレゼント ----------
+  // ---------- 5. デート ＆ おみやげ袋 ----------
+  function groupInventory() {
+    const map = new Map();
+    state.inventory.forEach((item) => {
+      const key = `${item.fromId || "special"}::${item.name}`;
+      if (!map.has(key)) {
+        map.set(key, { key, sample: item, count: 0, uids: [] });
+      }
+      const g = map.get(key);
+      g.count++;
+      g.uids.push(item.uid);
+    });
+    return Array.from(map.values());
+  }
+
   function renderDateTab() {
     const matches = Object.values(state.matches).sort((a, b) => b.affection - a.affection);
+    const subTab = state.dateSubTab || "spots";
 
-    if (!matches.length) {
+    if (!matches.length && subTab === "spots") {
       elTabContent.innerHTML = `
-        <div class="empty-state">
-          <div class="empty-emoji">🎡</div>
-          <h3 class="empty-title">デートする相手がいません</h3>
-          <p class="empty-desc">まずは「さがす」でマッチして、トークで好感度を30以上に上げよう！</p>
-          <button type="button" class="btn-primary" id="date-go-discover">都道府県をさがす</button>
+        <div class="date-view screen-enter">
+          <div class="subtab-bar">
+            <button type="button" class="subtab-btn active" data-sub="spots">🚃 デートへ行く</button>
+            <button type="button" class="subtab-btn" data-sub="bag">🛍️ おみやげ袋 (${state.inventory.length})</button>
+          </div>
+          <div class="empty-state">
+            <div class="empty-emoji">🚃</div>
+            <h3 class="empty-title">デートする相手がいません</h3>
+            <p class="empty-desc">まずは「さがす」でマッチして、トークで好感度を30以上に上げよう！</p>
+            <button type="button" class="btn-primary" id="date-go-discover">都道府県をさがす</button>
+          </div>
         </div>
       `;
+      bindDateSubTabs();
       elTabContent.querySelector("#date-go-discover").onclick = () => {
         window.Sound.tap();
         state.tab = "discover";
@@ -1891,45 +2130,115 @@
       return;
     }
 
-    if (!state.selectedDatePrefId || !state.matches[state.selectedDatePrefId]) {
+    if (matches.length && (!state.selectedDatePrefId || !state.matches[state.selectedDatePrefId])) {
       state.selectedDatePrefId = matches[0].id;
     }
-    const activeMatch = state.matches[state.selectedDatePrefId];
-    const pref = PREF_MAP[activeMatch.id];
-    const unlocked = activeMatch.affection >= 30;
-    const canPropose = !state.finished && (activeMatch.affection >= 80 || state.day >= MAX_DAYS);
+    const activeMatch = state.selectedDatePrefId ? state.matches[state.selectedDatePrefId] : null;
+    const pref = activeMatch ? PREF_MAP[activeMatch.id] : null;
+    const unlocked = activeMatch && activeMatch.affection >= 30;
+    const canPropose = activeMatch && !state.finished && (activeMatch.affection >= 80 || state.day >= MAX_DAYS);
+
+    const partnerStripHtml = matches.length ? `
+      <div class="partner-strip">
+        ${matches.map((m) => {
+          const p = PREF_MAP[m.id];
+          const isSel = pref && m.id === pref.id;
+          const isLocked = m.affection < 30;
+          const mood = m.moodOverride || window.Avatar.moodFromAffection(m.affection);
+          return `
+            <button type="button" class="partner-chip ${isSel ? "active" : ""} ${isLocked ? "locked" : ""}" data-id="${esc(m.id)}">
+              ${window.Art.renderCharaArt(p, { className: "partner-chip-art", svgSize: 44, mood })}
+              <span class="partner-chip-name">${esc(p.name)}</span>
+              <span class="partner-chip-aff">${isLocked ? `🔒 ${m.affection}/30` : `♥ ${m.affection}`}</span>
+            </button>
+          `;
+        }).join("")}
+      </div>
+    ` : "";
+
+    if (subTab === "bag") {
+      const grouped = groupInventory();
+      elTabContent.innerHTML = `
+        <div class="date-view screen-enter">
+          <div class="subtab-bar">
+            <button type="button" class="subtab-btn" data-sub="spots">🚃 デートへ行く</button>
+            <button type="button" class="subtab-btn active" data-sub="bag">🛍️ おみやげ袋 (${state.inventory.length})</button>
+          </div>
+
+          ${matches.length ? `
+            <div class="section-heading">
+              <h2>渡す相手をえらぶ</h2>
+              <span>大好物なら大喜び！</span>
+            </div>
+            ${partnerStripHtml}
+          ` : ""}
+
+          <div class="panel-card">
+            <h3 class="panel-title">
+              <span>🛍️ おみやげ棚（名産品コレクション）</span>
+              <small>合計 ${state.inventory.length}個</small>
+            </h3>
+            ${grouped.length === 0 ? `
+              <div class="empty-state" style="padding:16px 10px;">
+                <div class="empty-emoji">🛍️</div>
+                <p class="empty-desc" style="margin:0;">まだおみやげがありません。<br>デートに行くとその県の名産品がもらえます！</p>
+              </div>
+            ` : `
+              <div class="shelf-grid">
+                ${grouped.map((g) => {
+                  const ownerPref = PREF_MAP[g.sample.fromId] || null;
+                  return `
+                    <div class="shelf-card">
+                      <span class="shelf-count-badge">×${g.count}</span>
+                      ${window.Art.renderItemArt(g.sample, ownerPref, { className: "shelf-item-art" })}
+                      <div class="shelf-item-name">${esc(g.sample.name)}</div>
+                      <div class="shelf-item-origin">${esc(g.sample.fromName)}の名産</div>
+                      ${pref ? `
+                        <button type="button" class="shelf-give-btn" data-uid="${esc(g.uids[0])}" ${state.finished ? "disabled" : ""}>
+                          🎁 ${esc(pref.name)}に渡す
+                        </button>
+                      ` : ""}
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+
+      bindDateSubTabs();
+      bindPartnerChips();
+      elTabContent.querySelectorAll(".shelf-give-btn").forEach((btn) => {
+        btn.onclick = () => {
+          if (pref && activeMatch) givePresent(pref, activeMatch, btn.dataset.uid);
+        };
+      });
+      return;
+    }
 
     elTabContent.innerHTML = `
-      <div class="date-view">
+      <div class="date-view screen-enter">
+        <div class="subtab-bar">
+          <button type="button" class="subtab-btn active" data-sub="spots">🚃 デートへ行く</button>
+          <button type="button" class="subtab-btn" data-sub="bag">🛍️ おみやげ袋 (${state.inventory.length})</button>
+        </div>
+
         <div class="section-heading">
           <h2>デート相手をえらぶ</h2>
           <span>好感度30以上で解禁</span>
         </div>
 
-        <div class="partner-strip">
-          ${matches.map((m) => {
-            const p = PREF_MAP[m.id];
-            const isSel = m.id === pref.id;
-            const isLocked = m.affection < 30;
-            const mood = m.moodOverride || window.Avatar.moodFromAffection(m.affection);
-            return `
-              <button type="button" class="partner-chip ${isSel ? "active" : ""} ${isLocked ? "locked" : ""}" data-id="${esc(m.id)}">
-                ${window.Avatar.renderPrefAvatar(p, { size: 46, mood })}
-                <span class="partner-chip-name">${esc(p.name)}</span>
-                <span class="partner-chip-aff">${isLocked ? `🔒 ${m.affection}/30` : `♥ ${m.affection}`}</span>
-              </button>
-            `;
-          }).join("")}
-        </div>
+        ${partnerStripHtml}
 
         <div class="panel-card">
           <h3 class="panel-title">
             <span>📍 ${esc(pref.name)}の名所デート</span>
-            <small>行動 2 消費・名産品ゲット</small>
+            <small>行動 2・写真＆おみやげ</small>
           </h3>
           ${!unlocked ? `
-            <div style="text-align:center;padding:10px 4px;">
-              <p class="modal-sub" style="margin-bottom:12px;">
+            <div style="text-align:center;padding:8px 4px;">
+              <p class="modal-sub" style="margin-bottom:10px;">
                 ${esc(pref.name)}とのデートは<strong>好感度30以上</strong>で解禁されます！<br>
                 （現在：♥ ${activeMatch.affection} / 30）
               </p>
@@ -1939,43 +2248,28 @@
             <div class="spot-list">
               ${pref.spots.map((spot, idx) => `
                 <button type="button" class="spot-btn" data-spot="${idx}" ${state.ap < 2 || state.finished ? "disabled" : ""}>
-                  <div>
+                  ${window.Art.renderSpotArt(pref, idx, { className: "spot-thumb" })}
+                  <div class="spot-btn-info">
                     <div class="spot-name">${esc(spot.name)}</div>
-                    <div class="spot-sub">${esc(pref.name)}の名所へお出かけ</div>
+                    <div class="spot-sub">${esc(pref.name)}の名所へ出発！</div>
                   </div>
                   <span class="spot-cost">行動2</span>
                 </button>
               `).join("")}
             </div>
             ${state.ap < 2 && !state.finished ? `
-              <div style="margin-top:8px;font-size:11.5px;color:var(--ink-muted);text-align:center;font-weight:700;">
+              <div style="margin-top:8px;font-size:11.5px;color:var(--indigo-sub);text-align:center;font-weight:800;">
                 ※ 残り行動ポイントが足りません（現在 ${state.ap} / 必要 2）
               </div>
             ` : ""}
           `}
         </div>
 
-        <div class="panel-card">
-          <h3 class="panel-title">
-            <span>🎁 ${esc(pref.name)}にプレゼントを渡す</span>
-            <small>所持品 ${state.inventory.length}個</small>
-          </h3>
-          ${state.inventory.length === 0 ? `
-            <div style="font-size:12px;color:var(--ink-sub);line-height:1.5;text-align:center;padding:8px 4px;">
-              まだ名産品を持っていません。<br>
-              デートに行くと、その県の名産品が手に入ります！
-            </div>
-          ` : `
-            <div class="gift-grid">
-              ${state.inventory.map((item) => `
-                <button type="button" class="gift-item" data-uid="${esc(item.uid)}" ${state.finished ? "disabled" : ""}>
-                  <span class="gift-name">🎁 ${esc(item.name)}</span>
-                  <span class="gift-origin">${esc(item.fromName)}の名産</span>
-                </button>
-              `).join("")}
-            </div>
-          `}
-        </div>
+        ${state.inventory.length > 0 ? `
+          <button type="button" class="btn-secondary" id="open-bag-shortcut">
+            🛍️ おみやげ袋をひらいて ${esc(pref.name)}に渡す（${state.inventory.length}個所持）
+          </button>
+        ` : ""}
 
         ${canPropose ? `
           <button type="button" class="btn-primary" id="date-propose-btn">
@@ -1985,14 +2279,8 @@
       </div>
     `;
 
-    elTabContent.querySelectorAll(".partner-chip").forEach((chip) => {
-      chip.onclick = () => {
-        window.Sound.tap();
-        state.selectedDatePrefId = chip.dataset.id;
-        saveState();
-        renderDateTab();
-      };
-    });
+    bindDateSubTabs();
+    bindPartnerChips();
 
     const goTalk = elTabContent.querySelector("#date-go-talk");
     if (goTalk) {
@@ -2005,15 +2293,21 @@
       };
     }
 
+    const bagShortcut = elTabContent.querySelector("#open-bag-shortcut");
+    if (bagShortcut) {
+      bagShortcut.onclick = () => {
+        window.Sound.tap();
+        state.dateSubTab = "bag";
+        saveState();
+        renderDateTab();
+      };
+    }
+
     elTabContent.querySelectorAll(".spot-btn").forEach((btn) => {
       btn.onclick = () => {
         const idx = Number(btn.dataset.spot);
-        goOnDate(pref, activeMatch, idx);
+        startDateKamishibai(pref, activeMatch, idx);
       };
-    });
-
-    elTabContent.querySelectorAll(".gift-item").forEach((btn) => {
-      btn.onclick = () => givePresent(pref, activeMatch, btn.dataset.uid);
     });
 
     const propBtn = elTabContent.querySelector("#date-propose-btn");
@@ -2025,79 +2319,472 @@
     }
   }
 
-  function goOnDate(pref, m, spotIdx) {
+  function bindDateSubTabs() {
+    elTabContent.querySelectorAll(".subtab-btn").forEach((btn) => {
+      btn.onclick = () => {
+        window.Sound.tap();
+        state.dateSubTab = btn.dataset.sub;
+        saveState();
+        renderDateTab();
+      };
+    });
+  }
+
+  function bindPartnerChips() {
+    elTabContent.querySelectorAll(".partner-chip").forEach((chip) => {
+      chip.onclick = () => {
+        window.Sound.tap();
+        state.selectedDatePrefId = chip.dataset.id;
+        saveState();
+        renderDateTab();
+      };
+    });
+  }
+
+  // ---------- 6. デート全画面紙芝居（出発→到着→出来事→ハプニング→写真→おみやげ→まとめ） ----------
+  function buildTravelRemark(homeId, pref) {
+    const key = `${homeId}->${pref.id}`;
+    if (EXTRAS.travelRemarks && EXTRAS.travelRemarks[key]) {
+      return EXTRAS.travelRemarks[key];
+    }
+    const homeName = getHomeLabel(homeId);
+    if (homeId === pref.id) {
+      return `${homeName}から${pref.name}へ。地元どうしの気楽な電車の旅！`;
+    }
+    if (getRivals(pref).includes(homeId)) {
+      return `${homeName}から${pref.name}へ。ライバル県へ乗り込む、ちょっと気まずい電車旅…`;
+    }
+    if (pref.neighbors.includes(homeId)) {
+      return `${homeName}から隣県・${pref.name}へ。県境を越えた瞬間、ちょっと空気が変わった気がする！`;
+    }
+    return `${homeName}から${pref.name}へ。駅弁を片手にガタンゴトン、わくわく旅気分！`;
+  }
+
+  // spot.text から「セリフ」と地の文を分けて見せる
+  function splitSpotStory(text, pref) {
+    const raw = String(text || "");
+    const match = raw.match(/「([^」]+)」/);
+    if (match) {
+      const speech = match[1];
+      const narration = raw.replace(match[0], "").replace(/^[、。\s]+/, "").trim() || raw;
+      return { narration, speech };
+    }
+    const ex = getPrefExtra(pref.id);
+    return {
+      narration: raw,
+      speech: ex.arrive || `${pref.name}のいいところ、たっぷり楽しんでいってね！`
+    };
+  }
+
+  function pickDateHappening(pref) {
+    const hasPrefHapp = pref.happenings && pref.happenings.length > 0 && Math.random() < 0.5;
+    if (hasPrefHapp && EXTRAS.prefHappeningChoicePairs && EXTRAS.prefHappeningChoicePairs.length) {
+      const hRaw = pick(pref.happenings);
+      const text = typeof hRaw === "string" ? hRaw : (hRaw.text || hRaw.msg || "小さなハプニングがあった！");
+      return {
+        text,
+        choices: pick(EXTRAS.prefHappeningChoicePairs)
+      };
+    }
+    if (EXTRAS.dateHappenings && EXTRAS.dateHappenings.length) {
+      return pick(EXTRAS.dateHappenings);
+    }
+    return {
+      text: "突然の通り雨が降ってきた！ 傘は1本しかない…",
+      choices: [
+        { label: "相合傘しよう！", delta: 8, reaction: "「えっ、嬉しい！ 濡れないようにくっつこっか！」" },
+        { label: "お土産屋さんに駆け込もう！", delta: 4, reaction: "「ナイス判断！ 試食めぐりしちゃおう！」" }
+      ]
+    };
+  }
+
+  function buildKamiStepsHtml(total, currentIdx) {
+    return `<div class="kami-step-dots">${Array.from({ length: total }, (_, i) =>
+      `<span class="kami-step-dot ${i < currentIdx ? "done" : (i === currentIdx ? "active" : "")}"></span>`
+    ).join("")}</div>`;
+  }
+
+  function startDateKamishibai(pref, m, spotIdx) {
     if (state.ap < 2 || state.finished) return;
     const spot = pref.spots[spotIdx] || pref.spots[0];
     state.ap = Math.max(0, state.ap - 2);
 
-    // ハプニング（県固有50% / 汎用50%）
-    const usePrefHapp = pref.happenings.length > 0 && Math.random() < 0.55;
-    const rawHapp = usePrefHapp ? pick(pref.happenings) : pick(COMMON.happenings);
-    const happText = typeof rawHapp === "string" ? rawHapp : (rawHapp.text || rawHapp.msg || "小さなハプニングがあった！");
-
-    const delta = 14 + Math.floor(Math.random() * 6);
-    const prevAff = m.affection;
-    m.affection = clamp(m.affection + delta, 0, 100);
-    m.moodOverride = null;
-
-    // その県の名産品を1つ獲得
-    const giftName = pick(pref.products);
-    state.inventory.push({
+    const ex = getPrefExtra(pref.id);
+    const baseDelta = 10;
+    const happening = pickDateHappening(pref);
+    const productIdx = Math.floor(Math.random() * pref.products.length);
+    const giftName = pref.products[productIdx] || pref.products[0];
+    const newItem = {
       uid: `g_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       name: giftName,
       fromId: pref.id,
-      fromName: pref.name
-    });
+      fromName: pref.name,
+      itemIdx: productIdx
+    };
+    const dateStamp = `Day ${state.day} · ${formatTodayStamp()}`;
+    const storyParts = splitSpotStory(spot.text, pref);
 
-    m.messages.push({
-      from: "sys",
-      text: `📍 「${spot.name}」でデートした！（好感度 +${delta} ／ ${giftName}を入手）`,
-      sysType: "good"
-    });
-    if (prevAff < 80 && m.affection >= 80) {
+    let happChoice = null;
+    let totalDelta = baseDelta;
+    let photoSaved = false;
+    let bagOpened = false;
+    let itemSaved = false;
+
+    function renderDateStep(step) {
+      const stepsTotal = 7;
+
+      // Step 0: 出発（電車ガタンゴトン）
+      if (step === 0) {
+        window.Sound.train();
+        const remark = buildTravelRemark(state.player.homeId, pref);
+        openOverlay(`
+          <div class="kami-stage">
+            <div class="kami-topbar">
+              <span>🚃 デート出発</span>
+              ${buildKamiStepsHtml(stepsTotal, 0)}
+            </div>
+            <div class="kami-visual train-rock">
+              ${window.Art.renderSceneArt("train", { className: "kami-visual-bg" })}
+              <div class="kami-telop">
+                <div class="kami-telop-sub">急行 47マッチ号</div>
+                <h2 class="kami-telop-title">${esc(pref.name)}へ向かっています…</h2>
+              </div>
+            </div>
+            <div class="kami-body">
+              <div class="kami-narration">
+                ガタンゴトン、ガタンゴトン……。<br>
+                <strong>${esc(remark)}</strong>
+              </div>
+              <div class="kami-narration" style="border-style:dashed;">
+                目的地：<strong>${esc(pref.name)}「${esc(spot.name)}」</strong>
+              </div>
+            </div>
+            <div class="kami-footer">
+              <button type="button" class="btn-primary" id="kami-next">到着する →</button>
+            </div>
+          </div>
+        `, false, true);
+        elOverlay.querySelector("#kami-next").onclick = () => {
+          window.Sound.tap();
+          renderDateStep(1);
+        };
+        return;
+      }
+
+      // Step 1: 到着（名所絵全幅＋キャラ下から登場＋旅番組テロップ）
+      if (step === 1) {
+        window.Sound.date();
+        openOverlay(`
+          <div class="kami-stage">
+            <div class="kami-topbar">
+              <span>📍 名所に到着！</span>
+              ${buildKamiStepsHtml(stepsTotal, 1)}
+            </div>
+            <div class="kami-visual">
+              ${window.Art.renderSpotArt(pref, spotIdx, { className: "kami-visual-bg" })}
+              <div class="kami-telop">
+                <div class="kami-telop-sub">${esc(pref.name)} 観光名所</div>
+                <h2 class="kami-telop-title">${esc(spot.name)}</h2>
+              </div>
+              ${window.Art.renderCharaArt(pref, { className: "kami-chara-rise", svgSize: 132, mood: "happy" })}
+            </div>
+            <div class="kami-body">
+              <div class="kami-speech">
+                <span class="kami-speech-name">${esc(pref.name)}</span>
+                <div>「${esc(ex.arrive || `よく来たね！ ここが自慢の${spot.name}だよ！`)}」</div>
+              </div>
+            </div>
+            <div class="kami-footer">
+              <button type="button" class="btn-primary" id="kami-next">いっしょに巡る →</button>
+            </div>
+          </div>
+        `, false, true);
+        elOverlay.querySelector("#kami-next").onclick = () => {
+          window.Sound.tap();
+          renderDateStep(2);
+        };
+        return;
+      }
+
+      // Step 2: デートの出来事（セリフと地の文を分けて見せる）
+      if (step === 2) {
+        openOverlay(`
+          <div class="kami-stage">
+            <div class="kami-topbar">
+              <span>📖 デートの出来事</span>
+              ${buildKamiStepsHtml(stepsTotal, 2)}
+            </div>
+            <div class="kami-visual">
+              ${window.Art.renderSpotArt(pref, spotIdx, { className: "kami-visual-bg" })}
+              ${window.Art.renderCharaArt(pref, { className: "kami-chara-rise", svgSize: 128, mood: "happy" })}
+            </div>
+            <div class="kami-body">
+              <div class="kami-narration">${esc(storyParts.narration)}</div>
+              <div class="kami-speech">
+                <span class="kami-speech-name">${esc(pref.name)}</span>
+                <div>「${esc(storyParts.speech)}」</div>
+              </div>
+            </div>
+            <div class="kami-footer">
+              <button type="button" class="btn-primary" id="kami-next">つぎへ →</button>
+            </div>
+          </div>
+        `, false, true);
+        elOverlay.querySelector("#kami-next").onclick = () => {
+          window.Sound.tap();
+          renderDateStep(3);
+        };
+        return;
+      }
+
+      // Step 3: ハプニング（2択）
+      if (step === 3) {
+        openOverlay(`
+          <div class="kami-stage">
+            <div class="kami-topbar">
+              <span>🌀 ハプニング発生！</span>
+              ${buildKamiStepsHtml(stepsTotal, 3)}
+            </div>
+            <div class="kami-visual">
+              ${window.Art.renderSpotArt(pref, spotIdx, { className: "kami-visual-bg" })}
+              ${window.Art.renderCharaArt(pref, { className: "kami-chara-rise", svgSize: 128, mood: happChoice ? "love" : "normal" })}
+            </div>
+            <div class="kami-body">
+              <div class="kami-narration">
+                <strong>🌀 ${esc(happening.text)}</strong>
+              </div>
+              ${happChoice ? `
+                <div class="kami-speech">
+                  <span class="kami-speech-name">${esc(pref.name)}（好感度 +${happChoice.delta}♥）</span>
+                  <div>${esc(happChoice.reaction)}</div>
+                </div>
+              ` : `
+                <div class="choice-list">
+                  ${happening.choices.map((c, idx) => `
+                    <button type="button" class="choice-btn" data-hchoice="${idx}">
+                      ${esc(c.label)}
+                    </button>
+                  `).join("")}
+                </div>
+              `}
+            </div>
+            ${happChoice ? `
+              <div class="kami-footer">
+                <button type="button" class="btn-primary" id="kami-next">記念写真をとる 📷</button>
+              </div>
+            ` : ""}
+          </div>
+        `, false, true);
+
+        if (!happChoice) {
+          elOverlay.querySelectorAll("[data-hchoice]").forEach((btn) => {
+            btn.onclick = () => {
+              const idx = Number(btn.dataset.hchoice);
+              happChoice = happening.choices[idx];
+              totalDelta = baseDelta + (happChoice ? happChoice.delta : 5);
+              window.Sound.good();
+              renderDateStep(3);
+            };
+          });
+        } else {
+          elOverlay.querySelector("#kami-next").onclick = () => renderDateStep(4);
+        }
+        return;
+      }
+
+      // Step 4: 記念写真（フラッシュ＋シャッター音＋ポラロイド＋アルバム保存）
+      if (step === 4) {
+        window.Sound.shutter();
+        if (!photoSaved) {
+          photoSaved = true;
+          addAlbumPhoto({
+            type: "date",
+            prefId: pref.id,
+            prefName: pref.name,
+            spotIdx,
+            spotName: spot.name,
+            dateLabel: dateStamp,
+            caption: `${pref.name}・${spot.name}にて`
+          });
+        }
+        openOverlay(`
+          <div class="kami-stage">
+            <div class="camera-flash"></div>
+            <div class="kami-topbar">
+              <span>📷 パシャ！ 記念写真</span>
+              ${buildKamiStepsHtml(stepsTotal, 4)}
+            </div>
+            <div class="kami-body" style="justify-content:center;">
+              <div class="polaroid-card">
+                <div class="polaroid-photo">
+                  ${window.Art.renderSpotArt(pref, spotIdx, { className: "polaroid-bg" })}
+                  ${window.Art.renderCharaArt(pref, { className: "polaroid-chara", svgSize: 78, mood: "love" })}
+                </div>
+                <div class="polaroid-caption">
+                  <span class="polaroid-place">${esc(spot.name)}</span>
+                  <span class="polaroid-date">${esc(dateStamp)}</span>
+                </div>
+              </div>
+              <div class="msg-sys-pill good">📷 アルバムに記念写真を保存しました！</div>
+            </div>
+            <div class="kami-footer">
+              <button type="button" class="btn-primary" id="kami-next">おみやげをもらう 🛍️</button>
+            </div>
+          </div>
+        `, false, true);
+        elOverlay.querySelector("#kami-next").onclick = () => {
+          window.Sound.tap();
+          renderDateStep(5);
+        };
+        return;
+      }
+
+      // Step 5: おみやげ（紙袋ガサゴソ→ポン！）
+      if (step === 5) {
+        if (!bagOpened) {
+          window.Sound.rustle();
+        } else {
+          window.Sound.pop();
+          if (!itemSaved) {
+            itemSaved = true;
+            state.inventory.push(newItem);
+          }
+        }
+
+        openOverlay(`
+          <div class="kami-stage">
+            <div class="kami-topbar">
+              <span>🛍️ おみやげをもらった！</span>
+              ${buildKamiStepsHtml(stepsTotal, 5)}
+            </div>
+            <div class="souvenir-stage">
+              ${!bagOpened ? `
+                <div class="kami-speech" style="width:100%;">
+                  <span class="kami-speech-name">${esc(pref.name)}</span>
+                  <div>「今日は楽しかったよ！ これ、うちの名産なんだけど持っていって！」</div>
+                </div>
+                <button type="button" class="paper-bag-btn" id="open-bag-btn" aria-label="紙袋をあける">
+                  <svg viewBox="0 0 140 150" width="136" height="146">
+                    <path d="M46 42 C46 18 94 18 94 42" fill="none" stroke="#2f3e6b" stroke-width="5" stroke-linecap="round"/>
+                    <rect x="24" y="40" width="96" height="98" rx="4" fill="#e3a83a" stroke="#2f3e6b" stroke-width="4"/>
+                    <rect x="20" y="36" width="96" height="98" rx="4" fill="#f6ecd9" stroke="#2f3e6b" stroke-width="4"/>
+                    <rect x="20" y="64" width="96" height="24" fill="#ef6a55"/>
+                    <text x="68" y="81" font-size="14" font-weight="900" fill="#f6ecd9" text-anchor="middle">ご当地土産</text>
+                    <circle cx="48" cy="50" r="4" fill="#2f3e6b"/>
+                    <circle cx="88" cy="50" r="4" fill="#2f3e6b"/>
+                  </svg>
+                </button>
+                <div class="msg-sys-pill">紙袋がガサゴソ揺れている…タップして開けよう！</div>
+              ` : `
+                <span class="chip gold">${esc(pref.name)}の名産品 GET！</span>
+                ${window.Art.renderItemArt(newItem, pref, { className: "souvenir-pop-box" })}
+                <h2 class="modal-title" style="margin:2px 0;">${esc(newItem.name)}</h2>
+                <div class="kami-speech" style="width:100%;text-align:left;">
+                  <span class="kami-speech-name">${esc(pref.name)}</span>
+                  <div>「${esc(ex.itemLine || `これおいしいよ！ 帰ってから食べてみてね！`)}」</div>
+                </div>
+              `}
+            </div>
+            <div class="kami-footer">
+              ${!bagOpened
+                ? `<button type="button" class="btn-primary" id="open-bag-cta">紙袋をあける 🛍️</button>`
+                : `<button type="button" class="btn-primary" id="kami-next">今日のデートまとめ →</button>`}
+            </div>
+          </div>
+        `, false, true);
+
+        if (!bagOpened) {
+          const openIt = () => {
+            bagOpened = true;
+            renderDateStep(5);
+          };
+          elOverlay.querySelector("#open-bag-btn").onclick = openIt;
+          elOverlay.querySelector("#open-bag-cta").onclick = openIt;
+        } else {
+          elOverlay.querySelector("#kami-next").onclick = () => {
+            window.Sound.tap();
+            renderDateStep(6);
+          };
+        }
+        return;
+      }
+
+      // Step 6: 今日のデートまとめ
+      const prevAff = m.affection;
+      m.affection = clamp(m.affection + totalDelta, 0, 100);
+      m.moodOverride = null;
       m.messages.push({
         from: "sys",
-        text: `💍 好感度80突破！${pref.name}にプロポーズできます！`,
+        text: `🚃 「${spot.name}」でデートした！（好感度 +${totalDelta} ／ ${newItem.name}を入手）`,
         sysType: "good"
       });
+      if (prevAff < 80 && m.affection >= 80) {
+        m.messages.push({
+          from: "sys",
+          text: `💍 好感度80突破！${pref.name}にプロポーズできます！`,
+          sysType: "good"
+        });
+      }
+      saveState();
+
+      openOverlay(`
+        <div class="kami-stage">
+          <div class="kami-topbar">
+            <span>📒 今日のデートまとめ</span>
+            ${buildKamiStepsHtml(stepsTotal, 6)}
+          </div>
+          <div class="kami-body">
+            <div class="polaroid-card" style="max-width:240px;">
+              <div class="polaroid-photo">
+                ${window.Art.renderSpotArt(pref, spotIdx, { className: "polaroid-bg" })}
+                ${window.Art.renderCharaArt(pref, { className: "polaroid-chara", svgSize: 68, mood: "love" })}
+              </div>
+              <div class="polaroid-caption">
+                <span class="polaroid-place">${esc(spot.name)}</span>
+                <span class="polaroid-date">${esc(dateStamp)}</span>
+              </div>
+            </div>
+
+            <div class="panel-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div>
+                <div style="font-size:11px;font-weight:900;color:var(--indigo-sub);">好感度の変化</div>
+                <div style="font-size:18px;font-weight:900;color:var(--coral);">♥ +${totalDelta}（現在 ${m.affection}）</div>
+              </div>
+              <span class="chip coral">${esc(getRelationStage(m.affection))}</span>
+            </div>
+
+            <div class="panel-card" style="display:flex;align-items:center;gap:10px;">
+              ${window.Art.renderItemArt(newItem, pref, { className: "shelf-item-art" })}
+              <div>
+                <span class="chip gold">おみやげ袋に追加</span>
+                <div style="font-size:15px;font-weight:900;margin-top:4px;">${esc(newItem.name)}</div>
+                <div style="font-size:11px;font-weight:800;color:var(--indigo-sub);">${esc(pref.name)}の名産品</div>
+              </div>
+            </div>
+          </div>
+          <div class="kami-footer">
+            <button type="button" class="btn-primary" id="date-finish-btn">楽しかった！（デート終了）</button>
+          </div>
+        </div>
+      `, false, true);
+
+      elOverlay.querySelector("#date-finish-btn").onclick = () => {
+        window.Sound.tap();
+        closeOverlay();
+        render();
+        maybeTriggerJealousy(pref.id, false);
+      };
     }
 
-    window.Sound.date();
-    saveState();
-    render();
-
-    openOverlay(`
-      <div class="modal-card match-modal">
-        <div class="modal-kicker">📍 デート記録（${esc(pref.name)}）</div>
-        <h2 class="modal-title">${esc(spot.name)}</h2>
-        <div class="modal-avatars">
-          ${window.Avatar.renderPrefAvatar(pref, { size: 84, mood: m.affection >= 70 ? "love" : "happy" })}
-        </div>
-        <div class="story-box">${esc(spot.text)}</div>
-        <div class="quote-box" style="text-align:left;font-size:12px;">
-          🌀 ハプニング：${esc(happText)}
-        </div>
-        <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <span class="chip coral">♥ 好感度 +${delta}（現在 ${m.affection}）</span>
-          <span class="chip gold">🎁 名産品「${esc(giftName)}」GET！</span>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn-primary" id="date-modal-ok">楽しかった！</button>
-        </div>
-      </div>
-    `);
-
-    elOverlay.querySelector("#date-modal-ok").onclick = () => {
-      window.Sound.tap();
-      closeOverlay();
-      maybeTriggerJealousy(pref.id, false);
-    };
+    renderDateStep(0);
   }
 
+  // ---------- おみやげを渡す演出（飛んでいく → リアクション） ----------
   function givePresent(pref, m, uid) {
     const idx = state.inventory.findIndex((it) => it.uid === uid);
     if (idx < 0) return;
     const item = state.inventory.splice(idx, 1)[0];
+    const ownerPref = PREF_MAP[item.fromId] || null;
 
     const rivals = getRivals(pref);
     const isRivalGift = rivals.includes(item.fromId) || rivals.some((rid) => PREF_MAP[rid] && PREF_MAP[rid].products.includes(item.name));
@@ -2108,38 +2795,34 @@
     let reaction = "";
     let delta = 8;
     let mood = "happy";
-    let cardClass = "match-modal";
+    let stageClass = "";
+    let fxHtml = "";
 
     if (isRivalGift) {
-      title = "大炎上！！🔥";
+      title = "大炎上！！ 🔥";
       reaction = `「……ちょっと待って。よりによって${item.fromName}の『${item.name}』を私に渡すの！？ 信じられない！」`;
       delta = -20;
       mood = "pout";
-      cardClass = "jealousy-modal";
+      stageClass = "flame-mode";
       m.moodOverride = "pout";
-      window.Sound.bad();
-      triggerShake();
     } else if (isOwnGift) {
       title = "……それ、うちのやつ";
       reaction = `「えっと、ありがとう…でも『${item.name}』って、思いっきりうちの名産なんだけどな…」`;
       delta = 2;
       mood = "normal";
-      cardClass = "";
-      window.Sound.miss();
     } else if (isFavGift) {
-      title = "大好物で大喜び！💖";
+      title = "大好物で大喜び！ ♥";
       reaction = `「うそっ、${item.name}！？ 私の大好物なの覚えててくれたの！？ めっちゃ嬉しい！！」`;
       delta = 18;
       mood = "love";
       m.moodOverride = null;
-      window.Sound.match();
+      fxHtml = buildHeartSprayHtml();
     } else {
-      title = "プレゼント大成功！🎁";
+      title = "プレゼント大成功！ 🎁";
       reaction = `「わあ、${item.fromName}の『${item.name}』だ！ わざわざありがとう、大切に食べるね！」`;
       delta = 8;
       mood = "happy";
       m.moodOverride = null;
-      window.Sound.good();
     }
 
     m.affection = clamp(m.affection + delta, 0, 100);
@@ -2148,35 +2831,72 @@
       text: `🎁 「${item.name}」をプレゼント → ${title}（好感度 ${delta >= 0 ? `+${delta}` : delta}）`,
       sysType: delta < 0 ? "danger" : "good"
     });
-
     saveState();
-    render();
 
+    // Phase 1: 飛んでいく演出
+    window.Sound.pop();
     openOverlay(`
-      <div class="modal-card ${cardClass}">
-        <div class="modal-kicker">🎁 プレゼント結果</div>
-        <h2 class="modal-title">${esc(title)}</h2>
-        <div class="modal-avatars">
-          ${window.Avatar.renderPrefAvatar(pref, { size: 84, mood })}
+      <div class="kami-stage">
+        <div class="kami-topbar">
+          <span>🎁 おみやげを渡す</span>
+          <span>${esc(item.name)} → ${esc(pref.name)}</span>
         </div>
-        <div class="quote-box">${esc(reaction)}</div>
-        <div style="margin-bottom:6px;">
-          <span class="chip ${delta >= 0 ? "coral" : "danger"}">
-            ♥ 好感度 ${delta >= 0 ? `+${delta}` : delta}（現在 ${m.affection}）
-          </span>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn-primary" id="gift-ok-btn">とじる</button>
+        <div class="kami-body" style="justify-content:center;">
+          <div class="gift-fly-arena">
+            ${window.Art.renderItemArt(item, ownerPref, { className: "gift-fly-item" })}
+            ${window.Art.renderCharaArt(pref, { className: "gift-target-chara", svgSize: 102, mood: "normal" })}
+          </div>
+          <div class="msg-sys-pill">「${esc(item.name)}」が ${esc(pref.name)} のもとへ飛んでいく…！</div>
         </div>
       </div>
-    `);
-    elOverlay.querySelector("#gift-ok-btn").onclick = () => {
-      window.Sound.tap();
-      closeOverlay();
-    };
+    `, false, true);
+
+    // Phase 2: 相手のリアクション
+    setTimeout(() => {
+      if (isRivalGift) {
+        window.Sound.bad();
+        triggerShake();
+      } else if (isFavGift) {
+        window.Sound.match();
+      } else if (isOwnGift) {
+        window.Sound.miss();
+      } else {
+        window.Sound.good();
+      }
+
+      openOverlay(`
+        <div class="kami-stage ${stageClass}">
+          ${fxHtml}
+          <div class="kami-topbar">
+            <span>🎁 プレゼントの反応</span>
+            <span>♥ ${delta >= 0 ? `+${delta}` : delta}（現在 ${m.affection}）</span>
+          </div>
+          <div class="souvenir-stage">
+            <span class="chip ${delta >= 0 ? "gold" : "danger"}">${esc(title)}</span>
+            ${window.Art.renderCharaArt(pref, { className: "modal-chara-art", svgSize: 96, mood })}
+            <div class="kami-speech" style="width:100%;text-align:left;">
+              <span class="kami-speech-name">${esc(pref.name)}</span>
+              <div>${esc(reaction)}</div>
+            </div>
+            <div class="chip ${delta >= 0 ? "coral" : "danger"}">
+              ♥ 好感度 ${delta >= 0 ? `+${delta}` : delta}（現在 ${m.affection}）
+            </div>
+          </div>
+          <div class="kami-footer">
+            <button type="button" class="btn-primary" id="gift-done-btn">とじる</button>
+          </div>
+        </div>
+      `, false, true);
+
+      elOverlay.querySelector("#gift-done-btn").onclick = () => {
+        window.Sound.tap();
+        closeOverlay();
+        render();
+      };
+    }, 640);
   }
 
-  // ---------- 6. やきもちイベント ----------
+  // ---------- やきもちイベント ----------
   function maybeTriggerJealousy(targetPrefId, force) {
     if (state.finished) return false;
     const targetPref = PREF_MAP[targetPrefId];
@@ -2185,18 +2905,13 @@
     const allOtherMatches = Object.values(state.matches).filter((m) => m.id !== targetPrefId);
     if (!allOtherMatches.length) return false;
 
-    // 隣県同士で、かつ向こうも好感度25以上ならやきもち発動候補
     let neighborMatches = allOtherMatches.filter((m) => {
       const p = PREF_MAP[m.id];
       const isNeighbor = p.neighbors.includes(targetPrefId) || targetPref.neighbors.includes(p.id);
       return isNeighbor && (force || m.affection >= 25);
     });
 
-    // デバッグ強制発生時は隣県がいなくても別のマッチ相手で発火できるようにする
-    if (force && !neighborMatches.length) {
-      neighborMatches = allOtherMatches;
-    }
-
+    if (force && !neighborMatches.length) neighborMatches = allOtherMatches;
     if (!neighborMatches.length) return false;
     if (!force && (state.jealousyCountToday >= 1 || Math.random() > 0.42)) return false;
 
@@ -2211,10 +2926,10 @@
 
     openOverlay(`
       <div class="modal-card jealousy-modal">
-        <div class="modal-kicker" style="background:var(--danger-soft);color:#b72838;">⚡ 隣県やきもちイベント！</div>
+        <div class="modal-kicker" style="background:var(--coral);color:var(--paper-light);">⚡ 隣県やきもちイベント！</div>
         <h2 class="modal-title">${esc(jealousPref.name)}が気づいた！</h2>
         <div class="modal-avatars">
-          ${window.Avatar.renderPrefAvatar(jealousPref, { size: 84, mood: "pout" })}
+          ${window.Art.renderCharaArt(jealousPref, { className: "modal-chara-art", svgSize: 82, mood: "pout" })}
         </div>
         <div class="quote-box">
           「ねえ${esc(getCallName(jealousMatch))}、さっき${esc(targetPref.name)}と仲良くしてたでしょ？ 隣県なんだから丸見えなんだけど！」
@@ -2229,9 +2944,7 @@
 
     const resolve = (dSelf, dTarget, msg) => {
       jealousMatch.affection = clamp(jealousMatch.affection + dSelf, 0, 100);
-      if (targetMatch && dTarget) {
-        targetMatch.affection = clamp(targetMatch.affection + dTarget, 0, 100);
-      }
+      if (targetMatch && dTarget) targetMatch.affection = clamp(targetMatch.affection + dTarget, 0, 100);
       if (dSelf > 0) {
         jealousMatch.moodOverride = null;
         window.Sound.good();
@@ -2259,7 +2972,7 @@
     return true;
   }
 
-  // ---------- 7. プロポーズ・結婚・独身エンディング ----------
+  // ---------- 7. プロポーズ・全画面結婚式7ステップ・失敗演出 ----------
   function calcProposeRate(pref, m) {
     let compat = 0;
     if (likesMatches(pref, state.player.favType)) compat += 0.12;
@@ -2279,16 +2992,16 @@
     const m = state.matches[pref.id];
     if (!m) return;
     const rate = calcProposeRate(pref, m);
-    const hint = rate >= 0.8 ? "かなり脈あり！✨" : (rate >= 0.55 ? "いい勝負かも…！" : "大逆転にかけてみる？");
+    const hint = rate >= 0.8 ? "かなり脈あり！" : (rate >= 0.55 ? "いい勝負かも…！" : "大逆転にかけてみる？");
 
     openOverlay(`
       <div class="modal-card marriage-modal">
-        <div class="modal-kicker">💍 プロポーズ</div>
+        <div class="modal-kicker" style="background:var(--coral);color:var(--paper-light);">💍 プロポーズ</div>
         <h2 class="modal-title">${esc(pref.name)}に<br>プロポーズしますか？</h2>
         <div class="modal-avatars">
-          ${window.Avatar.renderPlayerAvatar(state.player.name, 70)}
+          ${window.Avatar.renderPlayerAvatar(state.player.name, 74)}
           <span class="modal-heart-bridge">💍</span>
-          ${window.Avatar.renderPrefAvatar(pref, { size: 78, mood: window.Avatar.moodFromAffection(m.affection) })}
+          ${window.Art.renderCharaArt(pref, { className: "modal-chara-art", svgSize: 80, mood: window.Avatar.moodFromAffection(m.affection) })}
         </div>
         <p class="modal-sub">
           現在の好感度：<strong>♥ ${m.affection}</strong> ／ 雰囲気：<strong>${hint}</strong><br>
@@ -2309,19 +3022,23 @@
   }
 
   function executePropose(pref, m, rate) {
-    const success = Math.random() <= rate;
+    let success = Math.random() <= rate;
+    if (debugForceOutcome === "win") success = true;
+    else if (debugForceOutcome === "lose") success = false;
+
     if (success) {
+      const weddingDate = `Day ${state.day} · ${formatTodayStamp()}`;
       markZukan(pref.id, "married", {
         met: true,
         partnerName: state.player.name,
-        marriedDay: state.day
+        marriedDay: state.day,
+        weddingDate
       });
       state.finished = { type: "married", prefId: pref.id };
       saveState();
       render();
-      showMarriageEnding(pref);
+      startWeddingSequence(pref, weddingDate);
     } else {
-      window.Sound.sad();
       markZukan(pref.id, "rejected", { met: true });
       m.affection = clamp(m.affection - 10, 0, 100);
       m.moodOverride = "pout";
@@ -2332,70 +3049,355 @@
       });
       saveState();
       render();
-
-      openOverlay(`
-        <div class="modal-card single-modal">
-          <div class="modal-kicker" style="background:#ece8f0;color:#5a5263;">💔 プロポーズ失敗…</div>
-          <h2 class="modal-title">${esc(pref.name)}に<br>ふられてしまった</h2>
-          <div class="modal-avatars">
-            ${window.Avatar.renderPrefAvatar(pref, { size: 84, mood: "pout" })}
-          </div>
-          <div class="quote-box">「${esc(pref.no)}」</div>
-          <p class="modal-sub">
-            図鑑に「ふられた」が記録されました。<br>
-            まだ諦めずに好感度を上げるか、他県とのご縁を探そう！
-          </p>
-          <div class="modal-actions">
-            <button type="button" class="btn-primary" id="reject-ok">前を向いて続ける</button>
-          </div>
-        </div>
-      `);
-      elOverlay.querySelector("#reject-ok").onclick = () => {
-        window.Sound.tap();
-        closeOverlay();
-      };
+      showProposalRejectionSequence(pref);
     }
   }
 
-  function showMarriageEnding(pref, fromZukan = false) {
-    if (!fromZukan) window.Sound.fanfare();
-    const rec = zukan[pref.id] || {};
-    const partnerName = fromZukan ? (rec.partnerName || state.player.name || "あなた") : state.player.name;
+  function pickOtherPrefecturesForGuests(excludeId, count) {
+    const matchedIds = Object.keys(state.matches).filter((id) => id !== excludeId);
+    const targetPref = PREF_MAP[excludeId];
+    const neighborIds = targetPref ? targetPref.neighbors.filter((id) => id !== excludeId && PREF_MAP[id]) : [];
+    const seen = new Set();
+    const list = [];
+    matchedIds.concat(neighborIds).forEach((id) => {
+      if (!seen.has(id) && PREF_MAP[id]) {
+        seen.add(id);
+        list.push(PREF_MAP[id]);
+      }
+    });
+    const rest = shuffle(PREFS.filter((p) => p.id !== excludeId && !seen.has(p.id)));
+    return list.concat(rest).slice(0, count);
+  }
 
-    openOverlay(`
-      ${buildParticlesHtml("confetti")}
-      <div class="modal-card marriage-modal">
-        <div class="modal-kicker" style="background:var(--gold-soft);color:#936200;">🎊 HAPPY WEDDING 🎊</div>
-        <h2 class="modal-title">${esc(partnerName)} ＆ ${esc(pref.name)}<br>結婚しました！</h2>
-        <div class="modal-avatars">
-          ${window.Avatar.renderPlayerAvatar(partnerName, 74)}
-          <span class="modal-heart-bridge">💍</span>
-          ${window.Avatar.renderPrefAvatar(pref, { size: 82, mood: "love" })}
-        </div>
-        <div class="quote-box">「${esc(pref.yes)}」</div>
-        <div class="story-box">${esc(pref.ending)}</div>
-        <div style="font-size:15px;font-weight:900;color:var(--coral-deep);margin:4px 0 10px;">
-          ✨ 末永くお幸せに ✨
-        </div>
-        <div class="modal-actions">
-          ${fromZukan ? `
-            <button type="button" class="btn-primary" id="end-close">図鑑にもどる</button>
-          ` : `
-            <button type="button" class="btn-primary" id="end-zukan">📖 図鑑を見る</button>
-            <button type="button" class="btn-secondary" id="end-newlife">🌱 新しい人生をはじめる</button>
-          `}
-        </div>
-      </div>
-    `, fromZukan);
+  // 全画面の結婚式シーケンス（7ステップ）
+  function startWeddingSequence(pref, weddingDate) {
+    const partnerName = state.player.name || "あなた";
+    const ex = getPrefExtra(pref.id);
+    const venueType = ex.wedding === "shrine" ? "shrine" : "chapel";
+    const venueLabel = venueType === "shrine" ? `${pref.name} 伝統の神前式` : `${pref.name} 丘の上のチャペル`;
+    const telegramGuests = pickOtherPrefecturesForGuests(pref.id, 3);
+    let ringFitted = false;
+    let photoSaved = false;
 
-    if (fromZukan) {
-      elOverlay.querySelector("#end-close").onclick = () => closeOverlay();
-    } else {
+    window.Sound.fanfare();
+
+    function renderWeddingStep(step) {
+      const total = 7;
+
+      // 1. 招待状
+      if (step === 0) {
+        openOverlay(`
+          <div class="kami-stage">
+            <div class="kami-topbar">
+              <span>💌 結婚式 招待状</span>
+              ${buildKamiStepsHtml(total, 0)}
+            </div>
+            <div class="kami-visual" style="flex:0 0 36%;min-height:155px;">
+              ${window.Art.renderSceneArt("letter", { className: "kami-visual-bg" })}
+            </div>
+            <div class="kami-body">
+              <div class="invite-card">
+                <div class="invite-seal">💍</div>
+                <div style="font-size:11px;font-weight:900;letter-spacing:0.14em;color:var(--coral);">WEDDING INVITATION</div>
+                <h2 class="modal-title" style="margin:6px 0;">${esc(partnerName)} ＆ ${esc(pref.name)}</h2>
+                <p class="modal-sub" style="margin:4px 0 8px;">
+                  このたび私どもは結婚する運びとなりました。<br>
+                  ささやかではございますが挙式を執り行います。
+                </p>
+                <div class="chip gold">挙式日：${esc(weddingDate)}</div>
+                <div style="font-size:11.5px;font-weight:900;margin-top:6px;">式場：${esc(venueLabel)}</div>
+              </div>
+            </div>
+            <div class="kami-footer">
+              <button type="button" class="btn-primary" id="wed-next">式場へむかう →</button>
+            </div>
+          </div>
+        `, false, true);
+        elOverlay.querySelector("#wed-next").onclick = () => {
+          window.Sound.tap();
+          renderWeddingStep(1);
+        };
+        return;
+      }
+
+      // 2. 式場（チャペル or 神前式）
+      if (step === 1) {
+        openOverlay(`
+          <div class="kami-stage">
+            <div class="kami-topbar">
+              <span>${venueType === "shrine" ? "⛩️ 神前式" : "⛪ チャペル挙式"}</span>
+              ${buildKamiStepsHtml(total, 1)}
+            </div>
+            <div class="kami-visual" style="flex:0 0 54%;min-height:240px;">
+              ${window.Art.renderSceneArt(venueType, { className: "kami-visual-bg" })}
+              <div class="kami-telop">
+                <div class="kami-telop-sub">挙式会場</div>
+                <h2 class="kami-telop-title">${esc(venueLabel)}</h2>
+              </div>
+              <div class="wedding-couple-row">
+                ${window.Avatar.renderPlayerAvatar(partnerName, 92)}
+                <span class="wedding-ring-bridge">♥</span>
+                ${window.Art.renderCharaArt(pref, { className: "wedding-couple-art", svgSize: 96, mood: "love" })}
+              </div>
+            </div>
+            <div class="kami-body">
+              <div class="kami-narration">
+                ${venueType === "shrine"
+                  ? `厳かな雅楽の音色が響く境内。${partnerName}と${pref.name}は肩を並べて神前に進み出た。`
+                  : `やわらかな光が差し込むチャペル。${partnerName}と${pref.name}は祝福の拍手の中、祭壇の前に並んだ。`}
+              </div>
+            </div>
+            <div class="kami-footer">
+              <button type="button" class="btn-primary" id="wed-next">誓いの言葉をきく →</button>
+            </div>
+          </div>
+        `, false, true);
+        elOverlay.querySelector("#wed-next").onclick = () => {
+          window.Sound.tap();
+          renderWeddingStep(2);
+        };
+        return;
+      }
+
+      // 3. 誓いの言葉（yes セリフ）
+      if (step === 2) {
+        openOverlay(`
+          <div class="kami-stage">
+            <div class="kami-topbar">
+              <span>💐 誓いの言葉</span>
+              ${buildKamiStepsHtml(total, 2)}
+            </div>
+            <div class="kami-visual">
+              ${window.Art.renderSceneArt(venueType, { className: "kami-visual-bg" })}
+              ${window.Art.renderCharaArt(pref, { className: "kami-chara-rise", svgSize: 138, mood: "love" })}
+            </div>
+            <div class="kami-body">
+              <div class="kami-speech">
+                <span class="kami-speech-name">${esc(pref.name)}の誓い</span>
+                <div>「${esc(pref.yes)}」</div>
+              </div>
+            </div>
+            <div class="kami-footer">
+              <button type="button" class="btn-primary" id="wed-next">指輪の交換へ 💍</button>
+            </div>
+          </div>
+        `, false, true);
+        elOverlay.querySelector("#wed-next").onclick = () => {
+          window.Sound.tap();
+          renderWeddingStep(3);
+        };
+        return;
+      }
+
+      // 4. 指輪の交換（タップまたはドラッグではめる）
+      if (step === 3) {
+        openOverlay(`
+          <div class="kami-stage">
+            ${ringFitted ? buildParticlesHtml("confetti") : ""}
+            <div class="kami-topbar">
+              <span>💍 指輪の交換</span>
+              ${buildKamiStepsHtml(total, 3)}
+            </div>
+            <div class="kami-body" style="justify-content:center;">
+              <div class="ring-exchange-box">
+                <div style="font-size:13px;font-weight:900;color:var(--indigo);">
+                  ${ringFitted
+                    ? `${esc(pref.name)}の薬指に指輪がぴったりはまった！`
+                    : `指輪をタップ（または右の指へなぞって）はめよう！`}
+                </div>
+                <div class="ring-track" id="ring-track">
+                  ${ringFitted
+                    ? `<div style="font-size:12px;font-weight:900;color:var(--green-dark);">誓い成立 ●</div>`
+                    : `<button type="button" class="ring-draggable" id="ring-btn" aria-label="指輪をはめる">💍</button>`}
+                  <div style="font-size:13px;font-weight:900;color:var(--indigo-sub);">→ → →</div>
+                  <button type="button" class="ring-target-slot ${ringFitted ? "fitted" : ""}" id="ring-slot" aria-label="薬指">
+                    ${ringFitted ? "💍" : "薬指"}
+                  </button>
+                </div>
+                ${ringFitted
+                  ? `<div class="ring-stamped-banner">◎ 指輪交換 完了！ ◎</div>`
+                  : `<div style="font-size:11px;font-weight:800;color:var(--indigo-sub);">※ 💍ボタンをタップでも装着できます</div>`}
+              </div>
+            </div>
+            <div class="kami-footer">
+              <button type="button" class="btn-primary" id="wed-next" ${ringFitted ? "" : "disabled"}>披露宴へすすむ →</button>
+            </div>
+          </div>
+        `, false, true);
+
+        const completeRing = () => {
+          if (ringFitted) return;
+          ringFitted = true;
+          window.Sound.ring();
+          renderWeddingStep(3);
+        };
+
+        if (!ringFitted) {
+          const ringBtn = elOverlay.querySelector("#ring-btn");
+          const slotBtn = elOverlay.querySelector("#ring-slot");
+          const track = elOverlay.querySelector("#ring-track");
+          let startX = 0;
+          let dragged = false;
+
+          ringBtn.addEventListener("pointerdown", (e) => {
+            startX = e.clientX;
+            dragged = false;
+            try { ringBtn.setPointerCapture(e.pointerId); } catch (_) {}
+          });
+          ringBtn.addEventListener("pointermove", (e) => {
+            if (!startX) return;
+            const dx = clamp(e.clientX - startX, 0, 190);
+            if (dx > 8) dragged = true;
+            ringBtn.style.transform = `translateX(${dx}px)`;
+            if (dx > 120) {
+              startX = 0;
+              completeRing();
+            }
+          });
+          ringBtn.addEventListener("pointerup", () => {
+            if (!dragged) completeRing();
+            else ringBtn.style.transform = "";
+            startX = 0;
+          });
+          slotBtn.onclick = completeRing;
+          track.onclick = (e) => {
+            if (e.target === track) completeRing();
+          };
+        } else {
+          elOverlay.querySelector("#wed-next").onclick = () => {
+            window.Sound.tap();
+            renderWeddingStep(4);
+          };
+        }
+        return;
+      }
+
+      // 5. 披露宴（ほかの県からの祝電3通）
+      if (step === 4) {
+        openOverlay(`
+          <div class="kami-stage">
+            <div class="kami-topbar">
+              <span>🥂 披露宴・祝電披露</span>
+              ${buildKamiStepsHtml(total, 4)}
+            </div>
+            <div class="kami-visual" style="flex:0 0 32%;min-height:140px;">
+              ${window.Art.renderSceneArt("reception", { className: "kami-visual-bg" })}
+              <div class="kami-telop">
+                <div class="kami-telop-sub">全国から届いたお祝いメッセージ</div>
+                <h2 class="kami-telop-title">祝電のご披露</h2>
+              </div>
+            </div>
+            <div class="kami-body">
+              <div class="telegram-list">
+                ${telegramGuests.map((gp) => {
+                  const gex = getPrefExtra(gp.id);
+                  return `
+                    <div class="telegram-slip">
+                      ${window.Art.renderCharaArt(gp, { className: "telegram-art", svgSize: 42, mood: "happy" })}
+                      <div>
+                        <div class="telegram-from">【祝電】${esc(gp.name)}より</div>
+                        <div class="telegram-text">「${esc(gex.telegram || "ご結婚おめでとう！ 末永くお幸せに！")}」</div>
+                      </div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            </div>
+            <div class="kami-footer">
+              <button type="button" class="btn-primary" id="wed-next">結婚写真をとる 📷</button>
+            </div>
+          </div>
+        `, false, true);
+        elOverlay.querySelector("#wed-next").onclick = () => renderWeddingStep(5);
+        return;
+      }
+
+      // 6. 結婚写真（額入り・アルバムと図鑑に保存）
+      if (step === 5) {
+        window.Sound.shutter();
+        if (!photoSaved) {
+          photoSaved = true;
+          addAlbumPhoto({
+            type: "wedding",
+            prefId: pref.id,
+            prefName: pref.name,
+            partnerName,
+            dateLabel: weddingDate,
+            caption: `${partnerName} ＆ ${pref.name} 結婚記念`
+          });
+        }
+        openOverlay(`
+          <div class="kami-stage">
+            <div class="camera-flash"></div>
+            ${buildParticlesHtml("confetti")}
+            <div class="kami-topbar">
+              <span>🖼️ 額入り結婚写真</span>
+              ${buildKamiStepsHtml(total, 5)}
+            </div>
+            <div class="kami-body" style="justify-content:center;">
+              <div class="wedding-frame">
+                <div class="wedding-frame-banner">HAPPY WEDDING</div>
+                <div class="wedding-frame-portraits">
+                  ${window.Avatar.renderPlayerAvatar(partnerName, 84)}
+                  <span class="modal-heart-bridge">💍</span>
+                  ${window.Art.renderCharaArt(pref, { className: "wedding-frame-art", svgSize: 84, mood: "love" })}
+                </div>
+                <div class="wedding-frame-names">${esc(partnerName)} ＆ ${esc(pref.name)}</div>
+                <div class="wedding-frame-date">${esc(weddingDate)}</div>
+              </div>
+              <div class="msg-sys-pill good">🖼️ 図鑑とアルバムに結婚写真を保存しました！</div>
+            </div>
+            <div class="kami-footer">
+              <button type="button" class="btn-primary" id="wed-next">新婚生活の日記を読む →</button>
+            </div>
+          </div>
+        `, false, true);
+        elOverlay.querySelector("#wed-next").onclick = () => {
+          window.Sound.tap();
+          renderWeddingStep(6);
+        };
+        return;
+      }
+
+      // 7. 新婚生活（scene/home の上で日記風）
+      openOverlay(`
+        <div class="kami-stage">
+          <div class="kami-topbar">
+            <span>🏡 新婚生活の記録</span>
+            ${buildKamiStepsHtml(total, 6)}
+          </div>
+          <div class="kami-visual" style="flex:0 0 36%;min-height:152px;">
+            ${window.Art.renderSceneArt("home", { className: "kami-visual-bg" })}
+            <div class="kami-telop">
+              <div class="kami-telop-sub">末永くお幸せに</div>
+              <h2 class="kami-telop-title">${esc(partnerName)} ＆ ${esc(pref.name)}の新生活</h2>
+            </div>
+          </div>
+          <div class="kami-body">
+            <div class="diary-page">
+              <h3 class="diary-heading">新婚日記 — ${esc(weddingDate)}</h3>
+              <p class="diary-text">${esc(pref.ending)}</p>
+            </div>
+          </div>
+          <div class="kami-footer">
+            <button type="button" class="btn-primary" id="end-zukan">📖 図鑑・アルバムを見る</button>
+            <button type="button" class="btn-secondary" id="end-home">🏠 ホームに戻る（新婚バナー）</button>
+            <button type="button" class="btn-ghost" id="end-newlife">🌱 新しい人生をはじめる</button>
+          </div>
+        </div>
+      `, false, true);
+
       elOverlay.querySelector("#end-zukan").onclick = () => {
         window.Sound.tap();
         closeOverlay();
         state.tab = "zukan";
+        state.zukanSubTab = "album";
         saveState();
+        render();
+      };
+      elOverlay.querySelector("#end-home").onclick = () => {
+        window.Sound.tap();
+        closeOverlay();
         render();
       };
       elOverlay.querySelector("#end-newlife").onclick = () => {
@@ -2404,6 +3406,88 @@
         resetPlaythrough();
       };
     }
+
+    renderWeddingStep(0);
+  }
+
+  // プロポーズ断られたときの全画面演出（暗転・背を向けて去る・他県からの慰め）
+  function showProposalRejectionSequence(pref) {
+    window.Sound.sad();
+    const comforters = pickOtherPrefecturesForGuests(pref.id, 3);
+
+    openOverlay(`
+      <div class="kami-stage dark-mode">
+        <div class="kami-topbar" style="background:var(--indigo-deep);border-bottom-color:var(--coral);">
+          <span>💔 プロポーズ失敗…</span>
+          <span>図鑑に記録</span>
+        </div>
+        <div class="kami-visual" style="flex:0 0 38%;min-height:168px;border-bottom-color:var(--paper);">
+          ${window.Art.renderSceneArt("night", { className: "kami-visual-bg" })}
+          ${window.Art.renderCharaArt(pref, { className: "reject-stage-chara", svgSize: 112, mood: "pout" })}
+        </div>
+        <div class="kami-body">
+          <div class="kami-speech" style="border-left-color:var(--indigo);">
+            <span class="kami-speech-name">${esc(pref.name)}</span>
+            <div>「${esc(pref.no)}」</div>
+          </div>
+
+          <div style="font-size:11.5px;font-weight:900;color:var(--mustard);margin-top:2px;">
+            📩 ほかの都道府県から慰めのメッセージが届いた…
+          </div>
+
+          ${comforters.map((cp) => {
+            const cex = getPrefExtra(cp.id);
+            return `
+              <div class="comfort-card">
+                ${window.Art.renderCharaArt(cp, { className: "telegram-art", svgSize: 40, mood: "happy" })}
+                <div>
+                  <div class="telegram-from">${esc(cp.name)}より</div>
+                  <div class="telegram-text">「${esc(cex.comfort || "どんまい！ またきっと良いご縁があるよ！")}」</div>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+        <div class="kami-footer">
+          <button type="button" class="btn-primary" id="reject-ok-btn">前を向いて続ける</button>
+        </div>
+      </div>
+    `, false, true);
+
+    elOverlay.querySelector("#reject-ok-btn").onclick = () => {
+      window.Sound.tap();
+      closeOverlay();
+    };
+  }
+
+  // 図鑑・新婚バナーから結婚写真と日記を再読するモーダル
+  function showMarriageRecordModal(pref) {
+    const rec = zukan[pref.id] || {};
+    const partnerName = rec.partnerName || state.player.name || "あなた";
+    const dateStr = rec.weddingDate || (rec.marriedDay ? `Day ${rec.marriedDay}` : "結婚記念");
+
+    openOverlay(`
+      <div class="modal-card marriage-modal">
+        <div class="modal-kicker" style="background:var(--coral);color:var(--paper-light);">💍 結婚記録</div>
+        <div class="wedding-frame" style="margin:6px auto 10px;">
+          <div class="wedding-frame-banner">HAPPY WEDDING</div>
+          <div class="wedding-frame-portraits">
+            ${window.Avatar.renderPlayerAvatar(partnerName, 74)}
+            <span class="modal-heart-bridge">💍</span>
+            ${window.Art.renderCharaArt(pref, { className: "wedding-frame-art", svgSize: 74, mood: "love" })}
+          </div>
+          <div class="wedding-frame-names">${esc(partnerName)} ＆ ${esc(pref.name)}</div>
+          <div class="wedding-frame-date">${esc(dateStr)}</div>
+        </div>
+        <div class="quote-box">「${esc(pref.yes)}」</div>
+        <div class="story-box">${esc(pref.ending)}</div>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="mar-rec-close">とじる</button>
+        </div>
+      </div>
+    `, true);
+
+    elOverlay.querySelector("#mar-rec-close").onclick = () => closeOverlay();
   }
 
   function showSingleEnding() {
@@ -2411,23 +3495,20 @@
     zukan.__singleEndings = Number(zukan.__singleEndings || 0) + 1;
     saveZukan();
     const se = COMMON.singleEnding;
-    // 出会った県・マッチした県から最大4県選んで「いい人止まり」コメントを並べる
     const pool = PREFS.filter((p) => state.matches[p.id] || (zukan[p.id] && zukan[p.id].met));
     const speakers = shuffle(pool.length ? pool : PREFS).slice(0, Math.min(4, PREFS.length));
 
     openOverlay(`
-      <div class="modal-card single-modal">
-        <div class="modal-kicker" style="background:#ece8f0;color:#5a5263;">🌙 30日経過 — 独身エンディング</div>
+      <div class="modal-card">
+        <div class="modal-kicker">🌙 30日経過 — 独身エンディング</div>
         <h2 class="modal-title">${esc(se.title)}</h2>
-        <p class="modal-sub" style="margin-bottom:8px;">${esc(se.subtitle || "")}</p>
+        <p class="modal-sub">${esc(se.subtitle || "")}</p>
         <div class="story-box">${esc(se.text)}</div>
         <div class="single-quotes">
           ${speakers.map((p, i) => `
             <div class="single-quote-item">
-              ${window.Avatar.renderPrefAvatar(p, { size: 36, mood: "normal" })}
-              <div>
-                <strong>${esc(p.name)}</strong>：${esc(se.quotes[i % se.quotes.length])}
-              </div>
+              ${window.Art.renderCharaArt(p, { className: "msg-face-art", svgSize: 34, mood: "normal" })}
+              <div><strong>${esc(p.name)}</strong>：${esc(se.quotes[i % se.quotes.length])}</div>
             </div>
           `).join("")}
         </div>
@@ -2452,11 +3533,73 @@
     };
   }
 
-  // ---------- 8. 図鑑 ----------
+  // ---------- 8. 図鑑 ＆ アルバム ----------
   function renderZukanTab() {
     const stats = getZukanStats();
     const title = getCurrentTitle();
     const goalTotal = stats.total >= 47 ? 47 : stats.total;
+    const subTab = state.zukanSubTab || "collection";
+
+    const subTabHtml = `
+      <div class="subtab-bar">
+        <button type="button" class="subtab-btn ${subTab === "collection" ? "active" : ""}" data-zsub="collection">📖 都道府県図鑑</button>
+        <button type="button" class="subtab-btn ${subTab === "album" ? "active" : ""}" data-zsub="album">📷 アルバム (${album.length})</button>
+      </div>
+    `;
+
+    if (subTab === "album") {
+      elTabContent.innerHTML = `
+        <div class="zukan-view screen-enter">
+          ${subTabHtml}
+          <div class="section-heading">
+            <h2>思い出アルバム</h2>
+            <span>周回をこえて保存（${album.length}枚）</span>
+          </div>
+          ${album.length === 0 ? `
+            <div class="empty-state">
+              <div class="empty-emoji">📷</div>
+              <h3 class="empty-title">まだ写真がありません</h3>
+              <p class="empty-desc">デートで記念写真を撮ったり、結婚式を挙げるとここに並びます！</p>
+            </div>
+          ` : `
+            <div class="album-grid">
+              ${album.map((ph, idx) => {
+                const p = PREF_MAP[ph.prefId];
+                if (!p) return "";
+                const isWed = ph.type === "wedding";
+                return `
+                  <button type="button" class="album-item ${isWed ? "wedding" : ""}" data-aidx="${idx}">
+                    <div class="album-thumb">
+                      ${isWed ? `
+                        <div class="album-wedding-pair">
+                          ${window.Avatar.renderPlayerAvatar(ph.partnerName || state.player.name, 48)}
+                          ${window.Art.renderCharaArt(p, { svgSize: 48, mood: "love" })}
+                        </div>
+                      ` : `
+                        ${window.Art.renderSpotArt(p, ph.spotIdx || 0, { className: "polaroid-bg" })}
+                        ${window.Art.renderCharaArt(p, { className: "album-thumb-chara", svgSize: 40, mood: "love" })}
+                      `}
+                    </div>
+                    <div class="album-title">${isWed ? "💍 " : "📷 "}${esc(ph.spotName || ph.caption || p.name)}</div>
+                    <div class="album-meta">${esc(p.name)} · ${esc(ph.dateLabel || "")}</div>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+          `}
+        </div>
+      `;
+
+      bindZukanSubTabs();
+      elTabContent.querySelectorAll(".album-item").forEach((btn) => {
+        btn.onclick = () => {
+          window.Sound.tap();
+          const ph = album[Number(btn.dataset.aidx)];
+          if (ph) showAlbumPhotoModal(ph);
+        };
+      });
+      return;
+    }
 
     const filteredPrefs = PREFS.filter((p) => {
       const rec = zukan[p.id];
@@ -2466,7 +3609,9 @@
     });
 
     elTabContent.innerHTML = `
-      <div class="zukan-view">
+      <div class="zukan-view screen-enter">
+        ${subTabHtml}
+
         <div class="zukan-hero">
           <div class="zukan-title-badge">🏆 現在の称号</div>
           <h2 class="zukan-rank-name">${esc(title)}</h2>
@@ -2488,7 +3633,7 @@
 
         <div class="section-heading">
           <h2>都道府県コレクション</h2>
-          <span>結婚済タップで文章を再読</span>
+          <span>結婚済タップで写真と日記</span>
         </div>
 
         <div class="zukan-filters">
@@ -2498,7 +3643,7 @@
         </div>
 
         ${filteredPrefs.length === 0 ? `
-          <div class="empty-state" style="padding:20px 10px;">
+          <div class="empty-state" style="padding:18px 10px;">
             <p class="empty-desc" style="margin:0;">この条件に一致する都道府県はまだありません。</p>
           </div>
         ` : `
@@ -2509,10 +3654,15 @@
               const mood = rec.married ? "love" : (rec.rejected ? "pout" : "normal");
               return `
                 <button type="button" class="zukan-tile ${cls}" data-id="${esc(p.id)}">
-                  ${window.Avatar.renderPrefAvatar(p, { size: 54, mood, silhouette: !rec.met })}
+                  ${rec.married ? `
+                    <div class="zukan-married-frame" title="結婚写真">
+                      ${window.Avatar.renderPlayerAvatar(rec.partnerName || state.player.name, 28)}
+                      ${window.Art.renderCharaArt(p, { svgSize: 28, mood: "love" })}
+                    </div>
+                  ` : window.Art.renderCharaArt(p, { className: "zukan-tile-art", svgSize: 52, mood, silhouette: !rec.met })}
                   <div class="zukan-tile-name">${rec.met ? esc(p.name) : "？？？"}</div>
                   <div class="zukan-tile-stamps">
-                    ${rec.married ? `<span class="stamp-mini married">💍結婚</span>` : ""}
+                    ${rec.married ? `<span class="stamp-mini married">💍結婚写真</span>` : ""}
                     ${!rec.married && rec.met ? `<span class="stamp-mini met">済</span>` : ""}
                     ${rec.rejected ? `<span class="stamp-mini rejected">💔</span>` : ""}
                   </div>
@@ -2523,6 +3673,8 @@
         `}
       </div>
     `;
+
+    bindZukanSubTabs();
 
     elTabContent.querySelectorAll(".filter-pill").forEach((pill) => {
       pill.onclick = () => {
@@ -2543,19 +3695,19 @@
         }
         window.Sound.tap();
         if (rec.married) {
-          showMarriageEnding(pref, true);
+          showMarriageRecordModal(pref);
         } else {
           openOverlay(`
             <div class="modal-card">
               <div class="modal-kicker">📖 図鑑プロフィール</div>
               <h2 class="modal-title">${esc(pref.name)}（${esc(pref.kana)}）</h2>
               <div class="modal-avatars">
-                ${window.Avatar.renderPrefAvatar(pref, { size: 84, mood: rec.rejected ? "pout" : "happy" })}
+                ${window.Art.renderCharaArt(pref, { className: "modal-chara-art", svgSize: 84, mood: rec.rejected ? "pout" : "happy" })}
               </div>
               <div class="story-box">${esc(pref.bio)}</div>
-              <p class="modal-sub" style="margin-bottom:8px;">
+              <p class="modal-sub">
                 ${rec.rejected ? "💔 一度ふられた記録あり。<br>" : ""}
-                結婚エンディングを見ると、ここで新生活エピソードを読み返せます！
+                結婚すると、ここに額入りの結婚写真と新生活の日記が保存されます！
               </p>
               <div class="modal-actions">
                 <button type="button" class="btn-primary" id="zukan-close">とじる</button>
@@ -2568,23 +3720,80 @@
     });
   }
 
+  function bindZukanSubTabs() {
+    elTabContent.querySelectorAll("[data-zsub]").forEach((btn) => {
+      btn.onclick = () => {
+        window.Sound.tap();
+        state.zukanSubTab = btn.dataset.zsub;
+        saveState();
+        renderZukanTab();
+      };
+    });
+  }
+
+  function showAlbumPhotoModal(ph) {
+    const pref = PREF_MAP[ph.prefId];
+    if (!pref) return;
+    if (ph.type === "wedding") {
+      openOverlay(`
+        <div class="modal-card marriage-modal">
+          <div class="modal-kicker" style="background:var(--coral);color:var(--paper-light);">💍 アルバム：結婚写真</div>
+          <div class="wedding-frame" style="margin:6px auto 10px;">
+            <div class="wedding-frame-banner">HAPPY WEDDING</div>
+            <div class="wedding-frame-portraits">
+              ${window.Avatar.renderPlayerAvatar(ph.partnerName || state.player.name, 78)}
+              <span class="modal-heart-bridge">💍</span>
+              ${window.Art.renderCharaArt(pref, { className: "wedding-frame-art", svgSize: 78, mood: "love" })}
+            </div>
+            <div class="wedding-frame-names">${esc(ph.partnerName || state.player.name)} ＆ ${esc(pref.name)}</div>
+            <div class="wedding-frame-date">${esc(ph.dateLabel || "")}</div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn-primary" id="photo-close">とじる</button>
+          </div>
+        </div>
+      `, true);
+    } else {
+      openOverlay(`
+        <div class="modal-card">
+          <div class="modal-kicker">📷 アルバム：デート写真</div>
+          <div class="polaroid-card" style="margin:8px auto 12px;">
+            <div class="polaroid-photo">
+              ${window.Art.renderSpotArt(pref, ph.spotIdx || 0, { className: "polaroid-bg" })}
+              ${window.Art.renderCharaArt(pref, { className: "polaroid-chara", svgSize: 78, mood: "love" })}
+            </div>
+            <div class="polaroid-caption">
+              <span class="polaroid-place">${esc(ph.spotName || pref.name)}</span>
+              <span class="polaroid-date">${esc(ph.dateLabel || "")}</span>
+            </div>
+          </div>
+          <p class="modal-sub">${esc(ph.caption || `${pref.name}での思い出`)}</p>
+          <div class="modal-actions">
+            <button type="button" class="btn-primary" id="photo-close">とじる</button>
+          </div>
+        </div>
+      `, true);
+    }
+    elOverlay.querySelector("#photo-close").onclick = () => closeOverlay();
+  }
+
   // ---------- 9. 設定・リセット ----------
   function showSettingsModal() {
     openOverlay(`
       <div class="modal-card">
         <div class="modal-kicker">⚙️ 設定・プロフィール</div>
         <h2 class="modal-title">${esc(state.player.name)}さんの記録</h2>
-        <div class="story-box" style="margin-bottom:10px;">
+        <div class="story-box">
           <div>出身：<strong>${esc(getHomeLabel(state.player.homeId))}</strong></div>
           <div>好きなタイプ：<strong>${esc(state.player.favType)}</strong></div>
           <div>現在：<strong>Day ${state.day} / ${MAX_DAYS}</strong>（行動 ${state.ap}/${MAX_AP}）</div>
-          <div>所持名産品：<strong>${state.inventory.length}個</strong></div>
+          <div>所持おみやげ：<strong>${state.inventory.length}個</strong> ／ アルバム：<strong>${album.length}枚</strong></div>
         </div>
         <div class="modal-actions">
           ${!state.finished && state.day < MAX_DAYS ? `
             <button type="button" class="btn-secondary" id="set-sleep-btn">🌙 今日は寝て次の日へ進む</button>
           ` : ""}
-          <button type="button" class="btn-primary" id="set-reset-btn">🌱 新しい人生をはじめる（図鑑は残す）</button>
+          <button type="button" class="btn-primary" id="set-reset-btn">🌱 新しい人生をはじめる（図鑑・アルバムは残す）</button>
           <a class="top-back-link" href="../../" style="justify-content:center;padding:8px;">← おやすみコーディングのトップへ戻る</a>
           <button type="button" class="btn-ghost" id="set-close-btn">とじる</button>
         </div>
@@ -2598,26 +3807,24 @@
         advanceDay();
       };
     }
-
     elOverlay.querySelector("#set-reset-btn").onclick = () => {
       window.Sound.tap();
       closeOverlay();
       resetPlaythrough();
     };
-
     elOverlay.querySelector("#set-close-btn").onclick = () => closeOverlay();
   }
 
   function resetPlaythrough() {
-    // 図鑑（ZUKAN_KEY）は残したまま現在の周回をリセット
     const prevName = state.player.name;
     const prevHome = state.player.homeId;
     const prevFav = state.player.favType;
     state = createFreshState();
+    activeSwipeOutcome = null;
     regDraft = { name: prevName, homeId: prevHome, favType: prevFav };
     saveState();
     render();
-    showToast("新しい人生をスタートします（図鑑の記録はそのまま！）");
+    showToast("新しい人生をスタートします（図鑑・アルバムはそのまま！）");
   }
 
   // ---------- 10. ?debug デバッグモード ----------
@@ -2630,7 +3837,7 @@
     elDebugBar.hidden = false;
     if (!debugOpen) {
       elDebugBar.className = "debug-toggle-pill";
-      elDebugBar.innerHTML = `<button type="button" id="dbg-open" style="color:inherit;font-weight:800;">🛠️ DEBUG</button>`;
+      elDebugBar.innerHTML = `<button type="button" id="dbg-open" style="color:inherit;font-weight:900;">🛠️ DEBUG</button>`;
       elDebugBar.querySelector("#dbg-open").onclick = () => {
         debugOpen = true;
         renderDebugBar();
@@ -2638,15 +3845,18 @@
       return;
     }
 
+    const forceLabel = debugForceOutcome === "win" ? "判定:必中" : (debugForceOutcome === "lose" ? "判定:必敗" : "判定:通常");
+
     elDebugBar.className = "debug-bar";
     elDebugBar.innerHTML = `
       <div class="debug-head">
-        <span>🛠️ DEBUG（?debug） Day ${state.day}/${MAX_DAYS} AP:${state.ap}</span>
-        <button type="button" id="dbg-close" style="color:#fff8ef;font-size:11px;">たたむ</button>
+        <span>🛠️ DEBUG Day ${state.day}/${MAX_DAYS} AP:${state.ap}</span>
+        <button type="button" id="dbg-close" style="color:var(--paper);font-size:11px;font-weight:900;">たたむ</button>
       </div>
       <div class="debug-btns">
+        <button type="button" class="debug-btn" data-dbg="kagawa">香川先頭</button>
+        <button type="button" class="debug-btn ${debugForceOutcome ? "active" : ""}" data-dbg="force">${forceLabel}</button>
         <button type="button" class="debug-btn" data-dbg="day1">+1日</button>
-        <button type="button" class="debug-btn" data-dbg="day5">+5日</button>
         <button type="button" class="debug-btn" data-dbg="day30">Day30へ</button>
         <button type="button" class="debug-btn" data-dbg="ap">AP全回復</button>
         <button type="button" class="debug-btn" data-dbg="match">強制マッチ</button>
@@ -2662,7 +3872,6 @@
       debugOpen = false;
       renderDebugBar();
     };
-
     elDebugBar.querySelectorAll(".debug-btn").forEach((btn) => {
       btn.onclick = () => runDebugAction(btn.dataset.dbg);
     });
@@ -2673,14 +3882,25 @@
       state.registered = true;
       state.player = { name: regDraft.name || "デバッグ太郎", homeId: regDraft.homeId || "saitama", favType: regDraft.favType };
     }
-    if (cmd === "day1") {
-      advanceDay(1);
+    if (cmd === "kagawa") {
+      if (PREF_MAP["kagawa"]) {
+        delete state.matches["kagawa"];
+        state.deck = ["kagawa"].concat(state.deck.filter((id) => id !== "kagawa"));
+        activeSwipeOutcome = null;
+        state.tab = "discover";
+        saveState();
+        render();
+        showToast("DEBUG: 香川県を先頭に配置しました", "gold");
+      }
       return;
     }
-    if (cmd === "day5") {
-      advanceDay(5);
+    if (cmd === "force") {
+      debugForceOutcome = debugForceOutcome === null ? "lose" : (debugForceOutcome === "lose" ? "win" : null);
+      renderDebugBar();
+      showToast(`DEBUG: 判定モード → ${debugForceOutcome || "通常"}`);
       return;
     }
+    if (cmd === "day1") { advanceDay(1); return; }
     if (cmd === "day30") {
       state.finished = null;
       state.day = MAX_DAYS;
@@ -2699,7 +3919,8 @@
       return;
     }
     if (cmd === "match") {
-      const next = PREFS.find((p) => !state.matches[p.id]);
+      // 香川が未マッチなら優先してマッチさせる（絵のテストがしやすい）
+      const next = (!state.matches["kagawa"] && PREF_MAP["kagawa"]) || PREFS.find((p) => !state.matches[p.id]);
       if (next && Object.keys(state.matches).length < MAX_MATCHES) {
         createMatch(next, false);
         state.deck = state.deck.filter((id) => id !== next.id);
@@ -2718,26 +3939,36 @@
       });
       saveState();
       render();
-      showToast(`DEBUG: 全マッチの好感度を更新しました`);
+      showToast("DEBUG: 全マッチの好感度を更新しました");
       return;
     }
     if (cmd === "gifts") {
-      PREFS.slice(0, 3).forEach((p) => {
+      const sampleIds = ["kagawa", "okayama", "hokkaido"].filter((id) => PREF_MAP[id]);
+      const targets = sampleIds.length ? sampleIds.map((id) => PREF_MAP[id]) : PREFS.slice(0, 3);
+      targets.forEach((p) => {
+        const idx = p.id === "okayama" ? 1 : 0;
         state.inventory.push({
           uid: `dbg_${p.id}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-          name: p.products[0],
+          name: p.products[idx] || p.products[0],
           fromId: p.id,
-          fromName: p.name
+          fromName: p.name,
+          itemIdx: idx
         });
-        if (p.favorite) {
-          state.inventory.push({
-            uid: `dbg_fav_${p.id}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-            name: Array.isArray(p.favorite) ? p.favorite[0] : p.favorite,
-            fromId: "special",
-            fromName: "ご当地市場"
-          });
-        }
       });
+      // 現在選択中の相手の大好物も1つ入れる
+      const activeId = state.selectedDatePrefId || Object.keys(state.matches)[0];
+      const activeP = activeId && PREF_MAP[activeId];
+      if (activeP && activeP.favorite) {
+        const favName = Array.isArray(activeP.favorite) ? activeP.favorite[0] : activeP.favorite;
+        const resolved = window.Art.resolveItemMeta({ name: favName, fromId: "special" });
+        state.inventory.push({
+          uid: `dbg_fav_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          name: favName,
+          fromId: resolved.fromId || "special",
+          fromName: (resolved.ownerPref && resolved.ownerPref.name) || "ご当地市場",
+          itemIdx: resolved.idx
+        });
+      }
       saveState();
       render();
       showToast("DEBUG: 名産品・大好物を追加しました");

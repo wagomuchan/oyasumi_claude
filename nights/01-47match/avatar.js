@@ -1,10 +1,9 @@
-// 都道府県アバターSVG生成モジュール
-// 丸いアイコンにイメージカラーの背景＋ゆるい顔（目・口・ほっぺ）＋モチーフ絵文字を頭に載せる。
-// 表情は好感度や状態に応じて normal（普通）／happy（にこ）／love（ハート目）／pout（むっ）の4種類。
+// 都道府県アバターSVG生成モジュール（昭和観光ポスター×リソグラフ5色調）
+// 基本5色：紙 #f6ecd9 / コーラル #ef6a55 / 藍 #2f3e6b / からし #e3a83a / 若草 #6f9f72
+// グラデーション・ぼかしなし。版ずれ風のベタ色面で表現する。
 (function () {
-  let gradSeq = 0;
+  "use strict";
 
-  // HTMLエスケープ
   function esc(str) {
     return String(str == null ? "" : str)
       .replace(/&/g, "&amp;")
@@ -13,7 +12,6 @@
       .replace(/"/g, "&quot;");
   }
 
-  // 好感度から標準の表情を返す
   function moodFromAffection(affection) {
     if (affection >= 70) return "love";
     if (affection >= 30) return "happy";
@@ -21,125 +19,122 @@
     return "normal";
   }
 
-  // 都道府県アバターSVG文字列を返す
+  // 都道府県アバターSVG（画像がない場合のフォールバック）
   function renderPrefAvatar(pref, options = {}) {
     const size = options.size || 96;
     const mood = options.mood || moodFromAffection(options.affection != null ? options.affection : 10);
     const silhouette = Boolean(options.silhouette);
-    const bg = silhouette ? "#d8d0c8" : (pref && pref.color ? pref.color : "#ff8b7b");
+    const accent = silhouette ? "#c4baaa" : (pref && pref.color ? pref.color : "#ef6a55");
     const motif = silhouette ? "？" : (pref && pref.motif ? pref.motif : "🗾");
 
-    // 表情パーツを組み立てる
+    // 5色パレットから県ごとの安定したサブ色を選ぶ
+    const palette = ["#2f3e6b", "#6f9f72", "#e3a83a", "#ef6a55"];
+    let hash = 0;
+    const idStr = (pref && pref.id) || "jp";
+    for (let i = 0; i < idStr.length; i++) hash = (hash * 31 + idStr.charCodeAt(i)) | 0;
+    const outfitColor = silhouette ? "#b9af9f" : palette[Math.abs(hash) % palette.length];
+    const collarColor = silhouette ? "#cfc6b7" : palette[(Math.abs(hash) + 2) % palette.length];
+
     let eyesSvg = "";
     let mouthSvg = "";
-    let cheeksSvg = `
-      <ellipse cx="32" cy="70" rx="6.5" ry="3.8" fill="#ff6f61" opacity="0.34"/>
-      <ellipse cx="88" cy="70" rx="6.5" ry="3.8" fill="#ff6f61" opacity="0.34"/>
+    let cheeksSvg = silhouette ? "" : `
+      <circle cx="38" cy="74" r="6.5" fill="#ef6a55" opacity="0.82"/>
+      <circle cx="82" cy="74" r="6.5" fill="#ef6a55" opacity="0.82"/>
     `;
     let extraSvg = "";
 
     if (silhouette) {
       eyesSvg = `
-        <circle cx="44" cy="61" r="4" fill="#9a9088"/>
-        <circle cx="76" cy="61" r="4" fill="#9a9088"/>
+        <circle cx="47" cy="66" r="3.6" fill="#7c756b"/>
+        <circle cx="73" cy="66" r="3.6" fill="#7c756b"/>
       `;
-      mouthSvg = `<path d="M54 75 Q60 77 66 75" stroke="#9a9088" stroke-width="3.2" stroke-linecap="round" fill="none"/>`;
-      cheeksSvg = "";
+      mouthSvg = `<line x1="55" y1="78" x2="65" y2="78" stroke="#7c756b" stroke-width="3" stroke-linecap="round"/>`;
     } else if (mood === "love") {
-      // ハート目
       eyesSvg = `
-        <path d="M44 65 C44 65 36 59 36 54.5 C36 51.8 38.2 50 40.5 50 C42.1 50 43.4 51 44 52.3 C44.6 51 45.9 50 47.5 50 C49.8 50 52 51.8 52 54.5 C52 59 44 65 44 65 Z" fill="#ff4d5a"/>
-        <path d="M76 65 C76 65 68 59 68 54.5 C68 51.8 70.2 50 72.5 50 C74.1 50 75.4 51 76 52.3 C76.6 51 77.9 50 79.5 50 C81.8 50 84 51.8 84 54.5 C84 59 76 65 76 65 Z" fill="#ff4d5a"/>
+        <path d="M47 71 C47 71 40 66 40 61.5 C40 59 42 57.5 44 57.5 C45.4 57.5 46.4 58.3 47 59.5 C47.6 58.3 48.6 57.5 50 57.5 C52 57.5 54 59 54 61.5 C54 66 47 71 47 71 Z" fill="#ef6a55"/>
+        <path d="M73 71 C73 71 66 66 66 61.5 C66 59 68 57.5 70 57.5 C71.4 57.5 72.4 58.3 73 59.5 C73.6 58.3 74.6 57.5 76 57.5 C78 57.5 80 59 80 61.5 C80 66 73 71 73 71 Z" fill="#ef6a55"/>
       `;
-      mouthSvg = `<path d="M51 73 Q60 84 69 73" stroke="#2d2a32" stroke-width="3.4" stroke-linecap="round" fill="#ff8f84"/>`;
+      mouthSvg = `<path d="M53 77 Q60 85 67 77" stroke="#2f3e6b" stroke-width="3.2" stroke-linecap="round" fill="#ef6a55"/>`;
       cheeksSvg = `
-        <ellipse cx="30" cy="70" rx="8" ry="4.6" fill="#ff5e6c" opacity="0.48"/>
-        <ellipse cx="90" cy="70" rx="8" ry="4.6" fill="#ff5e6c" opacity="0.48"/>
-      `;
-      extraSvg = `
-        <text x="95" y="47" font-size="14" text-anchor="middle">✨</text>
+        <circle cx="37" cy="74" r="7.5" fill="#ef6a55"/>
+        <circle cx="83" cy="74" r="7.5" fill="#ef6a55"/>
       `;
     } else if (mood === "happy") {
-      // にこにこ
       eyesSvg = `
-        <path d="M37 61 Q44 53 51 61" stroke="#2d2a32" stroke-width="3.6" stroke-linecap="round" fill="none"/>
-        <path d="M69 61 Q76 53 83 61" stroke="#2d2a32" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+        <path d="M41 66 Q47 59 53 66" stroke="#2f3e6b" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+        <path d="M67 66 Q73 59 79 66" stroke="#2f3e6b" stroke-width="3.4" stroke-linecap="round" fill="none"/>
       `;
-      mouthSvg = `<path d="M51 72 Q60 82 69 72" stroke="#2d2a32" stroke-width="3.4" stroke-linecap="round" fill="none"/>`;
-      cheeksSvg = `
-        <ellipse cx="31" cy="70" rx="7.5" ry="4.2" fill="#ff6f61" opacity="0.44"/>
-        <ellipse cx="89" cy="70" rx="7.5" ry="4.2" fill="#ff6f61" opacity="0.44"/>
-      `;
+      mouthSvg = `<path d="M53 76 Q60 83 67 76" stroke="#2f3e6b" stroke-width="3.2" stroke-linecap="round" fill="none"/>`;
     } else if (mood === "pout") {
-      // むっ（怒り・やきもち・地雷）
       eyesSvg = `
-        <path d="M37 54 L50 58" stroke="#2d2a32" stroke-width="3.4" stroke-linecap="round"/>
-        <path d="M83 54 L70 58" stroke="#2d2a32" stroke-width="3.4" stroke-linecap="round"/>
-        <circle cx="44" cy="63" r="4" fill="#2d2a32"/>
-        <circle cx="76" cy="63" r="4" fill="#2d2a32"/>
+        <line x1="41" y1="59" x2="52" y2="62.5" stroke="#2f3e6b" stroke-width="3.2" stroke-linecap="round"/>
+        <line x1="79" y1="59" x2="68" y2="62.5" stroke="#2f3e6b" stroke-width="3.2" stroke-linecap="round"/>
+        <circle cx="47" cy="67.5" r="3.6" fill="#2f3e6b"/>
+        <circle cx="73" cy="67.5" r="3.6" fill="#2f3e6b"/>
       `;
-      mouthSvg = `<path d="M52 79 Q60 72 68 79" stroke="#2d2a32" stroke-width="3.4" stroke-linecap="round" fill="none"/>`;
-      cheeksSvg = `
-        <ellipse cx="32" cy="71" rx="7" ry="4" fill="#e84855" opacity="0.45"/>
-        <ellipse cx="88" cy="71" rx="7" ry="4" fill="#e84855" opacity="0.45"/>
-      `;
+      mouthSvg = `<path d="M54 81 Q60 76 66 81" stroke="#2f3e6b" stroke-width="3.2" stroke-linecap="round" fill="none"/>`;
       extraSvg = `
-        <path d="M90 38 L95 43 M95 38 L90 43" stroke="#ff4d5a" stroke-width="3" stroke-linecap="round"/>
+        <path d="M90 47 L96 53 M96 47 L90 53" stroke="#ef6a55" stroke-width="3.2" stroke-linecap="round"/>
       `;
     } else {
-      // 普通（ゆるくて可愛い丸目）
+      // 基準絵に合わせた点目＋短い線の口＋小さな鼻
       eyesSvg = `
-        <circle cx="44" cy="60" r="4.6" fill="#2d2a32"/>
-        <circle cx="42.4" cy="58.4" r="1.5" fill="#ffffff"/>
-        <circle cx="76" cy="60" r="4.6" fill="#2d2a32"/>
-        <circle cx="74.4" cy="58.4" r="1.5" fill="#ffffff"/>
+        <circle cx="47" cy="65.5" r="3.8" fill="#2f3e6b"/>
+        <circle cx="73" cy="65.5" r="3.8" fill="#2f3e6b"/>
+        <polygon points="60,67 57.8,72.2 62.2,72.2" fill="#ef6a55"/>
       `;
-      mouthSvg = `<path d="M53 74 Q60 79 67 74" stroke="#2d2a32" stroke-width="3.2" stroke-linecap="round" fill="none"/>`;
+      mouthSvg = `<line x1="54.5" y1="78" x2="65.5" y2="78" stroke="#2f3e6b" stroke-width="3.2" stroke-linecap="round"/>`;
     }
 
-    const gradId = `avGloss_${++gradSeq}`;
     return `
       <svg class="pref-avatar mood-${esc(mood)}" viewBox="0 0 120 124" width="${size}" height="${size}" aria-hidden="true" focusable="false">
-        <defs>
-          <radialGradient id="${gradId}" cx="32%" cy="24%" r="72%">
-            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.42"/>
-            <stop offset="55%" stop-color="#ffffff" stop-opacity="0.06"/>
-            <stop offset="100%" stop-color="#2d2a32" stop-opacity="0.10"/>
-          </radialGradient>
-        </defs>
-        <!-- 外枠リング -->
-        <circle cx="60" cy="66" r="51" fill="#ffffff" stroke="rgba(45,42,50,0.08)" stroke-width="2"/>
-        <!-- イメージカラー背景 -->
-        <circle cx="60" cy="66" r="46" fill="${esc(bg)}"/>
-        <circle cx="60" cy="66" r="46" fill="url(#${gradId})"/>
-        <!-- ゆるい白フェイスクリーム -->
-        <ellipse cx="60" cy="68" rx="35" ry="31" fill="#fffaf3" opacity="${silhouette ? "0.65" : "0.92"}"/>
+        <!-- 版ずれ風の背景円（コーラル／からしを2pxずらす） -->
+        <circle cx="62" cy="68" r="48" fill="${silhouette ? "#d4cbbd" : "#e3a83a"}" opacity="0.55"/>
+        <!-- 紙ベースの外枠 -->
+        <circle cx="60" cy="66" r="48" fill="#f6ecd9" stroke="#2f3e6b" stroke-width="3"/>
+        <!-- 県イメージカラーの細いアクセント帯（上部リング内） -->
+        <path d="M22 94 A48 48 0 0 0 98 94 Z" fill="${esc(outfitColor)}"/>
+        <polygon points="48,92 60,104 72,92" fill="${esc(collarColor)}"/>
+        <rect x="20" y="92" width="80" height="4" fill="${esc(accent)}" opacity="0.85"/>
+        <!-- 髪シルエット（藍ベタ） -->
+        <path d="M27 72 C27 46 42 36 60 36 C78 36 93 46 93 72 L95 85 L25 85 Z" fill="${silhouette ? "#9d9488" : "#2f3e6b"}"/>
+        <!-- 顔（生成りの紙色） -->
+        <ellipse cx="60" cy="69" rx="28" ry="25" fill="#f6ecd9" stroke="${silhouette ? "#8a8277" : "#ef6a55"}" stroke-width="1.6"/>
+        <!-- 前髪カット -->
+        <path d="M32 61 Q49 56 61 48 Q73 57 88 61 L88 46 Q60 34 32 46 Z" fill="${silhouette ? "#9d9488" : "#2f3e6b"}"/>
         ${cheeksSvg}
         ${eyesSvg}
         ${mouthSvg}
         ${extraSvg}
-        <!-- 頭に載せるご当地モチーフバッジ -->
-        <circle cx="60" cy="22" r="17" fill="#fff8ef" stroke="${esc(bg)}" stroke-width="3"/>
-        <text x="60" y="23" font-size="21" text-anchor="middle" dominant-baseline="central">${esc(motif)}</text>
+        <!-- 頭に載せるご当地モチーフ（切手風丸バッジ・版ずれ） -->
+        <circle cx="62" cy="24" r="17" fill="#ef6a55" opacity="0.45"/>
+        <circle cx="60" cy="22" r="17" fill="#f6ecd9" stroke="#2f3e6b" stroke-width="2.8"/>
+        <circle cx="60" cy="22" r="13.5" fill="none" stroke="${esc(accent)}" stroke-width="1.6" stroke-dasharray="3 2"/>
+        <text x="60" y="23" font-size="19" text-anchor="middle" dominant-baseline="central">${esc(motif)}</text>
       </svg>
     `;
   }
 
-  // プレイヤー自身のシンプルな丸アイコンSVG
+  // プレイヤー自身のシンプルなリソグラフ丸アイコンSVG
   function renderPlayerAvatar(name, size = 76) {
-    const initial = (name || "あ").trim().slice(0, 1) || "あ";
+    const initial = (name || "旅").trim().slice(0, 1) || "旅";
     return `
       <svg class="pref-avatar player-avatar" viewBox="0 0 120 124" width="${size}" height="${size}" aria-hidden="true" focusable="false">
-        <circle cx="60" cy="66" r="51" fill="#ffffff" stroke="rgba(255,111,97,0.28)" stroke-width="2.5"/>
-        <circle cx="60" cy="66" r="46" fill="#ff6f61"/>
-        <ellipse cx="60" cy="68" rx="35" ry="31" fill="#fff8ef" opacity="0.94"/>
-        <ellipse cx="32" cy="70" rx="6.5" ry="3.8" fill="#ff6f61" opacity="0.34"/>
-        <ellipse cx="88" cy="70" rx="6.5" ry="3.8" fill="#ff6f61" opacity="0.34"/>
-        <path d="M38 60 Q44 53 50 60" stroke="#2d2a32" stroke-width="3.4" stroke-linecap="round" fill="none"/>
-        <path d="M70 60 Q76 53 82 60" stroke="#2d2a32" stroke-width="3.4" stroke-linecap="round" fill="none"/>
-        <path d="M52 73 Q60 81 68 73" stroke="#2d2a32" stroke-width="3.2" stroke-linecap="round" fill="none"/>
-        <circle cx="60" cy="22" r="16" fill="#fff8ef" stroke="#ff6f61" stroke-width="3"/>
-        <text x="60" y="22.5" font-size="16" font-weight="700" fill="#ff6f61" text-anchor="middle" dominant-baseline="central">${esc(initial)}</text>
+        <circle cx="62" cy="68" r="48" fill="#6f9f72" opacity="0.5"/>
+        <circle cx="60" cy="66" r="48" fill="#f6ecd9" stroke="#2f3e6b" stroke-width="3"/>
+        <path d="M22 94 A48 48 0 0 0 98 94 Z" fill="#ef6a55"/>
+        <polygon points="48,92 60,104 72,92" fill="#e3a83a"/>
+        <path d="M29 70 C29 45 43 37 60 37 C77 37 91 45 91 70 L92 84 L28 84 Z" fill="#2f3e6b"/>
+        <ellipse cx="60" cy="69" rx="28" ry="25" fill="#f6ecd9" stroke="#2f3e6b" stroke-width="1.6"/>
+        <path d="M33 59 Q50 54 63 48 Q75 56 87 59 L87 46 Q60 35 33 46 Z" fill="#2f3e6b"/>
+        <circle cx="38" cy="74" r="6.2" fill="#ef6a55" opacity="0.82"/>
+        <circle cx="82" cy="74" r="6.2" fill="#ef6a55" opacity="0.82"/>
+        <path d="M41 65 Q47 59 53 65" stroke="#2f3e6b" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+        <path d="M67 65 Q73 59 79 65" stroke="#2f3e6b" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+        <path d="M53 76 Q60 82 67 76" stroke="#2f3e6b" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <circle cx="62" cy="24" r="16.5" fill="#e3a83a" opacity="0.55"/>
+        <circle cx="60" cy="22" r="16.5" fill="#ef6a55" stroke="#2f3e6b" stroke-width="2.6"/>
+        <text x="60" y="23" font-size="16" font-weight="900" fill="#f6ecd9" text-anchor="middle" dominant-baseline="central">${esc(initial)}</text>
       </svg>
     `;
   }
