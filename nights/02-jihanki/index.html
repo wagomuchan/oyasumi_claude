@@ -7,18 +7,449 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- 共有SVG定義（フィルムノイズ・硬貨グラデーション・ハンコかすれフィルタ） -->
+  <svg class="svg-defs-host" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <!-- 画面全体の細かいフィルムノイズ -->
+      <filter id="film-grain-filter" x="0%" y="0%" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch" result="noise"/>
+        <feColorMatrix type="saturate" values="0" in="noise" result="gray"/>
+      </filter>
+
+      <!-- ハンコのかすれ質感 -->
+      <filter id="hanko-worn" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.16" numOctaves="3" seed="7" result="n"/>
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+
+      <!-- コンクリート・アスファルト粗さ -->
+      <filter id="alley-concrete-tex" x="0%" y="0%" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.045 0.08" numOctaves="4" seed="11" result="t"/>
+        <feColorMatrix type="saturate" values="0" in="t"/>
+      </filter>
+
+      <filter id="alley-asphalt-tex" x="0%" y="0%" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.45 0.72" numOctaves="4" seed="23" result="t"/>
+        <feColorMatrix type="saturate" values="0" in="t"/>
+      </filter>
+
+      <!-- 10円玉（赤銅色・光沢） -->
+      <radialGradient id="coin-10-face" cx="34%" cy="28%" r="70%">
+        <stop offset="0%" stop-color="#d4895c"/>
+        <stop offset="32%" stop-color="#b46339"/>
+        <stop offset="68%" stop-color="#864120"/>
+        <stop offset="100%" stop-color="#582610"/>
+      </radialGradient>
+      <linearGradient id="coin-10-rim" x1="15%" y1="10%" x2="85%" y2="90%">
+        <stop offset="0%" stop-color="#e3a278"/>
+        <stop offset="45%" stop-color="#9b502a"/>
+        <stop offset="100%" stop-color="#4e210e"/>
+      </linearGradient>
+
+      <!-- 50円玉（白銅・銀） -->
+      <radialGradient id="coin-50-face" cx="33%" cy="27%" r="72%">
+        <stop offset="0%" stop-color="#f2f4f7"/>
+        <stop offset="38%" stop-color="#c9ced5"/>
+        <stop offset="76%" stop-color="#9097a1"/>
+        <stop offset="100%" stop-color="#616770"/>
+      </radialGradient>
+
+      <!-- 100円玉（白銅・銀） -->
+      <radialGradient id="coin-100-face" cx="32%" cy="26%" r="72%">
+        <stop offset="0%" stop-color="#f7f9fb"/>
+        <stop offset="35%" stop-color="#cfd5dd"/>
+        <stop offset="74%" stop-color="#9198a3"/>
+        <stop offset="100%" stop-color="#626872"/>
+      </radialGradient>
+
+      <!-- 500円玉（バイカラー：外周ニッケル黄銅ゴールド＋内周白銅シルバー） -->
+      <radialGradient id="coin-500-outer" cx="32%" cy="26%" r="72%">
+        <stop offset="0%" stop-color="#f4e4aa"/>
+        <stop offset="38%" stop-color="#cfb872"/>
+        <stop offset="76%" stop-color="#9e8744"/>
+        <stop offset="100%" stop-color="#6d5b28"/>
+      </radialGradient>
+      <radialGradient id="coin-500-inner" cx="34%" cy="30%" r="70%">
+        <stop offset="0%" stop-color="#eff0eb"/>
+        <stop offset="42%" stop-color="#cbccc4"/>
+        <stop offset="80%" stop-color="#989990"/>
+        <stop offset="100%" stop-color="#707169"/>
+      </radialGradient>
+
+      <!-- 50円玉の中央穴マスク -->
+      <mask id="coin-50-hole-mask">
+        <rect x="0" y="0" width="64" height="64" fill="#ffffff"/>
+        <circle cx="32" cy="32" r="9.2" fill="#000000"/>
+      </mask>
+
+      <!-- がま口アンティーク真鍮口金グラデーション -->
+      <linearGradient id="gama-brass" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#cab07c"/>
+        <stop offset="30%" stop-color="#8f7546"/>
+        <stop offset="68%" stop-color="#5d4a28"/>
+        <stop offset="100%" stop-color="#3c2f18"/>
+      </linearGradient>
+      <radialGradient id="gama-knob" cx="35%" cy="30%" r="65%">
+        <stop offset="0%" stop-color="#e3ca95"/>
+        <stop offset="45%" stop-color="#987d4b"/>
+        <stop offset="100%" stop-color="#48381d"/>
+      </radialGradient>
+    </defs>
+  </svg>
+
   <div id="scene" class="scene" data-time="night">
-    <!-- 背景レイヤー（夜の路地 + アスファルト照り返し + 始発空変化） -->
+    <!-- 背景レイヤー：夜の住宅街の路地（コンクリートブロック塀・電柱と電線・遠くの街灯・アスファルト・光減衰・フィルムノイズ・周辺減光） -->
     <div class="bg-backdrop" aria-hidden="true">
       <div class="bg-sky"></div>
-      <div class="bg-wires"></div>
-      <div class="bg-streetlight"></div>
-      <div class="bg-photo"></div>
+
+      <!-- 左の電柱・斜めに走る電線・遠くの小さなオレンジ街灯（ビューポート左基準でスマホでもPCでも自然に映る） -->
+      <svg class="bg-alley-overhead" viewBox="0 0 1440 900" preserveAspectRatio="xMinYMin slice">
+        <defs>
+          <linearGradient id="pole-cyl" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#0b0e14"/>
+            <stop offset="28%" stop-color="#1c212b"/>
+            <stop offset="56%" stop-color="#2c3340"/>
+            <stop offset="82%" stop-color="#171b23"/>
+            <stop offset="100%" stop-color="#07090d"/>
+          </linearGradient>
+          <radialGradient id="distant-lamp-glow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ffd599" stop-opacity="0.92"/>
+            <stop offset="12%" stop-color="#f29b42" stop-opacity="0.52"/>
+            <stop offset="36%" stop-color="#c96b24" stop-opacity="0.16"/>
+            <stop offset="72%" stop-color="#7c3a12" stop-opacity="0.04"/>
+            <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+
+        <!-- 遠くの住宅屋根シルエット（奥行き） -->
+        <g fill="#080b12" opacity="0.92">
+          <polygon points="0,335 90,265 210,275 265,335"/>
+          <rect x="20" y="330" width="230" height="120"/>
+          <polygon points="245,350 340,292 460,295 510,350"/>
+          <rect x="260" y="346" width="240" height="110"/>
+          <polygon points="940,340 1030,275 1190,280 1255,340"/>
+          <rect x="955" y="335" width="290" height="120"/>
+          <polygon points="1220,320 1335,248 1440,256 1440,420 1220,420"/>
+          <!-- 遠くの家のわずかにカーテン越しに漏れる暗い明かり（1か所だけ小さく） -->
+          <rect x="1142" y="352" width="14" height="18" fill="#59472b" opacity="0.32"/>
+          <line x1="1149" y1="352" x2="1149" y2="370" stroke="#080b12" stroke-width="1.2"/>
+        </g>
+
+        <!-- 遠くの小さなオレンジの街灯（路地の奥・左寄り） -->
+        <g class="distant-streetlight">
+          <rect x="404" y="218" width="4.5" height="220" fill="#0d111a"/>
+          <path d="M406,225 Q424,218 438,224" fill="none" stroke="#182030" stroke-width="2.5"/>
+          <ellipse cx="439" cy="225" rx="6.5" ry="2.4" fill="#2b3342"/>
+          <circle cx="439" cy="227" r="54" fill="url(#distant-lamp-glow)"/>
+          <ellipse cx="439" cy="226.5" rx="3.8" ry="2.1" fill="#ffe7bc" opacity="0.96"/>
+        </g>
+
+        <!-- 斜めに走る電線（左の電柱から右上・奥へたるんで横切る複数本） -->
+        <g fill="none" stroke-linecap="round">
+          <path d="M-20,54 Q320,148 1460,34" stroke="#05070c" stroke-width="2.6" opacity="0.96"/>
+          <path d="M-20,84 Q380,182 1460,72" stroke="#070a11" stroke-width="2.1" opacity="0.92"/>
+          <path d="M-10,118 Q440,218 1460,116" stroke="#090c14" stroke-width="1.7" opacity="0.88"/>
+          <path d="M168,144 Q560,248 1460,162" stroke="#0b0f18" stroke-width="1.4" opacity="0.82"/>
+          <path d="M-10,166 Q90,146 178,122" stroke="#06080e" stroke-width="1.9" opacity="0.9"/>
+          <path d="M188,164 Q295,212 406,230" stroke="#090d14" stroke-width="1.2" opacity="0.76"/>
+          <!-- 夜空・街明かりをかすかに拾う電線上面ハイライト -->
+          <path d="M-20,53 Q320,147 1460,33" stroke="#6d83a6" stroke-width="0.7" opacity="0.34"/>
+          <path d="M-20,83 Q380,181 1460,71" stroke="#62789a" stroke-width="0.6" opacity="0.28"/>
+          <path d="M-10,117 Q440,217 1460,115" stroke="#5b7091" stroke-width="0.5" opacity="0.24"/>
+        </g>
+
+        <!-- 左のコンクリート電柱（腕金・碍子・変圧器・足場ボルト・巻付看板） -->
+        <g class="utility-pole">
+          <!-- 腕金と碍子 -->
+          <rect x="118" y="88" width="128" height="7" rx="1" fill="#131720"/>
+          <rect x="130" y="128" width="104" height="6" rx="1" fill="#12161e"/>
+          <rect x="130" y="79" width="6" height="10" rx="1" fill="#2c3342"/>
+          <rect x="152" y="80" width="6" height="9" rx="1" fill="#2c3342"/>
+          <rect x="218" y="80" width="6" height="9" rx="1" fill="#2c3342"/>
+          <rect x="234" y="79" width="6" height="10" rx="1" fill="#2c3342"/>
+          <!-- 変圧器（ドラム缶型の柱上トランス） -->
+          <rect x="195" y="148" width="28" height="46" rx="3" fill="#161b24" stroke="#252c38" stroke-width="0.8"/>
+          <rect x="193" y="153" width="32" height="3" fill="#0d1016"/>
+          <rect x="193" y="186" width="32" height="3" fill="#0d1016"/>
+          <!-- 柱本体（わずかにテーパーしたコンクリート電柱） -->
+          <polygon points="164,0 198,0 207,740 156,740" fill="url(#pole-cyl)"/>
+          <!-- 自販機の白い光が電柱の右縁にわずかに当たるエッジライト -->
+          <polygon points="194,160 198,160 206,690 201,690" fill="#89a8cc" opacity="0.14"/>
+          <!-- 足場ボルト -->
+          <g fill="#222834">
+            <rect x="155" y="220" width="8" height="2.5"/>
+            <rect x="200" y="246" width="8" height="2.5"/>
+            <rect x="154" y="274" width="8" height="2.5"/>
+            <rect x="201" y="302" width="8" height="2.5"/>
+            <rect x="153" y="330" width="8" height="2.5"/>
+            <rect x="201" y="358" width="8" height="2.5"/>
+            <rect x="152" y="388" width="8" height="2.5"/>
+            <rect x="202" y="416" width="8" height="2.5"/>
+          </g>
+          <!-- 古びた町名プレート・注意帯 -->
+          <rect x="163" y="465" width="36" height="58" rx="1" fill="#222731" opacity="0.85"/>
+          <rect x="168" y="472" width="26" height="44" fill="#3a414c" opacity="0.32"/>
+          <rect x="160" y="545" width="42" height="14" fill="#463a21" opacity="0.5"/>
+          <!-- 電柱の根元影 -->
+          <ellipse cx="182" cy="706" rx="34" ry="8" fill="#020305" opacity="0.85"/>
+        </g>
+      </svg>
+
+      <!-- 背後のコンクリートブロック塀＋アスファルト路地＋マンホール＋白線の端＋自販機の白い光の広がり -->
+      <svg class="bg-alley-stage" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice">
+        <defs>
+          <!-- ブロック塀ベース -->
+          <linearGradient id="wall-base-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#3f454e"/>
+            <stop offset="40%" stop-color="#343942"/>
+            <stop offset="82%" stop-color="#272b32"/>
+            <stop offset="100%" stop-color="#1b1e23"/>
+          </linearGradient>
+
+          <!-- コンクリートブロック目地パターン（1段42px × 幅86px） -->
+          <pattern id="block-mortar" width="86" height="42" patternUnits="userSpaceOnUse" patternTransform="translate(18 320)">
+            <!-- 微妙なブロック色むら -->
+            <rect x="0" y="0" width="86" height="42" fill="none"/>
+            <rect x="2" y="2" width="82" height="38" fill="#464d57" opacity="0.22"/>
+            <rect x="2" y="2" width="82" height="3" fill="#6b7482" opacity="0.16"/>
+            <rect x="2" y="36" width="82" height="4" fill="#13161b" opacity="0.32"/>
+            <!-- 縦・横の凹み目地 -->
+            <path d="M0,0 L86,0 M0,42 L86,42 M0,0 L0,42" stroke="#0d1015" stroke-width="3.2"/>
+            <path d="M0,2.2 L86,2.2 M2.2,0 L2.2,42" stroke="#7a8594" stroke-width="0.9" opacity="0.2"/>
+          </pattern>
+
+          <!-- ブロック塀上の自販機の白い光（中央が明るく離れるほど暗い） -->
+          <radialGradient id="wall-vm-light" cx="50%" cy="48%" r="52%" fx="50%" fy="44%">
+            <stop offset="0%" stop-color="#e0f0ff" stop-opacity="0.5"/>
+            <stop offset="30%" stop-color="#b4d0ec" stop-opacity="0.3"/>
+            <stop offset="56%" stop-color="#536b88" stop-opacity="0.12"/>
+            <stop offset="80%" stop-color="#05070c" stop-opacity="0.52"/>
+            <stop offset="100%" stop-color="#030509" stop-opacity="0.82"/>
+          </radialGradient>
+
+          <!-- ブロック塀の周辺暗化（左右端を深く落とす） -->
+          <radialGradient id="wall-dark-falloff" cx="50%" cy="54%" r="58%">
+            <stop offset="0%" stop-color="#000000" stop-opacity="0"/>
+            <stop offset="38%" stop-color="#04060b" stop-opacity="0.1"/>
+            <stop offset="70%" stop-color="#04060b" stop-opacity="0.56"/>
+            <stop offset="100%" stop-color="#020307" stop-opacity="0.86"/>
+          </radialGradient>
+
+          <!-- 雨じみ用縦グラデーション -->
+          <linearGradient id="rain-streak" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#0d1014" stop-opacity="0.72"/>
+            <stop offset="45%" stop-color="#14181d" stop-opacity="0.42"/>
+            <stop offset="100%" stop-color="#14181d" stop-opacity="0"/>
+          </linearGradient>
+
+          <!-- アスファルトベース -->
+          <linearGradient id="asphalt-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#1c2028"/>
+            <stop offset="22%" stop-color="#22262f"/>
+            <stop offset="65%" stop-color="#15181f"/>
+            <stop offset="100%" stop-color="#0b0d12"/>
+          </linearGradient>
+
+          <!-- アスファルトへ落ちる自販機の白い光（離れるほど暗い） -->
+          <radialGradient id="ground-vm-spill" cx="50%" cy="22%" r="50%" fx="50%" fy="14%">
+            <stop offset="0%" stop-color="#e4f2ff" stop-opacity="0.48"/>
+            <stop offset="24%" stop-color="#b8d4f0" stop-opacity="0.26"/>
+            <stop offset="52%" stop-color="#607b9b" stop-opacity="0.09"/>
+            <stop offset="82%" stop-color="#0a0e16" stop-opacity="0"/>
+            <stop offset="100%" stop-color="#05070c" stop-opacity="0"/>
+          </radialGradient>
+
+          <radialGradient id="ground-dark-falloff" cx="50%" cy="28%" r="54%">
+            <stop offset="0%" stop-color="#000000" stop-opacity="0"/>
+            <stop offset="38%" stop-color="#04060a" stop-opacity="0.18"/>
+            <stop offset="72%" stop-color="#030509" stop-opacity="0.68"/>
+            <stop offset="100%" stop-color="#020306" stop-opacity="0.92"/>
+          </radialGradient>
+
+          <!-- マンホール鉄蓋グラデーション -->
+          <radialGradient id="manhole-iron" cx="42%" cy="38%" r="60%">
+            <stop offset="0%" stop-color="#3c424c"/>
+            <stop offset="60%" stop-color="#23272e"/>
+            <stop offset="100%" stop-color="#121418"/>
+          </radialGradient>
+        </defs>
+
+        <!-- ===== コンクリートブロック塀（自販機の背後 y=318〜676） ===== -->
+        <g class="block-wall-group">
+          <!-- 塀本体ベース -->
+          <rect x="0" y="320" width="1440" height="356" fill="url(#wall-base-grad)"/>
+
+          <!-- ブロックごとの微妙な経年色むら -->
+          <g opacity="0.34">
+            <rect x="276" y="362" width="86" height="42" fill="#23272e"/>
+            <rect x="448" y="404" width="86" height="42" fill="#525a66"/>
+            <rect x="362" y="488" width="86" height="42" fill="#1e2228"/>
+            <rect x="534" y="362" width="86" height="42" fill="#5a6370"/>
+            <rect x="964" y="404" width="86" height="42" fill="#252a32"/>
+            <rect x="1050" y="488" width="86" height="42" fill="#4f5763"/>
+            <rect x="878" y="530" width="86" height="42" fill="#20242b"/>
+            <rect x="1136" y="362" width="86" height="42" fill="#282d35"/>
+            <rect x="190" y="446" width="86" height="42" fill="#474f5a"/>
+            <rect x="448" y="572" width="86" height="42" fill="#1e2229"/>
+            <rect x="964" y="572" width="86" height="42" fill="#20252b"/>
+          </g>
+
+          <!-- 目地パターン -->
+          <rect x="0" y="320" width="1440" height="356" fill="url(#block-mortar)"/>
+
+          <!-- コンクリートのざらつきテクスチャ -->
+          <rect x="0" y="318" width="1440" height="358" filter="url(#alley-concrete-tex)" opacity="0.28"/>
+
+          <!-- 塀の上端・笠木（コンクリート天端） -->
+          <rect x="0" y="306" width="1440" height="16" fill="#4b525d"/>
+          <rect x="0" y="306" width="1440" height="3" fill="#778291" opacity="0.4"/>
+          <rect x="0" y="320" width="1440" height="5" fill="#0b0d11" opacity="0.82"/>
+          <!-- 笠木の継ぎ目 -->
+          <g stroke="#14181e" stroke-width="2">
+            <line x1="190" y1="306" x2="190" y2="322"/>
+            <line x1="362" y1="306" x2="362" y2="322"/>
+            <line x1="534" y1="306" x2="534" y2="322"/>
+            <line x1="706" y1="306" x2="706" y2="322"/>
+            <line x1="878" y1="306" x2="878" y2="322"/>
+            <line x1="1050" y1="306" x2="1050" y2="322"/>
+            <line x1="1222" y1="306" x2="1222" y2="322"/>
+          </g>
+
+          <!-- 角の欠け（笠木とブロックの欠損・露出コンクリート） -->
+          <g class="wall-chips">
+            <!-- 笠木左の欠け -->
+            <polygon points="354,306 367,306 364,317 357,313" fill="#080b10"/>
+            <polygon points="357,313 364,317 362,320 355,317" fill="#5e6570" opacity="0.55"/>
+            <!-- 笠木右の欠け -->
+            <polygon points="1044,306 1058,306 1055,319 1047,314" fill="#080b10"/>
+            <polygon points="1047,314 1055,319 1051,322 1044,318" fill="#5a616d" opacity="0.5"/>
+            <!-- ブロック角の欠け（自販機左横・右横に見える位置） -->
+            <polygon points="445,402 456,403 451,415 444,412" fill="#14171d"/>
+            <polygon points="446,404 453,404 449,412" fill="#636b77" opacity="0.35"/>
+            <polygon points="359,528 369,530 364,541 358,538" fill="#12151a"/>
+            <polygon points="962,444 973,446 969,457 960,454" fill="#13161c"/>
+            <polygon points="964,446 970,448 966,454" fill="#656d79" opacity="0.32"/>
+            <polygon points="1047,569 1058,572 1053,583 1046,579" fill="#111419"/>
+            <polygon points="1133,402 1143,404 1138,414 1132,410" fill="#13161b"/>
+          </g>
+
+          <!-- 雨じみ（笠木の継ぎ目やひびから垂れる黒い縦筋） -->
+          <g class="wall-rain-stains">
+            <path d="M188,322 C185,375 192,430 187,510 L195,510 C197,430 193,375 194,322 Z" fill="url(#rain-streak)"/>
+            <path d="M358,322 C354,395 365,470 360,565 L371,565 C372,468 366,395 367,322 Z" fill="url(#rain-streak)"/>
+            <path d="M446,322 C444,380 451,430 448,495 L455,495 C456,430 453,380 452,322 Z" fill="url(#rain-streak)" opacity="0.75"/>
+            <path d="M531,322 C529,370 536,415 533,485 L540,485 C541,415 538,370 538,322 Z" fill="url(#rain-streak)" opacity="0.65"/>
+            <path d="M874,322 C871,385 880,450 876,540 L884,540 C885,450 881,385 881,322 Z" fill="url(#rain-streak)" opacity="0.7"/>
+            <path d="M1046,322 C1042,405 1054,485 1048,595 L1060,595 C1060,485 1056,405 1056,322 Z" fill="url(#rain-streak)"/>
+            <path d="M1219,322 C1216,385 1224,445 1220,525 L1228,525 C1229,445 1225,385 1226,322 Z" fill="url(#rain-streak)" opacity="0.8"/>
+            <!-- 細かな雨垂れ -->
+            <rect x="412" y="322" width="4" height="110" fill="url(#rain-streak)" opacity="0.45"/>
+            <rect x="998" y="322" width="5" height="135" fill="url(#rain-streak)" opacity="0.5"/>
+            <rect x="1102" y="322" width="4" height="96" fill="url(#rain-streak)" opacity="0.45"/>
+          </g>
+
+          <!-- 苔（塀の足元と湿った目地に張り付くくすんだ緑） -->
+          <g class="wall-moss">
+            <path d="M0,676 L0,638 Q55,622 110,642 Q175,624 245,638 Q315,612 390,630 Q455,614 520,636 Q610,630 720,642 Q845,628 935,636 Q1010,608 1088,626 Q1170,614 1260,636 Q1350,624 1440,634 L1440,676 Z" fill="#2c3d22" opacity="0.86"/>
+            <path d="M310,676 Q358,632 414,644 Q458,626 508,652 L508,676 Z" fill="#415832" opacity="0.72"/>
+            <path d="M942,676 Q998,624 1068,640 Q1124,622 1184,650 L1184,676 Z" fill="#3e5430" opacity="0.74"/>
+            <!-- 目地に染みた苔パッチ -->
+            <ellipse cx="364" cy="612" rx="26" ry="8" fill="#3f5630" opacity="0.65"/>
+            <ellipse cx="450" cy="570" rx="22" ry="6" fill="#394f2b" opacity="0.58"/>
+            <ellipse cx="966" cy="614" rx="28" ry="8" fill="#3d542e" opacity="0.66"/>
+            <ellipse cx="1052" cy="571" rx="24" ry="7" fill="#374c2a" opacity="0.6"/>
+            <ellipse cx="1050" cy="529" rx="16" ry="5" fill="#344828" opacity="0.5"/>
+            <ellipse cx="363" cy="529" rx="16" ry="5" fill="#354a29" opacity="0.5"/>
+          </g>
+
+          <!-- ブロック塀の微細なひび -->
+          <g fill="none" stroke="#0d1015" stroke-width="1.2" opacity="0.65">
+            <path d="M402,446 L411,464 L407,484 L415,505"/>
+            <path d="M1012,488 L1005,508 L1010,526 L1003,544"/>
+          </g>
+
+          <!-- 自販機の白い光の照射と距離減衰 -->
+          <rect x="0" y="306" width="1440" height="370" fill="url(#wall-vm-light)"/>
+          <rect x="0" y="306" width="1440" height="370" fill="url(#wall-dark-falloff)"/>
+        </g>
+
+        <!-- 塀と路面の境界（コンクリートの側溝・縁石ライン） -->
+        <rect x="0" y="672" width="1440" height="8" fill="#101318"/>
+        <line x1="0" y1="673" x2="1440" y2="673" stroke="#535d6c" stroke-width="1" opacity="0.3"/>
+        <line x1="0" y1="680" x2="1440" y2="680" stroke="#05070a" stroke-width="2.5"/>
+
+        <!-- ===== 地面：夜のアスファルト（ざらつき・ひび・白線の端・マンホール・白い光の照り返し） ===== -->
+        <g class="asphalt-group">
+          <rect x="0" y="680" width="1440" height="220" fill="url(#asphalt-grad)"/>
+
+          <!-- アスファルトの粗い粒子感 -->
+          <rect x="0" y="680" width="1440" height="220" filter="url(#alley-asphalt-tex)" opacity="0.34"/>
+
+          <!-- 路肩の白線の端（かすれて途切れ気味のペイント白線） -->
+          <g class="road-white-line" opacity="0.82">
+            <polygon points="0,782 1440,776 1440,794 0,802" fill="#cdd3dc" opacity="0.32"/>
+            <polygon points="0,784 340,782 344,795 0,798" fill="#dbe0e8" opacity="0.28"/>
+            <polygon points="445,781 985,779 988,792 442,795" fill="#dde3ec" opacity="0.3"/>
+            <polygon points="1080,778 1440,776 1440,790 1078,792" fill="#d3d9e3" opacity="0.24"/>
+            <!-- かすれ傷（タイヤ跡の削れ） -->
+            <rect x="520" y="778" width="18" height="17" fill="#1a1e26" opacity="0.52"/>
+            <rect x="885" y="777" width="24" height="17" fill="#181c24" opacity="0.56"/>
+            <rect x="248" y="782" width="14" height="16" fill="#151920" opacity="0.48"/>
+          </g>
+
+          <!-- マンホール（鋳鉄製・遠近法で楕円・右寄り手前に配置） -->
+          <g class="alley-manhole" transform="translate(1110, 760)">
+            <!-- 外枠の溝と縁 -->
+            <ellipse cx="0" cy="0" rx="72" ry="23" fill="#0b0d11" stroke="#363c46" stroke-width="1.5"/>
+            <ellipse cx="0" cy="0" rx="64" ry="20" fill="url(#manhole-iron)" stroke="#12151a" stroke-width="2"/>
+            <!-- 鋳鉄の幾何学パターン（JIS風格子・同心円） -->
+            <ellipse cx="0" cy="0" rx="48" ry="14.5" fill="none" stroke="#474f5c" stroke-width="1.2" opacity="0.65"/>
+            <ellipse cx="0" cy="0" rx="28" ry="8.5" fill="none" stroke="#474f5c" stroke-width="1.2" opacity="0.65"/>
+            <ellipse cx="0" cy="0" rx="11" ry="3.4" fill="#1b1f26" stroke="#4c5563" stroke-width="1.1"/>
+            <g stroke="#14181f" stroke-width="1.4" opacity="0.72">
+              <line x1="-60" y1="0" x2="60" y2="0"/>
+              <line x1="0" y1="-19" x2="0" y2="19"/>
+              <line x1="-44" y1="-13" x2="44" y2="13"/>
+              <line x1="-44" y1="13" x2="44" y2="-13"/>
+            </g>
+            <!-- 水抜き穴・こじ開け穴 -->
+            <ellipse cx="-54" cy="0" rx="3" ry="1.4" fill="#050608"/>
+            <ellipse cx="54" cy="0" rx="3" ry="1.4" fill="#050608"/>
+            <!-- 自販機側（左）からの淡い反射ハイライト -->
+            <path d="M-63,-2 A64,20 0 0,1 -12,-19" fill="none" stroke="#c2d6ec" stroke-width="1.5" opacity="0.52"/>
+            <path d="M-47,-1 A48,14.5 0 0,1 -8,-14" fill="none" stroke="#b0c7e0" stroke-width="1" opacity="0.34"/>
+          </g>
+
+          <!-- アスファルトのひび割れ（分岐する自然な亀裂） -->
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M352,704 L378,726 L369,748 L398,772 L392,812" stroke="#080a0e" stroke-width="2.1" opacity="0.78"/>
+            <path d="M378,726 L418,738 L442,752" stroke="#090b10" stroke-width="1.3" opacity="0.62"/>
+            <path d="M369,748 L338,764" stroke="#090b10" stroke-width="1.1" opacity="0.55"/>
+            <!-- 亀裂の片側のわずかなエッジ反射 -->
+            <path d="M353,703 L379,725 L370,747 L399,771" stroke="#647284" stroke-width="0.6" opacity="0.24"/>
+
+            <!-- 右側のひび -->
+            <path d="M982,698 L954,724 L966,748 L935,786 L948,835" stroke="#080a0e" stroke-width="1.9" opacity="0.74"/>
+            <path d="M954,724 L916,736" stroke="#090b10" stroke-width="1.2" opacity="0.55"/>
+            <path d="M966,748 L1008,766" stroke="#090b10" stroke-width="1.1" opacity="0.5"/>
+
+            <!-- 中央手前の細かいひび（スマホでも見える位置） -->
+            <path d="M625,742 L648,762 L639,790 L664,828" stroke="#080a0e" stroke-width="1.5" opacity="0.6"/>
+            <path d="M648,762 L682,771" stroke="#090b10" stroke-width="1" opacity="0.48"/>
+          </g>
+
+          <!-- 自販機の白い光の地面への落ち込み -->
+          <rect x="0" y="680" width="1440" height="220" fill="url(#ground-vm-spill)"/>
+          <!-- 離れるほど暗くなる減衰 -->
+          <rect x="0" y="680" width="1440" height="220" fill="url(#ground-dark-falloff)"/>
+        </g>
+      </svg>
+
+      <!-- 画面全体の細かいフィルムノイズ（feTurbulence）＆ 周辺減光 -->
+      <svg class="bg-film-grain" aria-hidden="true">
+        <rect width="100%" height="100%" filter="url(#film-grain-filter)"/>
+      </svg>
       <div class="bg-vignette"></div>
-      <div class="bg-asphalt">
-        <div class="asphalt-light-spill"></div>
-        <div class="asphalt-crack"></div>
-      </div>
     </div>
 
     <!-- トップミニバー（戻る・ミュート） -->
@@ -97,19 +528,46 @@
       </div>
     </main>
 
-    <!-- 下部ドック：財布と図鑑 -->
+    <!-- 下部ドック：少しくたびれた革のがま口財布 ＋ 図鑑・あきかん -->
     <section class="dock" aria-label="財布とメニュー">
-      <div id="wallet-panel" class="wallet-panel">
-        <div class="wallet-head">
-          <span class="wallet-label">財布</span>
-          <span id="wallet-total" class="wallet-total">130円</span>
-          <span class="wallet-hint">ドラッグまたはタップで投入</span>
+      <div id="wallet-panel" class="wallet-panel gamaguchi-wallet">
+        <!-- 開いたアンティーク真鍮の口金（前後2本のフレームが開いて口がのぞく形＋ひねり玉） -->
+        <div class="gama-clasp-bar" aria-hidden="true">
+          <svg class="gama-clasp-svg" viewBox="0 0 420 32" preserveAspectRatio="none">
+            <!-- 奥側の開いた口金アーチ（口が開いている奥行き表現） -->
+            <path d="M26,28 C44,11 98,6 210,6 C322,6 376,11 394,28" fill="none" stroke="#5b4827" stroke-width="4" stroke-linecap="round"/>
+            <path d="M32,26 C52,12 104,7.5 210,7.5 C316,7.5 368,12 388,26" fill="none" stroke="#b99c68" stroke-width="0.9" opacity="0.45"/>
+            <!-- 奥側ひねり玉 -->
+            <line x1="194" y1="9" x2="184" y2="3" stroke="#7c6438" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="182" cy="4.8" r="4.4" fill="url(#gama-knob)" stroke="#352813" stroke-width="0.9"/>
+            <!-- 手前側の開いた口金アーチ -->
+            <path d="M12,30 C32,16 86,13 210,13 C334,13 388,16 408,30 L408,32 C386,20 332,18 210,18 C88,18 34,20 12,32 Z" fill="url(#gama-brass)" stroke="#2b2110" stroke-width="0.9"/>
+            <path d="M26,22 C66,15.5 130,14.8 210,14.8 C290,14.8 354,15.5 394,22" fill="none" stroke="#efe0b4" stroke-width="0.9" opacity="0.52"/>
+            <!-- 手前側ひねり玉（右に開いた玉） -->
+            <line x1="226" y1="15" x2="236" y2="7" stroke="#997d49" stroke-width="2.6" stroke-linecap="round"/>
+            <circle cx="238" cy="6.5" r="5" fill="url(#gama-knob)" stroke="#352813" stroke-width="0.9"/>
+            <!-- 左右ヒンジの鋲 -->
+            <circle cx="19" cy="27" r="2.8" fill="#776137" stroke="#261c0d" stroke-width="0.8"/>
+            <circle cx="401" cy="27" r="2.8" fill="#776137" stroke="#261c0d" stroke-width="0.8"/>
+          </svg>
         </div>
-        <div id="wallet-coins" class="wallet-coins" aria-label="手持ちの硬貨"></div>
+
+        <!-- がま口の開いた革ボディと内袋 -->
+        <div class="gama-body">
+          <div class="wallet-head">
+            <span class="wallet-label">がま口</span>
+            <span id="wallet-total" class="wallet-total">130円</span>
+            <span class="wallet-hint">ドラッグ・タップで投入</span>
+          </div>
+          <div class="gama-interior">
+            <div id="wallet-coins" class="wallet-coins" aria-label="手持ちの硬貨"></div>
+          </div>
+        </div>
       </div>
+
       <div class="dock-actions">
         <button id="btn-zukan" class="dock-btn" type="button">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
             <path d="M4 5.5A2.5 2.5 0 016.5 3H19v17H6.5A2.5 2.5 0 014 17.5v-12z" fill="none" stroke="currentColor" stroke-width="1.8"/>
             <path d="M8 7h7M8 11h7M8 15h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
           </svg>
@@ -117,7 +575,7 @@
           <span id="zukan-count" class="dock-pill">0</span>
         </button>
         <button id="btn-bag" class="dock-btn" type="button">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
             <rect x="6" y="7" width="12" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
             <path d="M9 7V5.5a3 3 0 016 0V7" fill="none" stroke="currentColor" stroke-width="1.8"/>
           </svg>
@@ -133,82 +591,383 @@
     <!-- トースト通知 -->
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-    <!-- モーダル：商品カード -->
-    <div id="modal-card" class="modal-backdrop" hidden>
-      <div class="modal-sheet item-card" role="dialog" aria-modal="true" aria-labelledby="card-title">
-        <div id="card-new-badge" class="card-new-badge" hidden>図鑑に登録しました</div>
-        <div class="card-hero">
-          <div id="card-drink-mount" class="card-drink-mount"></div>
-          <div class="card-meta">
-            <div class="card-tags">
-              <span id="card-temp" class="card-temp">つめた〜い</span>
-              <span id="card-rarity" class="card-rarity">ふつう</span>
-              <span id="card-genre" class="card-genre"></span>
-            </div>
-            <h2 id="card-title" class="card-title"></h2>
-            <p id="card-copy" class="card-copy"></p>
-            <div class="card-specs">
-              <span id="card-volume"></span>
-              <span id="card-price"></span>
+    <!-- モーダル：商品カード（クリーム色の紙に印刷された「商品規格書」風） -->
+    <div id="modal-card" class="modal-backdrop modal-card-backdrop" hidden>
+      <div class="spec-modal-wrap" role="dialog" aria-modal="true" aria-labelledby="card-title">
+        <article class="spec-sheet">
+          <header class="spec-doc-header">
+            <span class="spec-doc-title">商品規格書</span>
+            <span id="card-doc-code" class="spec-doc-code">No. N02-A01</span>
+            <span id="card-new-badge" class="spec-new-stamp" hidden>図鑑に登録済</span>
+          </header>
+
+          <!-- 赤いハンコ（少し傾いてかすれ） -->
+          <div id="card-rarity" class="spec-hanko r1" aria-label="レア度">
+            <span id="card-rarity-text" class="spec-hanko-text">ふつう</span>
+          </div>
+
+          <div class="spec-hero">
+            <div id="card-drink-mount" class="spec-drink-mount"></div>
+            <div class="spec-hero-meta">
+              <div class="spec-tags">
+                <span id="card-temp" class="spec-temp">つめた〜い</span>
+                <span id="card-genre" class="spec-genre"></span>
+              </div>
+              <h2 id="card-title" class="spec-title"></h2>
+              <p id="card-copy" class="spec-copy"></p>
             </div>
           </div>
-        </div>
-        <p id="card-desc" class="card-desc"></p>
-        <div class="card-ingredients">
-          <span class="ing-label">原材料名</span>
-          <span id="card-ingredients-text" class="ing-text"></span>
-        </div>
-        <div id="card-actions" class="card-actions">
-          <button id="btn-card-recycle" class="btn-primary" type="button">あきかん箱で売る（+10円）</button>
-          <button id="btn-card-keep" class="btn-secondary" type="button">持っておく</button>
+
+          <!-- 食品表示風の細い罫線テーブル -->
+          <table class="spec-table" aria-label="商品表示">
+            <tbody>
+              <tr>
+                <th scope="row">名称</th>
+                <td id="card-spec-name"></td>
+              </tr>
+              <tr>
+                <th scope="row">原材料名</th>
+                <td id="card-ingredients-text"></td>
+              </tr>
+              <tr>
+                <th scope="row">内容量</th>
+                <td id="card-volume"></td>
+              </tr>
+              <tr>
+                <th scope="row">価格</th>
+                <td id="card-price"></td>
+              </tr>
+              <tr>
+                <th scope="row">保存方法</th>
+                <td id="card-storage"></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- 栄養成分表示（1本あたり） -->
+          <div class="spec-nutrition">
+            <div class="spec-nutr-head">
+              <span>栄養成分表示（1本あたり）</span>
+              <span class="spec-nutr-note">※推定値</span>
+            </div>
+            <table class="spec-nutr-table">
+              <tbody id="card-nutrition-body"></tbody>
+            </table>
+          </div>
+
+          <!-- 説明文（明朝系 serif） -->
+          <div class="spec-desc-box">
+            <div class="spec-desc-label">商品特長・備考</div>
+            <p id="card-desc" class="spec-desc"></p>
+          </div>
+
+          <footer class="spec-doc-footer">
+            <span>製造販売：深夜飲料サービス株式会社</span>
+            <span>管理記号 N-02</span>
+          </footer>
+        </article>
+
+        <!-- ボタンは紙の下に -->
+        <div id="card-actions" class="spec-actions">
+          <button id="btn-card-recycle" class="spec-btn-sell" type="button">あきかん箱で売る（+10円）</button>
+          <button id="btn-card-keep" class="spec-btn-keep" type="button">ポケットにしまっておく</button>
         </div>
       </div>
     </div>
 
-    <!-- モーダル：自販機の下をさぐる -->
-    <div id="modal-under" class="modal-backdrop modal-under-backdrop" hidden>
-      <div class="modal-sheet under-sheet" role="dialog" aria-modal="true" aria-label="自販機の下をさぐる">
-        <div class="under-header">
-          <div>
-            <h2 class="under-title">自販機の下のすき間</h2>
-            <p class="under-sub">暗がりを指でぐりぐりこすって探す</p>
-          </div>
-          <button id="btn-under-close" class="icon-close" type="button" aria-label="立ち上がる">立ち上がる</button>
-        </div>
+    <!-- 全画面没入ビュー：自販機の下をしゃがむ画面 -->
+    <div id="modal-under" class="under-fullscreen" role="dialog" aria-modal="true" aria-label="自販機の下をさぐる" hidden>
+      <!-- 全画面インタラクティブすき間ステージ -->
+      <div id="under-gap" class="under-stage" aria-label="自販機の下のすき間。こすって探す">
+        <!-- SVGで描く自販機の底（上1/4）・アジャスター脚・暗いすき間・アスファルト・綿ぼこり・枯れ葉・小石・文字なしレシート片 -->
+        <svg class="under-scene-svg" viewBox="0 0 1000 760" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="under-bottom-metal" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#22262f"/>
+              <stop offset="68%" stop-color="#14171d"/>
+              <stop offset="88%" stop-color="#373e4c"/>
+              <stop offset="100%" stop-color="#0b0d11"/>
+            </linearGradient>
+            <linearGradient id="under-recess-depth" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#010203"/>
+              <stop offset="28%" stop-color="#05060a"/>
+              <stop offset="56%" stop-color="#171b23"/>
+              <stop offset="80%" stop-color="#272c36"/>
+              <stop offset="100%" stop-color="#313744"/>
+            </linearGradient>
+            <linearGradient id="under-leg-metal" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#181b22"/>
+              <stop offset="32%" stop-color="#687080"/>
+              <stop offset="60%" stop-color="#383e49"/>
+              <stop offset="100%" stop-color="#101218"/>
+            </linearGradient>
+            <radialGradient id="under-front-ambient" cx="50%" cy="100%" r="76%">
+              <stop offset="0%" stop-color="#c8ddf5" stop-opacity="0.3"/>
+              <stop offset="52%" stop-color="#697d98" stop-opacity="0.12"/>
+              <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+            </radialGradient>
+            <!-- 奥から手前へ滑らかにフェードするアスファルト粒子用マスク（水平境目を出さない） -->
+            <linearGradient id="under-asphalt-fade" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#000000"/>
+              <stop offset="28%" stop-color="#222222"/>
+              <stop offset="56%" stop-color="#999999"/>
+              <stop offset="100%" stop-color="#ffffff"/>
+            </linearGradient>
+            <mask id="under-asphalt-mask">
+              <rect x="0" y="210" width="1000" height="550" fill="url(#under-asphalt-fade)"/>
+            </mask>
+          </defs>
 
-        <div class="stamina-bar">
-          <span class="stamina-label">腕のホコリゲージ</span>
-          <div id="under-stamina-slots" class="stamina-slots"></div>
-          <span id="under-stamina-timer" class="stamina-timer"></span>
-        </div>
+          <!-- すき間〜手前アスファルトのベース -->
+          <rect x="0" y="182" width="1000" height="578" fill="url(#under-recess-depth)"/>
+          <!-- アスファルトざらつき（奥へ滑らかに溶け込む） -->
+          <rect x="0" y="210" width="1000" height="550" filter="url(#alley-asphalt-tex)" opacity="0.48" mask="url(#under-asphalt-mask)"/>
+          <!-- 手前の微かな外光 -->
+          <rect x="0" y="320" width="1000" height="440" fill="url(#under-front-ambient)"/>
 
-        <div id="under-gap" class="under-gap" aria-label="自販機の下のすき間。こすって探す">
-          <div class="under-machine-edge"></div>
-          <div class="under-photo"></div>
-          <div class="under-darkness"></div>
-          <div id="under-glints" class="under-glints" aria-hidden="true"></div>
-          <div class="under-debris" aria-hidden="true"></div>
-          <div id="under-dust-layer" class="under-dust-layer" aria-hidden="true"></div>
-          <div class="under-progress-wrap">
-            <div id="under-progress-fill" class="under-progress-fill"></div>
-          </div>
-          <div id="under-prompt" class="under-prompt">すき間を左右にこする</div>
-          <div id="under-result" class="under-result" hidden>
+          <!-- アスファルトの細かなひびと目地 -->
+          <g fill="none" stroke="#080a0f" stroke-linecap="round">
+            <path d="M120,565 L186,590 L224,638 L210,712" stroke-width="2.2" opacity="0.72"/>
+            <path d="M368,548 L412,590 L398,648 L428,722" stroke-width="1.9" opacity="0.68"/>
+            <path d="M412,590 L462,604" stroke-width="1.2" opacity="0.54"/>
+            <path d="M740,510 L785,548 L762,608 L818,684" stroke-width="2.0" opacity="0.68"/>
+            <path d="M785,548 L845,562" stroke-width="1.2" opacity="0.5"/>
+          </g>
+
+          <!-- 奥にぼんやり見える自販機下部の配管・ドレンパン影 -->
+          <g opacity="0.5">
+            <rect x="330" y="190" width="340" height="28" rx="4" fill="#080a0f"/>
+            <ellipse cx="500" cy="242" rx="180" ry="14" fill="#020305"/>
+          </g>
+
+          <!-- ===== 落ちている小ゴミ（綿ぼこり・枯れ葉・小石・文字なしレシートの切れ端）スマホ幅でもPC幅でも見える配置 ===== -->
+          <g class="under-svg-debris">
+            <!-- 綿ぼこり（ふわふわ絡まった繊維の塊） -->
+            <g fill="#a39e92" opacity="0.76">
+              <ellipse cx="395" cy="396" rx="19" ry="8.5"/>
+              <circle cx="383" cy="393" r="7.5" fill="#bab5a8"/>
+              <circle cx="406" cy="395" r="6.5" fill="#8b867b"/>
+              <path d="M374,397 Q392,384 414,396 M378,402 Q396,392 412,401" fill="none" stroke="#c8c2b4" stroke-width="1.2"/>
+            </g>
+            <g fill="#969185" opacity="0.72">
+              <ellipse cx="618" cy="402" rx="16" ry="7"/>
+              <circle cx="609" cy="400" r="6" fill="#aea99c"/>
+              <circle cx="628" cy="403" r="5.5" fill="#7c776d"/>
+              <path d="M600,403 Q616,393 636,402" fill="none" stroke="#bdb7a9" stroke-width="1.1"/>
+            </g>
+            <g fill="#8c887d" opacity="0.62">
+              <ellipse cx="268" cy="422" rx="18" ry="8"/>
+              <circle cx="256" cy="419" r="7" fill="#a29d91"/>
+            </g>
+            <g fill="#8e897e" opacity="0.62">
+              <ellipse cx="742" cy="418" rx="15" ry="6.5"/>
+              <circle cx="734" cy="416" r="5.5" fill="#a49f93"/>
+            </g>
+
+            <!-- 枯れ葉（丸まった落ち葉・葉脈つき） -->
+            <g transform="translate(418, 502) rotate(-18)">
+              <ellipse cx="2" cy="7" rx="23" ry="6.5" fill="#030406" opacity="0.72"/>
+              <path d="M-25,2 C-14,-11 10,-12 25,-1 C14,10 -8,12 -25,2 Z" fill="#825e39" stroke="#4d351e" stroke-width="1.1"/>
+              <path d="M-29,4 L-23,2 L19,-1" fill="none" stroke="#472f19" stroke-width="1.3"/>
+              <path d="M-11,1 L-3,-6 M-2,0 L6,-6 M6,0 L13,-4 M-8,1 L-1,6 M2,0 L9,5" fill="none" stroke="#573b21" stroke-width="0.9"/>
+            </g>
+            <g transform="translate(612, 548) rotate(24) scale(0.92)">
+              <ellipse cx="1" cy="6" rx="21" ry="6" fill="#030406" opacity="0.68"/>
+              <path d="M-23,1 C-10,-10 12,-9 24,0 C12,9 -10,10 -23,1 Z" fill="#705032" stroke="#3f2b19" stroke-width="1.1"/>
+              <path d="M-26,3 L21,0" fill="none" stroke="#3c2715" stroke-width="1.2"/>
+              <path d="M-8,1 L-1,-5 M3,0 L10,-4 M-4,1 L3,6" fill="none" stroke="#4f361f" stroke-width="0.85"/>
+            </g>
+            <g transform="translate(278, 524) rotate(-32) scale(0.88)">
+              <ellipse cx="1" cy="6" rx="20" ry="5.5" fill="#030406" opacity="0.65"/>
+              <path d="M-22,1 C-10,-10 12,-9 23,0 C12,9 -10,10 -22,1 Z" fill="#6b4c2d" stroke="#3d2917" stroke-width="1"/>
+              <path d="M-24,2 L19,0" fill="none" stroke="#3a2514" stroke-width="1.1"/>
+            </g>
+            <g transform="translate(736, 536) rotate(16) scale(0.84)">
+              <path d="M-21,1 C-10,-9 11,-9 22,0 C11,8 -10,9 -21,1 Z" fill="#66492d" stroke="#3a2716" stroke-width="1"/>
+              <path d="M-23,2 L19,0" fill="none" stroke="#362313" stroke-width="1"/>
+            </g>
+
+            <!-- レシートの切れ端（文字なし・ギザギザに破れた白い感熱紙片） -->
+            <g transform="translate(534, 528) rotate(14)">
+              <polygon points="-28,-11 26,-15 31,-4 25,6 30,15 -22,18 -27,7 -21,-2" fill="#040507" opacity="0.62" transform="translate(3,5)"/>
+              <polygon points="-28,-11 -19,-14 -12,-11 -3,-15 7,-12 16,-15 26,-14 30,-3 24,6 29,14 18,16 9,13 -1,17 -11,14 -21,17 -26,7 -21,-2" fill="#ddd6c4" stroke="#999180" stroke-width="0.9"/>
+              <!-- 折れ目の陰影のみ（文字は一切描かない） -->
+              <polygon points="-4,-14 26,-14 30,-3 24,6 -2,7" fill="#c6beab" opacity="0.5"/>
+              <path d="M-21,4 L24,2" stroke="#a39b8a" stroke-width="0.8" opacity="0.55"/>
+            </g>
+
+            <!-- 小石（角ばった砂利・接地影つき） -->
+            <g>
+              <ellipse cx="472" cy="468" rx="7.5" ry="3.2" fill="#030406" opacity="0.78"/>
+              <polygon points="465,466 470,459 479,461 480,467 472,469" fill="#7b828e" stroke="#474d57" stroke-width="0.8"/>
+
+              <ellipse cx="386" cy="566" rx="8.5" ry="3.6" fill="#030406" opacity="0.78"/>
+              <polygon points="378,564 384,556 394,559 395,566 385,568" fill="#6f7682" stroke="#404650" stroke-width="0.8"/>
+
+              <ellipse cx="584" cy="472" rx="6.5" ry="2.8" fill="#030406" opacity="0.74"/>
+              <polygon points="578,471 583,465 590,467 588,472" fill="#777e8a"/>
+
+              <ellipse cx="506" cy="608" rx="9" ry="4" fill="#030406" opacity="0.78"/>
+              <polygon points="498,606 504,598 514,601 515,608 505,610" fill="#6b727e" stroke="#3c424c" stroke-width="0.8"/>
+
+              <ellipse cx="642" cy="588" rx="7" ry="3" fill="#030406" opacity="0.75"/>
+              <polygon points="636,586 641,580 649,583 647,588" fill="#79808c"/>
+
+              <ellipse cx="222" cy="552" rx="8" ry="3.5" fill="#030406" opacity="0.75"/>
+              <polygon points="215,550 220,543 229,545 230,551 222,553" fill="#6d7480" stroke="#3d424a" stroke-width="0.7"/>
+
+              <ellipse cx="778" cy="482" rx="7" ry="3" fill="#030406" opacity="0.72"/>
+              <polygon points="772,481 778,475 785,478 783,483" fill="#6a717d"/>
+            </g>
+          </g>
+
+          <!-- ===== 左・右のアジャスター脚（スマホでもPCでも両方見える位置に配置＋外側に奥脚） ===== -->
+          <g class="under-adjuster-feet">
+            <!-- 左アジャスター脚（手前左） -->
+            <ellipse cx="372" cy="368" rx="48" ry="14" fill="#020305" opacity="0.92"/>
+            <path d="M336,348 L408,348 L413,364 C413,370 331,370 331,364 Z" fill="#1e2128" stroke="#3d4350" stroke-width="1.1"/>
+            <ellipse cx="372" cy="348" rx="36" ry="6.5" fill="#323845"/>
+            <rect x="360" y="186" width="24" height="162" fill="url(#under-leg-metal)"/>
+            <g stroke="#11141a" stroke-width="2" opacity="0.72">
+              <line x1="360" y1="204" x2="384" y2="207"/>
+              <line x1="360" y1="216" x2="384" y2="219"/>
+              <line x1="360" y1="228" x2="384" y2="231"/>
+              <line x1="360" y1="240" x2="384" y2="243"/>
+              <line x1="360" y1="252" x2="384" y2="255"/>
+              <line x1="360" y1="264" x2="384" y2="267"/>
+              <line x1="360" y1="276" x2="384" y2="279"/>
+              <line x1="360" y1="288" x2="384" y2="291"/>
+              <line x1="360" y1="300" x2="384" y2="303"/>
+              <line x1="360" y1="312" x2="384" y2="315"/>
+            </g>
+            <rect x="352" y="318" width="40" height="18" rx="2" fill="url(#under-leg-metal)" stroke="#14171e" stroke-width="1"/>
+            <line x1="365" y1="318" x2="365" y2="336" stroke="#11141a" stroke-width="1.2"/>
+            <line x1="379" y1="318" x2="379" y2="336" stroke="#11141a" stroke-width="1.2"/>
+
+            <!-- 右アジャスター脚（手前右） -->
+            <ellipse cx="628" cy="368" rx="48" ry="14" fill="#020305" opacity="0.92"/>
+            <path d="M592,348 L664,348 L669,364 C669,370 587,370 587,364 Z" fill="#1e2128" stroke="#3d4350" stroke-width="1.1"/>
+            <ellipse cx="628" cy="348" rx="36" ry="6.5" fill="#323845"/>
+            <rect x="616" y="186" width="24" height="162" fill="url(#under-leg-metal)"/>
+            <g stroke="#11141a" stroke-width="2" opacity="0.72">
+              <line x1="616" y1="204" x2="640" y2="207"/>
+              <line x1="616" y1="216" x2="640" y2="219"/>
+              <line x1="616" y1="228" x2="640" y2="231"/>
+              <line x1="616" y1="240" x2="640" y2="243"/>
+              <line x1="616" y1="252" x2="640" y2="255"/>
+              <line x1="616" y1="264" x2="640" y2="267"/>
+              <line x1="616" y1="276" x2="640" y2="279"/>
+              <line x1="616" y1="288" x2="640" y2="291"/>
+              <line x1="616" y1="300" x2="640" y2="303"/>
+              <line x1="616" y1="312" x2="640" y2="315"/>
+            </g>
+            <rect x="608" y="318" width="40" height="18" rx="2" fill="url(#under-leg-metal)" stroke="#14171e" stroke-width="1"/>
+            <line x1="621" y1="318" x2="621" y2="336" stroke="#11141a" stroke-width="1.2"/>
+            <line x1="635" y1="318" x2="635" y2="336" stroke="#11141a" stroke-width="1.2"/>
+
+            <!-- PC広角用：さらに左右の奥脚シルエット -->
+            <g opacity="0.58">
+              <rect x="138" y="186" width="22" height="130" fill="url(#under-leg-metal)"/>
+              <ellipse cx="149" cy="322" rx="34" ry="9" fill="#0d0f14"/>
+              <rect x="840" y="186" width="22" height="130" fill="url(#under-leg-metal)"/>
+              <ellipse cx="851" cy="322" rx="34" ry="9" fill="#0d0f14"/>
+            </g>
+          </g>
+
+          <!-- ===== 上 1/4：自販機の底（黒い金属のふち・ボルト・錆・ほこり・蜘蛛の巣） ===== -->
+          <g class="under-machine-chassis">
+            <rect x="0" y="0" width="1000" height="190" fill="url(#under-bottom-metal)"/>
+            <!-- 金属底面の微細な経年テクスチャと縦継ぎ目 -->
+            <rect x="0" y="0" width="1000" height="164" filter="url(#alley-concrete-tex)" opacity="0.18"/>
+            <line x1="312" y1="0" x2="312" y2="164" stroke="#08090d" stroke-width="2" opacity="0.72"/>
+            <line x1="314" y1="0" x2="314" y2="164" stroke="#464e5e" stroke-width="0.8" opacity="0.32"/>
+            <line x1="688" y1="0" x2="688" y2="164" stroke="#08090d" stroke-width="2" opacity="0.72"/>
+            <!-- 通気スリットの影（自販機底の黒い鉄板らしさ） -->
+            <g fill="#07080b" opacity="0.65">
+              <rect x="408" y="96" width="184" height="6" rx="2"/>
+              <rect x="408" y="110" width="184" height="6" rx="2"/>
+              <rect x="408" y="124" width="184" height="6" rx="2"/>
+              <rect x="408" y="138" width="184" height="6" rx="2"/>
+            </g>
+            <!-- ふちの錆しみ・水垂れ跡 -->
+            <ellipse cx="614" cy="172" rx="26" ry="7" fill="#4f2d18" opacity="0.34"/>
+            <ellipse cx="384" cy="176" rx="18" ry="5" fill="#452715" opacity="0.28"/>
+            <!-- 金属底面のプレス段差 -->
+            <rect x="0" y="164" width="1000" height="14" fill="#2d3340"/>
+            <rect x="0" y="178" width="1000" height="12" fill="#0c0e13"/>
+            <line x1="0" y1="164" x2="1000" y2="164" stroke="#5f687a" stroke-width="1.4" opacity="0.72"/>
+            <line x1="0" y1="189" x2="1000" y2="189" stroke="#4f586a" stroke-width="1.2" opacity="0.58"/>
+            <!-- 固定リベット・ボルト -->
+            <g fill="#3e4554" stroke="#0c0e13" stroke-width="1.1">
+              <circle cx="150" cy="171" r="4.5"/>
+              <circle cx="372" cy="171" r="4.5"/>
+              <circle cx="500" cy="171" r="4.5"/>
+              <circle cx="628" cy="171" r="4.5"/>
+              <circle cx="850" cy="171" r="4.5"/>
+            </g>
+            <!-- 底のふちに垂れ下がるほこりと蜘蛛の巣 -->
+            <g fill="none" stroke="#b5b0a2" opacity="0.48">
+              <path d="M382,190 Q416,222 454,190" stroke-width="1.1"/>
+              <path d="M384,210 Q408,226 432,190" stroke-width="0.8"/>
+              <path d="M383,198 L412,220 M408,190 L416,216" stroke-width="0.7"/>
+              <path d="M556,190 Q590,224 618,190" stroke-width="1.1"/>
+              <path d="M574,190 Q598,214 617,206" stroke-width="0.8"/>
+              <path d="M472,190 Q488,205 510,190" stroke-width="0.9"/>
+            </g>
+            <!-- 縁に付いた綿ぼこり -->
+            <ellipse cx="418" cy="191" rx="15" ry="4.5" fill="#9c978b" opacity="0.54"/>
+            <ellipse cx="586" cy="191" rx="16" ry="5" fill="#979286" opacity="0.5"/>
+            <ellipse cx="502" cy="190" rx="11" ry="3.5" fill="#8f8a7f" opacity="0.44"/>
+          </g>
+        </svg>
+
+        <!-- 奥の微かな光り -->
+        <div id="under-glints" class="under-glints" aria-hidden="true"></div>
+
+        <!-- こすった所のほこりが少しずつ消えていく Canvas ほこり層 -->
+        <canvas id="under-dust-canvas" class="under-dust-canvas" aria-hidden="true"></canvas>
+
+        <!-- こすり煙エフェクト -->
+        <div id="under-dust-layer" class="under-dust-layer" aria-hidden="true"></div>
+
+        <!-- 指・マウスに追従するスマホライト風の小さな明るい円 -->
+        <div id="under-flashlight" class="under-flashlight" aria-hidden="true"></div>
+
+        <!-- 見つかった物（奥からこちらへ滑り出て大きく見せる） -->
+        <div id="under-result" class="under-result" hidden>
+          <div class="under-result-stage">
             <div id="under-result-visual" class="under-result-visual"></div>
             <div id="under-result-text" class="under-result-text"></div>
             <div id="under-result-sub" class="under-result-sub"></div>
           </div>
         </div>
+      </div>
 
-        <div class="under-geo-box">
-          <button id="btn-geo-search" class="geo-btn" type="button">
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <!-- 画面の隅の小さなHUD（ゲージ・立ち上がる・位置情報・進捗） -->
+      <div class="under-hud-tl">
+        <span class="under-hud-label">腕のホコリ</span>
+        <div id="under-stamina-slots" class="stamina-slots"></div>
+        <span id="under-stamina-timer" class="stamina-timer"></span>
+      </div>
+
+      <button id="btn-under-close" class="under-hud-close" type="button" aria-label="立ち上がる">立ち上がる</button>
+
+      <div class="under-hud-bottom">
+        <div class="under-hud-progress-area">
+          <div id="under-prompt" class="under-prompt">すき間をこすって探す</div>
+          <div class="under-progress-wrap">
+            <div id="under-progress-fill" class="under-progress-fill"></div>
+          </div>
+        </div>
+        <div class="under-geo-compact">
+          <button id="btn-geo-search" class="geo-btn-compact" type="button">
+            <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
               <path d="M12 21s-6-5.3-6-10a6 6 0 1112 0c0 4.7-6 10-6 10z" fill="none" stroke="currentColor" stroke-width="1.8"/>
               <circle cx="12" cy="11" r="2.2" fill="currentColor"/>
             </svg>
-            <span>ほかの自販機をさがす（おおまかな場所だけ使います）</span>
+            <span>ほかの自販機をさがす</span>
           </button>
-          <p id="geo-status" class="geo-status">別の場所（約500m以上移動）でゲージが全回復し、品ぞろえも変わります。</p>
+          <p id="geo-status" class="geo-status-compact">約500m移動で全回復・品ぞろえ変化</p>
         </div>
       </div>
     </div>

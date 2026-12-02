@@ -252,7 +252,7 @@
     // --- 中段：左パネル（防犯カメラ・はがし跡・連絡先）＋ 右操作パネル ---
     const mid = el("div", "vm-mid-section");
 
-    // 左パネル
+    // 左パネル（防犯カメラ・広告ステッカー・白い四角ステッカー・はがし跡・連絡先）
     const infoPanel = el("div", "vm-info-panel");
     infoPanel.appendChild(el("div", "vm-keyhole"));
 
@@ -261,7 +261,44 @@
     cameraPlate.appendChild(el("span", "", "防犯カメラ作動中"));
     infoPanel.appendChild(cameraPlate);
 
-    // シールのはがし跡
+    // 広告ステッカー：『深夜に、ちょうどいい一本。』
+    const adSticker = el("div", "vm-ad-sticker");
+    adSticker.innerHTML =
+      `<div class="vm-ad-copy">` +
+        `<div class="vm-ad-lead">深夜に、</div>` +
+        `<div class="vm-ad-main">ちょうどいい一本。</div>` +
+      `</div>` +
+      `<div class="vm-ad-moon" aria-hidden="true">` +
+        `<svg viewBox="0 0 24 24" width="16" height="16">` +
+          `<path d="M15.5 4.2a8 8 0 1 0 4.3 13.6 6.4 6.4 0 0 1-4.3-13.6z" fill="currentColor" opacity="0.72"/>` +
+        `</svg>` +
+      `</div>`;
+    infoPanel.appendChild(adSticker);
+
+    // 小さい白い四角ステッカー2枚（角が少しめくれて、日焼けで色あせ）
+    const miniStickers = el("div", "vm-mini-stickers");
+
+    const disasterSticker = el("div", "vm-sq-sticker is-disaster");
+    disasterSticker.innerHTML =
+      `<span class="vm-sq-tag">災害対応</span>` +
+      `<span class="vm-sq-text">この自販機は<br>災害時も通常<br>営業します</span>`;
+    miniStickers.appendChild(disasterSticker);
+
+    const recycleSticker = el("div", "vm-sq-sticker is-recycle");
+    recycleSticker.innerHTML =
+      `<span class="vm-sq-ico" aria-hidden="true">` +
+        `<svg viewBox="0 0 18 18" width="11" height="11">` +
+          `<rect x="4" y="5" width="10" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/>` +
+          `<line x1="6" y1="3" x2="12" y2="3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>` +
+          `<path d="M7 9.5l2 2 2-2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>` +
+        `</svg>` +
+      `</span>` +
+      `<span class="vm-sq-text">空き缶は<br>リサイクル<br>ボックスへ</span>`;
+    miniStickers.appendChild(recycleSticker);
+
+    infoPanel.appendChild(miniStickers);
+
+    // シールのはがし跡（端っこにうっすら）
     infoPanel.appendChild(el("div", "vm-peel-mark"));
 
     // 故障の際はこちらシール

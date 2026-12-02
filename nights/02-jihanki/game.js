@@ -232,30 +232,37 @@
     btnBag: document.getElementById("btn-bag"),
     bagCount: document.getElementById("bag-count"),
     toast: document.getElementById("toast"),
-    // 商品カード
+    // 商品カード（商品規格書）
     modalCard: document.getElementById("modal-card"),
+    cardDocCode: document.getElementById("card-doc-code"),
     cardNewBadge: document.getElementById("card-new-badge"),
     cardDrinkMount: document.getElementById("card-drink-mount"),
     cardTemp: document.getElementById("card-temp"),
     cardRarity: document.getElementById("card-rarity"),
+    cardRarityText: document.getElementById("card-rarity-text"),
     cardGenre: document.getElementById("card-genre"),
     cardTitle: document.getElementById("card-title"),
     cardCopy: document.getElementById("card-copy"),
+    cardSpecName: document.getElementById("card-spec-name"),
     cardVolume: document.getElementById("card-volume"),
     cardPrice: document.getElementById("card-price"),
+    cardStorage: document.getElementById("card-storage"),
+    cardNutritionBody: document.getElementById("card-nutrition-body"),
     cardDesc: document.getElementById("card-desc"),
     cardIngredients: document.getElementById("card-ingredients-text"),
     cardActions: document.getElementById("card-actions"),
     btnCardRecycle: document.getElementById("btn-card-recycle"),
     btnCardKeep: document.getElementById("btn-card-keep"),
-    // 下をさぐる
+    // 下をさぐる（全画面没入ビュー）
     modalUnder: document.getElementById("modal-under"),
     btnUnderClose: document.getElementById("btn-under-close"),
     underStaminaSlots: document.getElementById("under-stamina-slots"),
     underStaminaTimer: document.getElementById("under-stamina-timer"),
     underGap: document.getElementById("under-gap"),
     underGlints: document.getElementById("under-glints"),
+    underDustCanvas: document.getElementById("under-dust-canvas"),
     underDustLayer: document.getElementById("under-dust-layer"),
+    underFlashlight: document.getElementById("under-flashlight"),
     underProgressFill: document.getElementById("under-progress-fill"),
     underPrompt: document.getElementById("under-prompt"),
     underResult: document.getElementById("under-result"),
@@ -509,6 +516,71 @@
     }
   }
 
+  // --- 本物に近い日本の硬貨 SVG マークアップ生成 ---
+  function createCoinSvg(denom) {
+    if (denom === 10) {
+      // 10円玉：赤銅色・縁にギザなし・控えめな月桂樹レリーフと小さめの硬貨書体
+      return (
+        `<svg class="coin-svg" viewBox="0 0 64 64" aria-hidden="true">` +
+          `<circle cx="32" cy="32" r="30.5" fill="url(#coin-10-rim)"/>` +
+          `<circle cx="32" cy="32" r="28" fill="url(#coin-10-face)" stroke="#4c200d" stroke-width="0.9"/>` +
+          `<circle cx="32" cy="32" r="25.2" fill="none" stroke="#e5a77e" stroke-width="0.7" opacity="0.42"/>` +
+          `<circle cx="32" cy="32" r="23.5" fill="none" stroke="#53230e" stroke-width="0.8" opacity="0.45"/>` +
+          `<path d="M13,34 C12,24 18,15 26,13 M51,34 C52,24 46,15 38,13" fill="none" stroke="#4f220e" stroke-width="1.3" stroke-dasharray="2.4 2.2" opacity="0.42"/>` +
+          `<path d="M18,47 C24,52 40,52 46,47" fill="none" stroke="#e4a67c" stroke-width="0.9" stroke-dasharray="2 2.2" opacity="0.35"/>` +
+          `<text x="32" y="38.5" text-anchor="middle" class="coin-svg-num c10-num">10</text>` +
+          `<text x="32" y="19.5" text-anchor="middle" class="coin-svg-sub c10-sub">日本国</text>` +
+        `</svg>`
+      );
+    }
+    if (denom === 50) {
+      // 50円玉：穴あき銀・細かいギザ縁・中央は透過マスクで背景が見える
+      return (
+        `<svg class="coin-svg" viewBox="0 0 64 64" aria-hidden="true">` +
+          `<g mask="url(#coin-50-hole-mask)">` +
+            `<circle cx="32" cy="32" r="30.5" fill="#707782"/>` +
+            `<circle cx="32" cy="32" r="30.1" fill="none" stroke="#e4e8ee" stroke-width="1.4" stroke-dasharray="1.5 1.65" opacity="0.78"/>` +
+            `<circle cx="32" cy="32" r="28.2" fill="url(#coin-50-face)" stroke="#4f555f" stroke-width="0.8"/>` +
+            `<circle cx="32" cy="32" r="25.4" fill="none" stroke="#ffffff" stroke-width="0.7" opacity="0.48"/>` +
+            `<path d="M11,32 C11,22 17,15 22,13 M53,32 C53,22 47,15 42,13" fill="none" stroke="#5d646f" stroke-width="1.1" stroke-dasharray="1.8 2" opacity="0.4"/>` +
+            `<text x="32" y="19.5" text-anchor="middle" class="coin-svg-num c50-num">50</text>` +
+            `<text x="32" y="51.5" text-anchor="middle" class="coin-svg-sub c50-sub">五十円</text>` +
+          `</g>` +
+          `<circle cx="32" cy="32" r="9.6" fill="none" stroke="#585e68" stroke-width="1.6"/>` +
+          `<circle cx="32" cy="32" r="10.8" fill="none" stroke="#f0f3f7" stroke-width="0.7" opacity="0.55"/>` +
+        `</svg>`
+      );
+    }
+    if (denom === 100) {
+      // 100円玉：銀・はっきりしたギザ縁・控えめな桜輪レリーフ
+      return (
+        `<svg class="coin-svg" viewBox="0 0 64 64" aria-hidden="true">` +
+          `<circle cx="32" cy="32" r="30.8" fill="#676e78"/>` +
+          `<circle cx="32" cy="32" r="30.2" fill="none" stroke="#eef2f6" stroke-width="1.7" stroke-dasharray="1.45 1.55" opacity="0.88"/>` +
+          `<circle cx="32" cy="32" r="28.2" fill="url(#coin-100-face)" stroke="#525862" stroke-width="0.9"/>` +
+          `<circle cx="32" cy="32" r="25.5" fill="none" stroke="#ffffff" stroke-width="0.75" opacity="0.52"/>` +
+          `<circle cx="32" cy="32" r="23.4" fill="none" stroke="#5c636e" stroke-width="0.7" stroke-dasharray="3.2 2.4" opacity="0.38"/>` +
+          `<text x="32" y="38.2" text-anchor="middle" class="coin-svg-num c100-num">100</text>` +
+          `<text x="32" y="19" text-anchor="middle" class="coin-svg-sub c100-sub">日本国</text>` +
+        `</svg>`
+      );
+    }
+    // 500円玉：バイカラー（外周は淡い金色・内周は銀白色の2色）＋ギザ縁
+    return (
+      `<svg class="coin-svg" viewBox="0 0 64 64" aria-hidden="true">` +
+        `<circle cx="32" cy="32" r="30.8" fill="#705d28"/>` +
+        `<circle cx="32" cy="32" r="30.2" fill="none" stroke="#f3e5b2" stroke-width="1.7" stroke-dasharray="1.4 1.5" opacity="0.86"/>` +
+        `<circle cx="32" cy="32" r="28.4" fill="url(#coin-500-outer)" stroke="#5c4c20" stroke-width="0.8"/>` +
+        `<circle cx="32" cy="32" r="25.8" fill="none" stroke="#fff3c9" stroke-width="0.65" opacity="0.48"/>` +
+        `<circle cx="32" cy="32" r="20.4" fill="url(#coin-500-inner)" stroke="#6d6449" stroke-width="1.15"/>` +
+        `<circle cx="32" cy="32" r="19.2" fill="none" stroke="#ffffff" stroke-width="0.6" opacity="0.52"/>` +
+        `<text x="32" y="37.8" text-anchor="middle" class="coin-svg-num c500-num">500</text>` +
+        `<text x="32" y="18.2" text-anchor="middle" class="coin-svg-sub c500-sub">日本国</text>` +
+        `<text x="32" y="50.8" text-anchor="middle" class="coin-svg-sub c500-sub">五百円</text>` +
+      `</svg>`
+    );
+  }
+
   // --- 財布描画 & 硬貨ドラッグ/タップ（Pointer Events） ---
   function renderWallet() {
     const total = sumCoins(state.wallet);
@@ -526,14 +598,14 @@
     for (const denom of COINS) {
       const count = state.wallet[denom] || 0;
       const stack = document.createElement("div");
-      stack.className = "coin-stack";
+      stack.className = "coin-stack" + (count <= 0 ? " is-empty" : "");
 
       const coinBtn = document.createElement("button");
       coinBtn.type = "button";
       coinBtn.className = `jp-coin coin-${denom}`;
       coinBtn.disabled = count <= 0;
       coinBtn.setAttribute("aria-label", `${denom}円玉（残り${count}枚）`);
-      coinBtn.innerHTML = `<span class="coin-num">${denom}</span>`;
+      coinBtn.innerHTML = createCoinSvg(denom);
 
       if (count > 0) {
         bindCoinPointer(coinBtn, denom);
@@ -583,7 +655,7 @@
           isDragging = true;
           dom.dragCoin.hidden = false;
           dom.dragCoin.className = "drag-coin";
-          dom.dragCoin.innerHTML = `<div class="jp-coin coin-${denom}"><span class="coin-num">${denom}</span></div>`;
+          dom.dragCoin.innerHTML = `<div class="jp-coin coin-${denom}">${createCoinSvg(denom)}</div>`;
         }
         if (isDragging) {
           dom.dragCoin.style.left = ev.clientX + "px";
@@ -649,7 +721,7 @@
     }
     dom.dragCoin.hidden = false;
     dom.dragCoin.className = "drag-coin";
-    dom.dragCoin.innerHTML = `<div class="jp-coin coin-${denom}"><span class="coin-num">${denom}</span></div>`;
+    dom.dragCoin.innerHTML = `<div class="jp-coin coin-${denom}">${createCoinSvg(denom)}</div>`;
     dom.dragCoin.style.left = x + "px";
     dom.dragCoin.style.top = y + "px";
     // 次フレームで投入口へ吸い込み
@@ -891,31 +963,153 @@
     }, 200);
   }
 
+  // --- 商品規格書：保存方法・名称・栄養成分表示（id決定論的） ---
+  const STORAGE_METHODS = [
+    "直射日光と月曜日を避けて常温で保存してください。",
+    "高温多湿および正論を避けて保存してください。",
+    "直射日光・湿気・急な予定変更を避けて保存。",
+    "開栓後は気持ちが冷めないうちにお早めにお飲みください。",
+    "暗所にて、誰にも見られないよう静かに保存してください。",
+    "冷凍禁止。深夜2時の思いつきでの再加熱はお控えください。",
+    "高温および締切直前の焦りを避けて保存してください。",
+    "直射日光と「まあいいか」の積み重ねを避けて常温保存。",
+    "凍らせないでください。缶のまま過去を振り返らないでください。",
+    "涼しい場所で保存し、よく振ってから諦めずにお飲みください。",
+    "湿気・直射日光・既読のつかない夜を避けて保存。",
+    "開封後は冷蔵庫に入れず、心の隅でそっと保管してください。",
+    "高温多湿を避け、できれば休日の前夜に開栓してください。",
+    "直射日光を避け、目覚まし時計の近くには置かないでください。"
+  ];
+
+  const COMMON_INGREDIENTS = new Set([
+    "砂糖", "食塩", "牛乳", "生乳", "乳製品", "果糖ぶどう糖液糖", "ぶどう糖果糖液糖",
+    "はちみつ", "大豆", "米", "米麹", "紅茶", "烏龍茶", "玄米茶", "緑茶", "ほうじ茶",
+    "麦茶", "コーヒー", "珈琲", "小豆", "ジャスミン茶葉", "茶葉", "焙煎大麦", "黒豆",
+    "海塩", "りんご果汁", "みかん果汁", "レモン果汁", "ライチ果汁", "グレープフルーツ果汁",
+    "ぶどう果汁", "もも果汁", "オレンジ果汁", "ゆず果汁", "デキストリン", "水", "炭酸水",
+    "ココアパウダー", "脱脂粉乳", "クリーム", "植物油脂", "オリゴ糖", "黒糖", "抹茶",
+    "生姜", "しょうが", "昆布", "かつお節", "味噌", "醤油", "トマト果汁", "にんじん",
+    "乳酸菌飲料", "発酵乳", "はっ酵乳", "乳等を主要原料とする食品", "ぶどう糖", "食酢",
+    "コーンスープ", "とうもろこし", "たまねぎ", "酵母エキス", "麦芽", "ホップ", "カカオマス"
+  ]);
+
+  function getSpecCategoryName(item) {
+    if (item.type === "pack") return "清涼飲料水（紙パック詰）";
+    if (item.type === "bottle") return "清涼飲料水（瓶詰）";
+    if (item.type === "pet") return "清涼飲料水（PET）";
+    return item.temp === "hot" ? "コーヒー・嗜好飲料（加温）" : "清涼飲料水（缶詰）";
+  }
+
+  function buildStorageMethod(item) {
+    const h = fnv1a(String(item.id || item.name) + "|storage");
+    return STORAGE_METHODS[h % STORAGE_METHODS.length];
+  }
+
+  function buildNutritionRows(item) {
+    const rand = mulberry32(fnv1a(String(item.id || item.name) + "|nutr"));
+    const kcal = Math.floor(rand() * 201); // 0〜200kcal
+    const rows = [{ label: "エネルギー", value: `${kcal}kcal` }];
+
+    // 原材料名から「／」より前のメイン成分を切り出し、産地括弧を外す
+    const rawIng = String(item.ingredients || "");
+    const beforeSlash = rawIng.split(/[／/]/)[0] || "";
+    const parts = beforeSlash
+      .split(/[、,・]/)
+      .map((s) => s.replace(/（[^）]*）|\([^)]*\)/g, "").trim())
+      .filter((s) => s.length >= 2);
+
+    const quirky = parts.filter((p) => !COMMON_INGREDIENTS.has(p));
+    const derivedName = item.name ? item.name.replace(/[（(][^）)]*[）)]/g, "").trim() : "";
+    const derivedExtras = [];
+    if (derivedName) {
+      derivedExtras.push(derivedName.length <= 6 ? `${derivedName}エキス` : derivedName);
+      derivedExtras.push(item.temp === "hot" ? "じんわり余韻" : "ひんやり後味");
+    }
+    const fallback = parts.filter((p) => COMMON_INGREDIENTS.has(p));
+
+    // 謎成分を最優先に2〜3行選ぶ
+    const desired = quirky.length >= 3 ? (rand() < 0.5 ? 2 : 3) : Math.max(2, Math.min(3, quirky.length + 1));
+    const pool = quirky.concat(derivedExtras).concat(fallback);
+    const picked = [];
+    for (const p of pool) {
+      if (picked.length >= desired) break;
+      if (!picked.includes(p)) picked.push(p);
+    }
+
+    for (const name of picked) {
+      const roll = rand();
+      let valStr;
+      if (roll < 0.52) {
+        const g = (0.5 + rand() * 19.5).toFixed(rand() < 0.5 ? 1 : 0);
+        valStr = `${g}g`;
+      } else if (roll < 0.85) {
+        const mg = Math.floor(15 + rand() * 480);
+        valStr = `${mg}mg`;
+      } else {
+        const g = (20 + Math.floor(rand() * 160));
+        valStr = `${g}g`;
+      }
+      rows.push({ label: name, value: valStr });
+    }
+
+    return rows;
+  }
+
   function openItemCard(item, opts) {
     const options = opts || {};
     currentCardItem = item;
     currentCardReadOnly = Boolean(options.readOnly);
 
+    if (dom.cardDocCode) {
+      dom.cardDocCode.textContent = `No. N02-${String(item.id || "00").toUpperCase()}`;
+    }
     dom.cardNewBadge.hidden = !options.isNew;
     dom.cardDrinkMount.innerHTML = "";
     dom.cardDrinkMount.appendChild(window.Machine.createDrinkElement(item, { size: "card" }));
 
-    dom.cardTemp.className = "card-temp " + (item.temp === "hot" ? "hot" : "cold");
-    dom.cardTemp.textContent = item.temp === "hot" ? "あったか〜い" : "つめた〜い";
+    dom.cardTemp.className = "spec-temp " + (item.temp === "hot" ? "hot" : "cold");
+    dom.cardTemp.textContent = item.temp === "hot" ? "温・あったか〜い" : "冷・つめた〜い";
 
     const r = item.rarity || 1;
-    dom.cardRarity.className = `card-rarity r${r}`;
-    dom.cardRarity.textContent = RARITY_LABELS[r] || "ふつう";
+    dom.cardRarity.className = `spec-hanko r${r}`;
+    if (dom.cardRarityText) {
+      dom.cardRarityText.textContent = RARITY_LABELS[r] || "ふつう";
+    } else {
+      dom.cardRarity.textContent = RARITY_LABELS[r] || "ふつう";
+    }
 
     dom.cardGenre.textContent = item.genre || "";
     dom.cardGenre.hidden = !item.genre;
 
     dom.cardTitle.textContent = item.name || "";
-    dom.cardCopy.textContent = item.copy ? `「${item.copy}」` : "";
-    dom.cardVolume.textContent = `内容量：${item.volume || "不明"}`;
-    dom.cardPrice.textContent = `定価：${item.price || 120}円`;
+    dom.cardCopy.textContent = item.copy ? `── ${item.copy}` : "";
+
+    if (dom.cardSpecName) {
+      dom.cardSpecName.textContent = `${item.name || ""}（${getSpecCategoryName(item)}）`;
+    }
+    dom.cardVolume.textContent = item.volume || "不明";
+    dom.cardPrice.textContent = `${item.price || 120}円（税込）`;
+    if (dom.cardStorage) {
+      dom.cardStorage.textContent = buildStorageMethod(item);
+    }
     dom.cardDesc.textContent = item.desc || "";
     dom.cardIngredients.textContent = item.ingredients || "ひみつ";
+
+    if (dom.cardNutritionBody) {
+      dom.cardNutritionBody.innerHTML = "";
+      const nutrRows = buildNutritionRows(item);
+      for (const row of nutrRows) {
+        const tr = document.createElement("tr");
+        const th = document.createElement("th");
+        th.scope = "row";
+        th.textContent = row.label;
+        const td = document.createElement("td");
+        td.textContent = row.value;
+        tr.appendChild(th);
+        tr.appendChild(td);
+        dom.cardNutritionBody.appendChild(tr);
+      }
+    }
 
     if (currentCardReadOnly) {
       dom.btnCardRecycle.hidden = true;
@@ -1099,10 +1293,121 @@
     }
   }
 
-  // --- 自販機の下をさぐる ---
+  // --- 自販機の下をさぐる（全画面没入ビュー・Canvasほこり層・スマホライト） ---
   let underRubProgress = 0;
   let underLastRubSound = 0;
   let underTimerInterval = null;
+  let underDustCtx = null;
+
+  function setUnderFlashlight(clientX, clientY) {
+    if (!dom.underFlashlight || !dom.underGap) return;
+    const r = dom.underGap.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return;
+    const x = Math.max(0, Math.min(r.width, clientX - r.left));
+    const y = Math.max(0, Math.min(r.height, clientY - r.top));
+    dom.underFlashlight.style.setProperty("--lx", x.toFixed(1) + "px");
+    dom.underFlashlight.style.setProperty("--ly", y.toFixed(1) + "px");
+  }
+
+  function initUnderDustCanvas() {
+    const canvas = dom.underDustCanvas;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(320, Math.floor(rect.width || window.innerWidth));
+    const h = Math.max(240, Math.floor(rect.height || window.innerHeight * 0.78));
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    underDustCtx = ctx;
+
+    ctx.globalCompositeOperation = "source-over";
+    ctx.clearRect(0, 0, w, h);
+
+    // ベースほこり膜（奥ほど濃く暗く、手前はうっすら灰茶のホコリ層）
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, "rgba(14, 13, 12, 0.78)");
+    grad.addColorStop(0.28, "rgba(38, 35, 31, 0.62)");
+    grad.addColorStop(0.68, "rgba(62, 58, 52, 0.38)");
+    grad.addColorStop(1, "rgba(42, 40, 36, 0.22)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // 細かなホコリ粒・砂埃（高密度の極小粒で自然な埃のベールを作る）
+    const count = Math.min(2600, Math.floor((w * h) / 260));
+    for (let i = 0; i < count; i++) {
+      const px = Math.random() * w;
+      const py = Math.random() * h;
+      const rw = 0.7 + Math.random() * 2.0;
+      const rh = 0.6 + Math.random() * 1.6;
+      const alpha = 0.06 + Math.random() * 0.18;
+      const tone = 118 + Math.floor(Math.random() * 64);
+      ctx.fillStyle = `rgba(${tone}, ${tone - 5}, ${tone - 12}, ${alpha.toFixed(2)})`;
+      ctx.fillRect(px, py, rw, rh);
+    }
+
+    // 柔らかい不規則なほこりの溜まり（楕円っぽさを消すため極低不透明度の重なりで表現）
+    for (let i = 0; i < 90; i++) {
+      const cx = Math.random() * w;
+      const cy = Math.random() * h * 0.88;
+      const r = 14 + Math.random() * 34;
+      const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      rg.addColorStop(0, "rgba(136, 130, 118, 0.085)");
+      rg.addColorStop(0.55, "rgba(128, 122, 110, 0.035)");
+      rg.addColorStop(1, "rgba(128, 122, 110, 0)");
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 細いほこり繊維のすじ
+    ctx.strokeStyle = "rgba(168, 162, 150, 0.14)";
+    ctx.lineWidth = 0.75;
+    for (let i = 0; i < 85; i++) {
+      const sx = Math.random() * w;
+      const sy = Math.random() * h * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(sx + (Math.random() - 0.5) * 24, sy + (Math.random() - 0.5) * 12, sx + (Math.random() - 0.5) * 34, sy + (Math.random() - 0.5) * 16);
+      ctx.stroke();
+    }
+  }
+
+  function eraseUnderDust(clientX, clientY, prevClientX, prevClientY) {
+    const canvas = dom.underDustCanvas;
+    if (!canvas || !underDustCtx) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const x1 = (clientX - rect.left) * scaleX;
+    const y1 = (clientY - rect.top) * scaleY;
+    const x0 = (prevClientX - rect.left) * scaleX;
+    const y0 = (prevClientY - rect.top) * scaleY;
+
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(1, Math.ceil(dist / 10));
+    const brushR = Math.max(26, Math.min(46, Math.min(canvas.width, canvas.height) * 0.065));
+
+    underDustCtx.save();
+    underDustCtx.globalCompositeOperation = "destination-out";
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const bx = x0 + (x1 - x0) * t;
+      const by = y0 + (y1 - y0) * t;
+      const rg = underDustCtx.createRadialGradient(bx, by, brushR * 0.15, bx, by, brushR);
+      rg.addColorStop(0, "rgba(0, 0, 0, 0.42)");
+      rg.addColorStop(0.65, "rgba(0, 0, 0, 0.18)");
+      rg.addColorStop(1, "rgba(0, 0, 0, 0)");
+      underDustCtx.fillStyle = rg;
+      underDustCtx.beginPath();
+      underDustCtx.arc(bx, by, brushR, 0, Math.PI * 2);
+      underDustCtx.fill();
+    }
+    underDustCtx.restore();
+  }
 
   function openUnderModal() {
     ensureSoundInit();
@@ -1110,9 +1415,18 @@
     underRubProgress = 0;
     dom.underProgressFill.style.width = "0%";
     dom.underResult.hidden = true;
+    dom.underResult.classList.remove("is-revealed");
     renderUnderGlints();
     renderUnderStamina();
     dom.modalUnder.hidden = false;
+
+    requestAnimationFrame(() => {
+      initUnderDustCanvas();
+      if (dom.underGap) {
+        const r = dom.underGap.getBoundingClientRect();
+        setUnderFlashlight(r.left + r.width * 0.5, r.top + r.height * 0.56);
+      }
+    });
 
     if (underTimerInterval) clearInterval(underTimerInterval);
     underTimerInterval = setInterval(() => {
@@ -1132,13 +1446,13 @@
 
   function renderUnderGlints() {
     dom.underGlints.innerHTML = "";
-    const count = 3 + Math.floor(Math.random() * 3);
+    const count = 3 + Math.floor(Math.random() * 2);
     for (let i = 0; i < count; i++) {
       const g = document.createElement("span");
       g.className = "under-glint";
-      g.style.left = (10 + Math.random() * 80) + "%";
-      g.style.top = (15 + Math.random() * 70) + "%";
-      g.style.animationDelay = (Math.random() * 2.5).toFixed(2) + "s";
+      g.style.left = (16 + Math.random() * 68) + "%";
+      g.style.top = (14 + Math.random() * 52) + "%";
+      g.style.animationDelay = (Math.random() * 3.2).toFixed(2) + "s";
       dom.underGlints.appendChild(g);
     }
   }
@@ -1152,16 +1466,16 @@
     }
 
     if (state.stamina.count >= MAX_STAMINA) {
-      dom.underStaminaTimer.textContent = "満タン";
-      dom.underPrompt.textContent = "暗いすき間を左右にぐりぐりこする";
+      dom.underStaminaTimer.textContent = "3/3";
+      dom.underPrompt.textContent = "すき間をこすってほこりを払う";
     } else {
       const remainMs = Math.max(0, STAMINA_REGEN_MS - (Date.now() - state.stamina.lastTick));
       const m = Math.floor(remainMs / 60000);
       const s = Math.floor((remainMs % 60000) / 1000);
-      dom.underStaminaTimer.textContent = `あと ${m}:${String(s).padStart(2, "0")}`;
+      dom.underStaminaTimer.textContent = `${state.stamina.count}/3（+${m}:${String(s).padStart(2, "0")}）`;
       dom.underPrompt.textContent = state.stamina.count > 0
-        ? "暗いすき間を左右にぐりぐりこする"
-        : "腕がホコリだらけ……時間回復か、別の自販機をさがそう";
+        ? "すき間をこすってほこりを払う"
+        : "腕がホコリだらけ……時間回復か別地点へ";
     }
   }
 
@@ -1172,11 +1486,15 @@
 
     dom.underGap.addEventListener("pointerdown", (e) => {
       ensureSoundInit();
+      setUnderFlashlight(e.clientX, e.clientY);
+
       if (!dom.underResult.hidden) {
         dom.underResult.hidden = true;
+        dom.underResult.classList.remove("is-revealed");
         underRubProgress = 0;
         dom.underProgressFill.style.width = "0%";
         renderUnderGlints();
+        initUnderDustCanvas();
         return;
       }
       syncStamina();
@@ -1187,17 +1505,21 @@
       dragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
+      eraseUnderDust(e.clientX, e.clientY, e.clientX, e.clientY);
       dom.underGap.setPointerCapture(e.pointerId);
     });
 
     dom.underGap.addEventListener("pointermove", (e) => {
+      setUnderFlashlight(e.clientX, e.clientY);
       if (!dragging) return;
       const dist = Math.hypot(e.clientX - lastX, e.clientY - lastY);
-      lastX = e.clientX;
-      lastY = e.clientY;
       if (dist < 2) return;
 
-      underRubProgress = Math.min(100, underRubProgress + dist * 0.24);
+      eraseUnderDust(e.clientX, e.clientY, lastX, lastY);
+      lastX = e.clientX;
+      lastY = e.clientY;
+
+      underRubProgress = Math.min(100, underRubProgress + dist * 0.22);
       dom.underProgressFill.style.width = underRubProgress.toFixed(1) + "%";
 
       const now = performance.now();
@@ -1218,6 +1540,12 @@
     }
     dom.underGap.addEventListener("pointerup", endDrag);
     dom.underGap.addEventListener("pointercancel", endDrag);
+
+    window.addEventListener("resize", () => {
+      if (!dom.modalUnder.hidden && dom.underResult.hidden) {
+        initUnderDustCanvas();
+      }
+    });
   }
 
   function spawnDustPuff(clientX, clientY) {
@@ -1228,6 +1556,105 @@
     puff.style.top = (clientY - r.top) + "px";
     dom.underDustLayer.appendChild(puff);
     setTimeout(() => puff.remove(), 580);
+  }
+
+  function createJunkSvg(junkKey) {
+    if (junkKey === "lint") {
+      return (
+        `<svg class="found-junk-svg" viewBox="0 0 110 84" aria-hidden="true">` +
+          `<ellipse cx="55" cy="70" rx="34" ry="8" fill="rgba(0,0,0,0.55)"/>` +
+          `<g fill="#9e998c">` +
+            `<ellipse cx="54" cy="46" rx="28" ry="18"/>` +
+            `<circle cx="36" cy="44" r="14" fill="#b3ae9f"/>` +
+            `<circle cx="68" cy="42" r="15" fill="#898478"/>` +
+            `<circle cx="52" cy="34" r="13" fill="#aba698"/>` +
+            `<circle cx="62" cy="52" r="11" fill="#7c786d"/>` +
+          `</g>` +
+          `<path d="M22,42 Q40,26 58,34 M32,56 Q56,42 84,48 M42,26 Q60,36 74,28" fill="none" stroke="#c5c0b3" stroke-width="1.4" opacity="0.7"/>` +
+        `</svg>`
+      );
+    }
+    if (junkKey === "receipt") {
+      return (
+        `<svg class="found-junk-svg" viewBox="0 0 110 92" aria-hidden="true">` +
+          `<ellipse cx="55" cy="80" rx="34" ry="7" fill="rgba(0,0,0,0.52)"/>` +
+          `<g transform="rotate(-7 55 46)">` +
+            `<polygon points="28,12 36,16 44,11 52,15 61,11 70,15 78,12 82,74 74,70 65,75 56,70 47,75 38,71 29,75" fill="#ebe4d2" stroke="#9b927d" stroke-width="1.2"/>` +
+            `<polygon points="56,13 78,12 82,74 56,70" fill="#dcd4be" opacity="0.55"/>` +
+            `<g stroke="#6c6659" stroke-width="1.4" opacity="0.55">` +
+              `<line x1="36" y1="26" x2="72" y2="26"/>` +
+              `<line x1="36" y1="35" x2="62" y2="35"/>` +
+              `<line x1="36" y1="43" x2="68" y2="43"/>` +
+              `<line x1="36" y1="53" x2="73" y2="53" stroke-dasharray="3 2"/>` +
+              `<line x1="48" y1="62" x2="73" y2="62" stroke-width="2"/>` +
+            `</g>` +
+          `</g>` +
+        `</svg>`
+      );
+    }
+    if (junkKey === "button") {
+      return (
+        `<svg class="found-junk-svg" viewBox="0 0 96 96" aria-hidden="true">` +
+          `<ellipse cx="48" cy="82" rx="28" ry="7" fill="rgba(0,0,0,0.55)"/>` +
+          `<circle cx="48" cy="46" r="30" fill="#e6e1d3" stroke="#9e9785" stroke-width="2"/>` +
+          `<circle cx="48" cy="46" r="24" fill="#f3efe4" stroke="#c8c1b0" stroke-width="1.4"/>` +
+          `<circle cx="42" cy="40" r="3.2" fill="#2c2924"/>` +
+          `<circle cx="54" cy="40" r="3.2" fill="#2c2924"/>` +
+          `<circle cx="42" cy="52" r="3.2" fill="#2c2924"/>` +
+          `<circle cx="54" cy="52" r="3.2" fill="#2c2924"/>` +
+          `<path d="M42,40 L54,52 M54,40 L42,52 M54,52 Q66,60 72,54" fill="none" stroke="#c9c2b2" stroke-width="1.6" stroke-linecap="round"/>` +
+        `</svg>`
+      );
+    }
+    if (junkKey === "acorn") {
+      return (
+        `<svg class="found-junk-svg" viewBox="0 0 96 96" aria-hidden="true">` +
+          `<ellipse cx="48" cy="80" rx="24" ry="6" fill="rgba(0,0,0,0.55)"/>` +
+          `<g transform="rotate(18 48 48)">` +
+            `<path d="M32,42 C30,66 40,76 48,79 C56,76 66,66 64,42 Z" fill="#8b5528" stroke="#4d2c12" stroke-width="1.4"/>` +
+            `<path d="M41,45 C40,58 43,68 47,74" fill="none" stroke="#b97d49" stroke-width="3" opacity="0.45" stroke-linecap="round"/>` +
+            `<path d="M27,42 C28,26 68,26 69,42 C60,46 36,46 27,42 Z" fill="#5b3e24" stroke="#362211" stroke-width="1.4"/>` +
+            `<path d="M32,36 L64,36 M36,31 L60,31 M42,27 L42,43 M54,27 L54,43" stroke="#3e2815" stroke-width="1" opacity="0.65"/>` +
+            `<path d="M48,28 C48,20 52,17 55,15" fill="none" stroke="#472f1a" stroke-width="3.2" stroke-linecap="round"/>` +
+          `</g>` +
+        `</svg>`
+      );
+    }
+    if (junkKey === "hairpin") {
+      return (
+        `<svg class="found-junk-svg" viewBox="0 0 110 80" aria-hidden="true">` +
+          `<ellipse cx="55" cy="64" rx="38" ry="6" fill="rgba(0,0,0,0.52)"/>` +
+          `<g transform="rotate(-14 55 40)">` +
+            `<path d="M18,34 L82,34 C91,34 91,46 82,46 L68,46 L61,41 L53,47 L45,42 L36,47 L22,45" fill="none" stroke="#3b3634" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>` +
+            `<path d="M18,34 L82,34 C91,34 91,46 82,46 L68,46 L61,41 L53,47 L45,42 L36,47 L22,45" fill="none" stroke="#855a3c" stroke-width="1.4" stroke-dasharray="6 9" opacity="0.7"/>` +
+          `</g>` +
+        `</svg>`
+      );
+    }
+    if (junkKey === "ticket") {
+      return (
+        `<svg class="found-junk-svg" viewBox="0 0 116 76" aria-hidden="true">` +
+          `<ellipse cx="58" cy="66" rx="42" ry="6" fill="rgba(0,0,0,0.55)"/>` +
+          `<g transform="rotate(-5 58 38)">` +
+            `<path d="M16,18 L100,18 L100,32 A6,6 0 0,0 100,44 L100,58 L16,58 L16,44 A6,6 0 0,0 16,32 Z" fill="#cfc1a1" stroke="#7d7055" stroke-width="1.4"/>` +
+            `<rect x="22" y="23" width="72" height="30" fill="none" stroke="#8a7c5f" stroke-width="0.9"/>` +
+            `<line x1="30" y1="33" x2="74" y2="33" stroke="#5c5240" stroke-width="2" opacity="0.55"/>` +
+            `<line x1="30" y1="42" x2="62" y2="42" stroke="#5c5240" stroke-width="1.4" opacity="0.45"/>` +
+            `<line x1="78" y1="23" x2="78" y2="53" stroke="#8a7c5f" stroke-width="1" stroke-dasharray="2 2"/>` +
+          `</g>` +
+        `</svg>`
+      );
+    }
+    // 知らない国の硬貨
+    return (
+      `<svg class="found-junk-svg" viewBox="0 0 96 96" aria-hidden="true">` +
+        `<ellipse cx="48" cy="82" rx="28" ry="6.5" fill="rgba(0,0,0,0.55)"/>` +
+        `<polygon points="48,14 70,22 79,44 70,66 48,74 26,66 17,44 26,22" fill="#8f866a" stroke="#4d4736" stroke-width="2"/>` +
+        `<polygon points="48,19 66,26 73,44 66,62 48,69 30,62 23,44 30,26" fill="none" stroke="#d1c7a3" stroke-width="1.1" opacity="0.6"/>` +
+        `<circle cx="48" cy="44" r="11" fill="none" stroke="#4c4635" stroke-width="1.6"/>` +
+        `<path d="M48,33 L51,42 L60,44 L51,46 L48,55 L45,46 L36,44 L45,42 Z" fill="#59523e" opacity="0.72"/>` +
+      `</svg>`
+    );
   }
 
   function rollUnderFind() {
@@ -1245,13 +1672,13 @@
       : "印字：「ぬるいやる気 ×3」";
 
     const junks = [
-      { title: "ホコリのかたまり", sub: "ふわふわしている。そっと元に戻した。" },
-      { title: "くしゃくしゃのレシート", sub: `${receiptLine} と書いてある。誰が買ったんだろう。` },
-      { title: "シャツの白いボタン", sub: "糸が少しだけついたまま落ちていた。" },
-      { title: "乾いたドングリ", sub: "振るとかすかにカラカラ鳴る。" },
-      { title: "曲がったヘアピン", sub: "少し錆びている。深夜の落とし物。" },
-      { title: "昔の硬券切符", sub: "駅名も日付もかすれて読めない。" },
-      { title: "知らない国の硬貨", sub: "自販機には入らなさそうな不思議な模様だ。" }
+      { key: "lint", title: "ホコリのかたまり", sub: "ふわふわしている。そっと元に戻した。" },
+      { key: "receipt", title: "くしゃくしゃのレシート", sub: `${receiptLine} と書いてある。誰が買ったんだろう。` },
+      { key: "button", title: "シャツの白いボタン", sub: "糸が少しだけついたまま落ちていた。" },
+      { key: "acorn", title: "乾いたドングリ", sub: "振るとかすかにカラカラ鳴る。" },
+      { key: "hairpin", title: "曲がったヘアピン", sub: "少し錆びている。深夜の落とし物。" },
+      { key: "ticket", title: "昔の硬券切符", sub: "駅名も日付もかすれて読めない。" },
+      { key: "foreign", title: "知らない国の硬貨", sub: "自販機には入らなさそうな不思議な模様だ。" }
     ];
     const picked = junks[Math.floor(Math.random() * junks.length)];
     return Object.assign({ kind: "junk" }, picked);
@@ -1274,19 +1701,19 @@
     if (found.kind === "coin") {
       addCoins(state.wallet, { [found.denom]: 1 });
       const coinEl = document.createElement("div");
-      coinEl.className = `jp-coin coin-${found.denom}`;
-      coinEl.innerHTML = `<span class="coin-num">${found.denom}</span>`;
+      coinEl.className = `jp-coin coin-${found.denom} coin-found-large`;
+      coinEl.innerHTML = createCoinSvg(found.denom);
       dom.underResultVisual.appendChild(coinEl);
     } else {
-      const tag = document.createElement("div");
-      tag.style.cssText = "padding:6px 12px;border-radius:6px;background:rgba(255,255,255,0.08);font-size:12px;color:#cfd7e6;border:1px solid rgba(255,255,255,0.16);";
-      tag.textContent = "落とし物";
-      dom.underResultVisual.appendChild(tag);
+      dom.underResultVisual.innerHTML = createJunkSvg(found.key);
     }
 
     dom.underResultText.textContent = found.title;
-    dom.underResultSub.textContent = found.sub + "（タップで続ける）";
+    dom.underResultSub.innerHTML = `${escapeHtml(found.sub)}<span class="under-tap-hint">タップで続ける</span>`;
     dom.underResult.hidden = false;
+    dom.underResult.classList.remove("is-revealed");
+    void dom.underResult.offsetWidth;
+    dom.underResult.classList.add("is-revealed");
 
     saveState();
     renderUnderStamina();

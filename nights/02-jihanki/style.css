@@ -51,8 +51,16 @@ button {
   display: none !important;
 }
 
+.svg-defs-host {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 /* ==========================================================================
-   夜の背景・アスファルト照り返し・時間帯変化
+   夜の背景：住宅街の路地（コンクリートブロック塀・電柱・電線・街灯・アスファルト）
    ========================================================================== */
 
 .scene {
@@ -62,7 +70,7 @@ button {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding-bottom: 12px;
+  padding-bottom: 10px;
   isolation: isolate;
 }
 
@@ -72,136 +80,77 @@ button {
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
-  background: #05070c;
+  background: #04060a;
 }
 
 .bg-sky {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 90% 55% at 50% 44%, rgba(220, 238, 255, 0.14) 0%, rgba(70, 95, 130, 0.06) 42%, transparent 74%),
-    linear-gradient(180deg, #05070d 0%, #090d16 42%, #0e121a 68%, #0c0d11 100%);
+    radial-gradient(ellipse 68% 48% at 50% 42%, rgba(206, 228, 250, 0.16) 0%, rgba(82, 110, 146, 0.08) 44%, transparent 74%),
+    linear-gradient(180deg, #0b111e 0%, #121b2d 22%, #192336 40%, #111622 66%, #090b10 100%);
   transition: background 1.2s ease;
 }
 
 /* 朝5時〜：始発の気配 */
 .scene[data-time="dawn"] .bg-sky {
   background:
-    radial-gradient(ellipse 90% 55% at 50% 44%, rgba(210, 228, 250, 0.14) 0%, transparent 70%),
-    linear-gradient(180deg, #1b2842 0%, #2a3954 32%, #3a4256 54%, #151720 74%, #0d0e13 100%);
+    radial-gradient(ellipse 72% 48% at 50% 42%, rgba(206, 224, 248, 0.14) 0%, transparent 70%),
+    linear-gradient(180deg, #1b2842 0%, #2a3a58 30%, #3a4459 50%, #171a22 72%, #0c0e13 100%);
 }
 
 /* 深夜0〜4時：より深い闇 */
 .scene[data-time="late"] .bg-sky {
   background:
-    radial-gradient(ellipse 85% 50% at 50% 42%, rgba(215, 238, 255, 0.16) 0%, rgba(50, 72, 105, 0.05) 45%, transparent 72%),
-    linear-gradient(180deg, #020307 0%, #060910 46%, #0b0d13 72%, #090a0d 100%);
+    radial-gradient(ellipse 66% 44% at 50% 42%, rgba(212, 236, 255, 0.16) 0%, rgba(56, 78, 114, 0.07) 45%, transparent 72%),
+    linear-gradient(180deg, #070b14 0%, #0d1423 26%, #131c2c 44%, #0c1018 70%, #06070b 100%);
 }
 
-/* 電柱・電線・ブロック塀の微かな気配（画像がない時の写真風フォールバック） */
-.bg-wires {
+/* 左の電柱・斜めの電線・遠くの街灯 */
+.bg-alley-overhead {
   position: absolute;
   inset: 0;
-  opacity: 0.52;
-  background-image:
-    /* 左遠くの電柱シルエット */
-    linear-gradient(90deg, transparent 0, rgba(3, 5, 9, 0.85) 35%, rgba(28, 34, 46, 0.35) 68%, rgba(3, 5, 9, 0.9) 100%),
-    /* 電線のたるみ曲線 */
-    radial-gradient(ellipse 140% 24% at 50% -6%, transparent 94%, rgba(3, 5, 9, 0.92) 94.5%, rgba(3, 5, 9, 0.92) 95.3%, transparent 96%),
-    radial-gradient(ellipse 130% 34% at 48% -8%, transparent 95%, rgba(4, 6, 11, 0.82) 95.4%, rgba(4, 6, 11, 0.82) 96%, transparent 96.5%),
-    /* ブロック塀の上端笠木影＋目地 */
-    linear-gradient(180deg, rgba(255,255,255,0.04) 0 2px, rgba(0,0,0,0.45) 2px 6px, transparent 6px),
-    repeating-linear-gradient(90deg, transparent 0 46px, rgba(0, 0, 0, 0.22) 46px 48px),
-    repeating-linear-gradient(180deg, transparent 0 22px, rgba(0, 0, 0, 0.16) 22px 24px);
-  background-size: 16px 76%, 100% 220px, 100% 280px, 100% 42%, 100% 42%, 100% 42%;
-  background-position: 10.6% 0, 0 0, 0 18px, 0 56%, 0 56%, 0 56%;
-  background-repeat: no-repeat;
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
-/* 遠くのナトリウム街灯（にぶいオレンジを1か所だけ） */
-.bg-streetlight {
-  position: absolute;
-  top: 14%;
-  left: 11%;
-  width: 140px;
-  height: 140px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 168, 76, 0.32) 0%, rgba(235, 130, 48, 0.11) 24%, rgba(190, 95, 30, 0.03) 50%, transparent 72%);
-  filter: blur(2px);
+@media (max-width: 600px) {
+  .bg-alley-overhead {
+    left: -136px;
+    width: calc(100% + 136px);
+  }
 }
 
-.bg-streetlight::after {
-  content: "";
-  position: absolute;
-  top: 66px;
-  left: 66px;
-  width: 6px;
-  height: 5px;
-  border-radius: 50%;
-  background: rgba(255, 206, 138, 0.85);
-  box-shadow: 0 0 12px 4px rgba(255, 155, 64, 0.45);
-}
-
-/* 本番背景画像（配置されれば自動で上書き表示・無ければ透過のままフォールバックが活きる） */
-.bg-photo {
+/* 背後のコンクリートブロック塀＋アスファルト路地＋光減衰 */
+.bg-alley-stage {
   position: absolute;
   inset: 0;
-  background-image: url("img/bg-night.webp");
-  background-size: cover;
-  background-position: center bottom;
-  opacity: 0.72;
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
-.bg-vignette {
-  position: absolute;
+/* 画面全体の細かいフィルムノイズ（feTurbulence） */
+.bg-film-grain {
+  position: fixed;
   inset: 0;
-  background:
-    var(--noise-asphalt),
-    radial-gradient(ellipse 85% 85% at 50% 48%, transparent 45%, rgba(2, 3, 6, 0.72) 100%);
-  opacity: 0.42;
+  width: 100%;
+  height: 100%;
+  opacity: 0.075;
   mix-blend-mode: overlay;
+  pointer-events: none;
+  z-index: 40;
 }
 
-/* 足元のアスファルト＋自販機からの白い光の落ち込み */
-.bg-asphalt {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 44vh;
-  background:
-    linear-gradient(180deg, rgba(10, 12, 16, 0) 0%, rgba(12, 14, 19, 0.92) 16%, #13161c 45%, #0c0e13 100%);
-}
-
-.bg-asphalt::before {
-  content: "";
-  position: absolute;
+/* 周辺減光（ビネット） */
+.bg-vignette {
+  position: fixed;
   inset: 0;
-  background-image: var(--noise-asphalt);
-  opacity: 0.22;
-  mix-blend-mode: soft-light;
-}
-
-.asphalt-light-spill {
-  position: absolute;
-  top: -28px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(860px, 150vw);
-  height: 390px;
   background:
-    radial-gradient(ellipse 40% 30% at 50% 24%, rgba(235, 246, 255, 0.36) 0%, rgba(196, 222, 248, 0.18) 36%, rgba(128, 160, 198, 0.06) 62%, transparent 82%),
-    radial-gradient(ellipse 68% 44% at 50% 38%, rgba(170, 200, 232, 0.10) 0%, transparent 72%);
-  filter: blur(10px);
-}
-
-.asphalt-crack {
-  position: absolute;
-  inset: 0;
-  opacity: 0.25;
-  background:
-    linear-gradient(164deg, transparent 49.5%, rgba(0, 0, 0, 0.75) 50%, transparent 50.8%) 22% 40% / 140px 80px no-repeat,
-    linear-gradient(24deg, transparent 49.4%, rgba(0, 0, 0, 0.65) 50%, transparent 50.7%) 74% 58% / 170px 70px no-repeat;
+    radial-gradient(ellipse 74% 72% at 50% 46%, transparent 40%, rgba(2, 3, 6, 0.42) 74%, rgba(1, 2, 5, 0.84) 100%);
+  pointer-events: none;
+  z-index: 1;
 }
 
 /* ==========================================================================
@@ -1140,11 +1089,11 @@ button {
   padding: 6px 1px 5px;
 }
 
-/* 左側：塗装パネル・アクセント帯・防犯ランプ・故障番号・はがし跡・鍵穴 */
+/* 左側：塗装パネル・広告ステッカー・白い四角ステッカー・防犯ランプ・故障番号・はがし跡・鍵穴 */
 .vm-info-panel {
   position: relative;
   border-radius: 3px;
-  padding: 8px 7px 7px;
+  padding: 6px 6px 5px;
   /* 少し色あせた日本の自販機風の深い赤帯パネル（艶の縦ハイライト＋プレス段差線） */
   background:
     linear-gradient(90deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.03) 14%, transparent 32%, rgba(0,0,0,0.16) 100%),
@@ -1157,7 +1106,7 @@ button {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
   overflow: hidden;
 }
 
@@ -1174,22 +1123,23 @@ button {
 /* チューブラーキーシリンダー（ドアの鍵穴） */
 .vm-keyhole {
   position: absolute;
-  top: 7px;
-  right: 6px;
-  width: 13px;
-  height: 13px;
+  top: 6px;
+  right: 5px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #eef1f5, #8f96a0 55%, #484d54 100%);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.65), inset 0 0 0 2px #363a40;
+  z-index: 2;
 }
 
 .vm-keyhole::after {
   content: "";
   position: absolute;
-  top: 3px;
-  left: 5.5px;
+  top: 2.5px;
+  left: 5px;
   width: 2px;
-  height: 7px;
+  height: 6.5px;
   border-radius: 1px;
   background: #14161a;
 }
@@ -1198,23 +1148,25 @@ button {
 .vm-camera-plate {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   align-self: flex-start;
-  padding: 3px 6px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #f2efe4 0%, #d8d4c5 100%);
+  padding: 2px 5px;
+  border-radius: 1.5px;
+  background: linear-gradient(180deg, #ede9dc 0%, #d4cfbe 100%);
   border: 1px solid rgba(0, 0, 0, 0.45);
   box-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
   color: #1c1e22;
-  font-size: 7.5px;
+  font-size: 7px;
   font-weight: 800;
   letter-spacing: 0.02em;
-  max-width: calc(100% - 18px);
+  max-width: calc(100% - 17px);
+  position: relative;
+  z-index: 2;
 }
 
 .vm-camera-led {
-  width: 6px;
-  height: 6px;
+  width: 5.5px;
+  height: 5.5px;
   border-radius: 50%;
   background: #3d1414;
   border: 1px solid #1e0909;
@@ -1238,67 +1190,197 @@ button {
   100% { opacity: 0.2; }
 }
 
-/* シールのはがし跡（古びた白紙の破れ残り＋黄ばんだ糊の四角跡） */
-.vm-peel-mark {
+/* 広告ステッカー：『深夜に、ちょうどいい一本。』 */
+.vm-ad-sticker {
   position: relative;
-  width: 56px;
-  height: 18px;
-  margin-left: 6px;
-  transform: rotate(-1.8deg);
+  z-index: 2;
+  padding: 4px 6px 4px;
+  border-radius: 1.5px;
   background:
-    radial-gradient(ellipse 32% 45% at 14% 55%, rgba(242, 236, 218, 0.72) 0 55%, transparent 65%),
-    radial-gradient(ellipse 26% 35% at 86% 32%, rgba(235, 228, 206, 0.58) 0 52%, transparent 64%),
-    linear-gradient(108deg, rgba(210, 198, 168, 0.22) 0%, rgba(168, 152, 120, 0.12) 48%, rgba(215, 204, 174, 0.24) 100%);
-  border: 1px solid rgba(235, 225, 195, 0.16);
-  box-shadow: inset 0 0 4px rgba(30, 16, 10, 0.28);
-  clip-path: polygon(0 6%, 94% 0, 100% 54%, 88% 72%, 97% 100%, 2% 96%, 0 45%);
+    linear-gradient(135deg, rgba(255, 246, 224, 0.18) 0%, transparent 55%, rgba(55, 38, 18, 0.14) 100%),
+    linear-gradient(180deg, #efe8d4 0%, #dcd2b5 100%);
+  border: 1px solid rgba(40, 28, 18, 0.45);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.42),
+    inset 3px 0 0 #1e2d45;
+  color: #1c222d;
+  transform: rotate(-0.6deg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
 }
 
-.vm-peel-mark::after {
+.vm-ad-copy {
+  min-width: 0;
+}
+
+.vm-ad-moon {
+  flex-shrink: 0;
+  color: #273752;
+  display: flex;
+  align-items: center;
+  opacity: 0.72;
+}
+
+.vm-ad-lead {
+  font-family: var(--font-serif);
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #3a4659;
+  line-height: 1.1;
+}
+
+.vm-ad-main {
+  font-family: var(--font-serif);
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  color: #181c24;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* 小さい白い四角ステッカー2枚（角が少しめくれて、日焼けで色あせ） */
+.vm-mini-stickers {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  align-items: stretch;
+}
+
+.vm-sq-sticker {
+  position: relative;
+  padding: 3px 4px 4px;
+  border-radius: 1px;
+  /* 日焼けで黄ばんで色あせた白ステッカー */
+  background:
+    linear-gradient(155deg, rgba(255, 250, 232, 0.35) 0%, transparent 50%, rgba(128, 102, 54, 0.22) 100%),
+    linear-gradient(180deg, #ece4cc 0%, #d8cea8 100%);
+  border: 1px solid rgba(60, 48, 30, 0.42);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.5px;
+  overflow: visible;
+}
+
+/* 右下（または右上）の角が少しめくれている表現 */
+.vm-sq-sticker.is-disaster {
+  transform: rotate(0.7deg);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
+}
+
+.vm-sq-sticker.is-disaster::after {
   content: "";
   position: absolute;
-  left: 2px;
-  top: 2px;
-  width: 14px;
-  height: 12px;
-  background: rgba(244, 240, 226, 0.58);
-  clip-path: polygon(0 0, 100% 15%, 64% 62%, 86% 100%, 0 92%);
+  right: 0;
+  bottom: 0;
+  width: 7px;
+  height: 7px;
+  background: linear-gradient(135deg, #c2b694 0%, #f1ead6 55%, #b3a580 100%);
+  box-shadow: -1px -1px 2px rgba(0, 0, 0, 0.38);
+  pointer-events: none;
+}
+
+.vm-sq-sticker.is-recycle {
+  transform: rotate(-0.9deg);
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);
+}
+
+.vm-sq-sticker.is-recycle::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  background: linear-gradient(225deg, #c0b492 0%, #efe8d2 55%, #b0a27e 100%);
+  box-shadow: -1px 1px 2px rgba(0, 0, 0, 0.38);
+  pointer-events: none;
+}
+
+.vm-sq-tag {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 0.5px 3px;
+  background: rgba(154, 48, 40, 0.72);
+  color: #f3ecda;
+  font-size: 5.2px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+}
+
+.vm-sq-ico {
+  display: inline-flex;
+  color: rgba(36, 94, 132, 0.78);
+  line-height: 1;
+}
+
+.vm-sq-text {
+  font-size: 5.8px;
+  font-weight: 800;
+  line-height: 1.22;
+  color: rgba(42, 38, 32, 0.84);
+  letter-spacing: -0.02em;
+}
+
+/* シールのはがし跡（端っこにうっすら） */
+.vm-peel-mark {
+  position: absolute;
+  right: 4px;
+  top: 22px;
+  width: 28px;
+  height: 10px;
+  transform: rotate(-3deg);
+  background:
+    linear-gradient(108deg, rgba(210, 198, 168, 0.2) 0%, rgba(168, 152, 120, 0.08) 48%, rgba(215, 204, 174, 0.22) 100%);
+  border: 1px solid rgba(235, 225, 195, 0.14);
+  clip-path: polygon(0 8%, 92% 0, 100% 58%, 85% 96%, 4% 92%);
+  pointer-events: none;
+  opacity: 0.65;
 }
 
 /* 故障の際はこちら（管理番号シール） */
 .vm-contact-sticker {
   position: relative;
-  padding: 4px 5px;
-  border-radius: 2px;
+  z-index: 2;
+  padding: 3px 5px;
+  border-radius: 1.5px;
   background: linear-gradient(180deg, #eae7dc 0%, #cfcbbb 100%);
   border: 1px solid rgba(30, 28, 24, 0.45);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   color: #222428;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .vm-contact-head {
-  font-size: 6.5px;
+  font-size: 6px;
   font-weight: 800;
   color: #7c1818;
   border-bottom: 1px solid rgba(0, 0, 0, 0.16);
   padding-bottom: 1px;
-  margin-bottom: 2px;
+  margin-bottom: 1.5px;
 }
 
 .vm-contact-tel {
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 800;
   font-family: var(--font-mono);
   letter-spacing: 0.02em;
   color: #1c1f24;
-  filter: blur(0.35px);
+  filter: blur(0.32px);
 }
 
 .vm-contact-id {
-  font-size: 6px;
+  font-size: 5.5px;
   color: #555960;
-  margin-top: 1px;
+  margin-top: 0.5px;
 }
 
 /* 右側：操作パネル（暗い金属ベゼル・当たりルーレット・7セグ・硬貨投入口・返却レバー・紙幣口） */
@@ -2139,7 +2221,7 @@ button {
 }
 
 /* ==========================================================================
-   下部ドック：財布（リアルな日本の硬貨）＋ 図鑑・あきかんボタン
+   下部ドック：少しくたびれた革のがま口財布（本物に近い硬貨）＋ 図鑑・あきかんボタン
    ========================================================================== */
 
 .dock {
@@ -2148,80 +2230,134 @@ button {
   width: 100%;
   max-width: 520px;
   margin: 0 auto;
-  padding: 0 10px 6px;
+  padding: 0 10px 4px;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.wallet-panel {
+.gamaguchi-wallet {
   position: relative;
-  border-radius: 12px;
-  padding: 7px 12px 7px;
-  background: linear-gradient(180deg, #27211d 0%, #171311 100%);
-  border: 1px solid rgba(206, 178, 146, 0.24);
+  padding-top: 15px;
+  overflow: visible;
+}
+
+/* 開いたアンティーク真鍮の口金フレーム＋ひねり玉 */
+.gama-clasp-bar {
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 28px;
+  pointer-events: none;
+  z-index: 4;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.78));
+}
+
+.gama-clasp-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* くたびれた革のがま口本体（丸みのある袋シルエット・皺・擦れ・艶・ステッチ） */
+.gama-body {
+  position: relative;
+  border-radius: 36px 36px 26px 26px / 18px 18px 26px 26px;
+  padding: 11px 14px 10px;
+  background:
+    /* 左右のマチにできるくたびれた革の皺と角の擦れハイライト */
+    radial-gradient(ellipse 26% 52% at 6% 62%, rgba(176, 126, 86, 0.17) 0%, transparent 66%),
+    radial-gradient(ellipse 26% 52% at 94% 62%, rgba(176, 126, 86, 0.15) 0%, transparent 66%),
+    linear-gradient(112deg, transparent 14%, rgba(0, 0, 0, 0.28) 16%, transparent 19%, transparent 79%, rgba(0, 0, 0, 0.28) 81%, transparent 85%),
+    linear-gradient(180deg, #473022 0%, #342218 32%, #241710 72%, #170f0a 100%);
+  border: 1.5px solid #5e4431;
+  border-top-color: #775c3b;
   box-shadow:
-    0 10px 26px rgba(0, 0, 0, 0.8),
-    inset 0 1px 0 rgba(255, 232, 206, 0.14);
+    0 12px 28px rgba(0, 0, 0, 0.85),
+    inset 0 2px 4px rgba(224, 184, 138, 0.18),
+    inset 0 -8px 14px rgba(0, 0, 0, 0.7);
   overflow: hidden;
 }
 
-.wallet-panel::before {
+/* 革表面のシボ・ノイズ */
+.gama-body::before {
   content: "";
   position: absolute;
   inset: 0;
   background-image: var(--noise-paint);
-  opacity: 0.07;
+  opacity: 0.16;
+  mix-blend-mode: overlay;
   pointer-events: none;
 }
 
-.wallet-panel::after {
+/* 革端のくたびれたステッチ線 */
+.gama-body::after {
   content: "";
   position: absolute;
   inset: 4px;
-  border-radius: 8px;
-  border: 1px dashed rgba(214, 186, 152, 0.14);
+  border-radius: 32px 32px 22px 22px / 15px 15px 22px 22px;
+  border: 1px dashed rgba(202, 162, 118, 0.22);
   pointer-events: none;
 }
 
 .wallet-head {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: baseline;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 5px;
+  padding: 0 3px;
 }
 
 .wallet-label {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
-  color: #b4a393;
-  letter-spacing: 0.08em;
+  color: #bda48c;
+  letter-spacing: 0.1em;
 }
 
 .wallet-total {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 800;
-  color: #f4eadb;
+  color: #f3e6d3;
   font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
 }
 
 .wallet-hint {
   margin-left: auto;
-  font-size: 10px;
-  color: #8f8479;
+  font-size: 9.5px;
+  color: #9b8878;
+}
+
+/* 開いたがま口の内側（深いスエード調の内袋に硬貨が沈んで見える） */
+.gama-interior {
+  position: relative;
+  z-index: 2;
+  border-radius: 14px 14px 12px 12px / 9px 9px 14px 14px;
+  padding: 7px 10px 6px;
+  background:
+    radial-gradient(ellipse 92% 72% at 50% 62%, #241914 0%, #150e0b 58%, #0a0705 100%);
+  border: 1px solid rgba(110, 82, 56, 0.35);
+  box-shadow:
+    inset 0 10px 18px rgba(0, 0, 0, 0.92),
+    inset 0 -3px 6px rgba(175, 136, 98, 0.08),
+    0 1px 0 rgba(215, 180, 140, 0.12);
 }
 
 .wallet-coins {
   display: flex;
   align-items: center;
   justify-content: space-around;
-  gap: 8px;
-  min-height: 46px;
+  gap: 6px;
+  min-height: 52px;
 }
 
 .wallet-empty-msg {
-  font-size: 12px;
-  color: #9e9389;
+  font-size: 11.5px;
+  color: #a8998c;
   text-align: center;
   width: 100%;
   padding: 10px 4px;
@@ -2232,10 +2368,14 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
-/* リアルな日本の硬貨（10円・50円・100円・500円） */
+.coin-stack.is-empty .coin-count {
+  opacity: 0.42;
+}
+
+/* 本物に近い日本の硬貨（SVGベース：10円赤銅ギザなし・50円穴あき銀・100円銀ギザ・500円バイカラー） */
 .jp-coin {
   position: relative;
   width: 46px;
@@ -2243,96 +2383,100 @@ button {
   border-radius: 50%;
   border: none;
   padding: 0;
-  display: flex;
+  background: transparent;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--font-serif);
-  font-weight: 900;
   touch-action: none;
   user-select: none;
   transition: transform 0.12s ease, filter 0.12s ease;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.78));
 }
 
 .jp-coin:hover:not(:disabled) {
   transform: translateY(-2px);
-  filter: brightness(1.06);
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.85)) brightness(1.06);
 }
 
 .jp-coin:disabled {
-  opacity: 0.26;
-  filter: grayscale(0.5);
+  opacity: 0.24;
+  filter: grayscale(0.65) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
   cursor: default;
 }
 
-.jp-coin .coin-num {
-  position: relative;
-  z-index: 2;
-  font-size: 14px;
+.coin-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.coin-svg-num {
+  font-family: var(--font-serif);
+  font-weight: 900;
   letter-spacing: -0.04em;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.38), 0 -1px 0 rgba(0, 0, 0, 0.35);
 }
 
-/* 10円玉：青銅 */
-.jp-coin.coin-10 {
-  width: 40px;
-  height: 40px;
-  background:
-    radial-gradient(circle at 32% 28%, #d79667 0%, #ad6439 46%, #7d401e 85%, #5c2d13 100%);
-  box-shadow:
-    inset 0 0 0 3px rgba(92, 45, 19, 0.42),
-    inset 0 0 0 4.5px rgba(240, 186, 140, 0.35),
-    0 3px 6px rgba(0, 0, 0, 0.65);
-  color: #4a230e;
+.coin-svg-sub {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 5.5px;
+  letter-spacing: 0.08em;
 }
 
-/* 50円玉：白銅・中央に穴 */
-.jp-coin.coin-50 {
-  width: 38px;
-  height: 38px;
-  background:
-    radial-gradient(circle at 50% 50%, #181413 0 5px, #7b818a 5.5px 6.5px, transparent 7px),
-    radial-gradient(circle at 32% 28%, #f2f5f9 0%, #c1c7cf 48%, #888f9a 88%, #636973 100%);
-  box-shadow:
-    inset 0 0 0 2.5px rgba(85, 92, 102, 0.45),
-    0 3px 6px rgba(0, 0, 0, 0.65);
-  color: #323740;
+.c10-num {
+  font-size: 18px;
+  fill: #471e0b;
+  stroke: rgba(235, 175, 132, 0.34);
+  stroke-width: 0.45;
+  paint-order: stroke;
 }
+.c10-sub { fill: rgba(70, 30, 12, 0.62); }
 
-.jp-coin.coin-50 .coin-num {
-  font-size: 9.5px;
-  transform: translateY(-9px);
+.c50-num {
+  font-size: 12.5px;
+  fill: #343942;
+  stroke: rgba(255, 255, 255, 0.42);
+  stroke-width: 0.4;
+  paint-order: stroke;
 }
+.c50-sub { fill: rgba(54, 60, 68, 0.66); font-size: 5.2px; }
 
-/* 100円玉：白銅 */
-.jp-coin.coin-100 {
-  width: 42px;
-  height: 42px;
-  background:
-    radial-gradient(circle at 32% 28%, #f8fafc 0%, #cdd3db 48%, #8e96a1 88%, #656c77 100%);
-  box-shadow:
-    inset 0 0 0 3px rgba(88, 95, 105, 0.38),
-    inset 0 0 0 4.5px rgba(255, 255, 255, 0.45),
-    0 3px 6px rgba(0, 0, 0, 0.65);
-  color: #2f353e;
+.c100-num {
+  font-size: 16px;
+  fill: #313740;
+  stroke: rgba(255, 255, 255, 0.46);
+  stroke-width: 0.45;
+  paint-order: stroke;
 }
+.c100-sub { fill: rgba(50, 56, 65, 0.6); }
 
-/* 500円玉：ニッケル黄銅（淡い金色） */
-.jp-coin.coin-500 {
-  width: 45px;
-  height: 45px;
-  background:
-    radial-gradient(circle at 32% 28%, #f9ecc0 0%, #d4be79 48%, #9e8746 88%, #73602d 100%);
-  box-shadow:
-    inset 0 0 0 3px rgba(115, 96, 45, 0.42),
-    inset 0 0 0 5px rgba(255, 245, 200, 0.42),
-    0 4px 8px rgba(0, 0, 0, 0.72);
-  color: #4c3e18;
+.c500-num {
+  font-size: 15.5px;
+  fill: #463c22;
+  stroke: rgba(255, 250, 232, 0.5);
+  stroke-width: 0.45;
+  paint-order: stroke;
+}
+.c500-sub { fill: rgba(74, 60, 26, 0.62); font-size: 4.8px; }
+
+/* 実物比率に近い硬貨サイズ差 */
+.jp-coin.coin-10 { width: 41px; height: 41px; }
+.jp-coin.coin-50 { width: 38px; height: 38px; }
+.jp-coin.coin-100 { width: 40px; height: 40px; }
+.jp-coin.coin-500 { width: 46px; height: 46px; }
+
+/* しゃがみ画面で見つかった大きな硬貨 */
+.jp-coin.coin-found-large {
+  width: 108px;
+  height: 108px;
+  filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.9));
 }
 
 .coin-count {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
-  color: #b7aca0;
+  color: #bba998;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2501,415 +2645,725 @@ button {
 }
 
 /* ==========================================================================
-   商品カードモーダル
+   商品カードモーダル：クリーム色の紙に印刷された「商品規格書」風
    ========================================================================== */
 
-.card-new-badge {
-  display: inline-block;
-  margin-bottom: 10px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: rgba(74, 212, 130, 0.18);
-  border: 1px solid rgba(74, 212, 130, 0.48);
-  color: #8bf5b5;
-  font-size: 11px;
-  font-weight: 800;
+.modal-card-backdrop {
+  z-index: 105;
+  background: rgba(3, 4, 8, 0.84);
+  backdrop-filter: blur(4px);
+  padding: 12px;
 }
 
-.card-hero {
+.spec-modal-wrap {
+  width: 100%;
+  max-width: 410px;
+  max-height: 94vh;
   display: flex;
-  gap: 16px;
-  align-items: center;
-  margin-bottom: 14px;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.card-drink-mount {
-  flex: 0 0 106px;
-  height: 146px;
-  border-radius: 10px;
+.spec-sheet {
+  position: relative;
+  overflow-y: auto;
+  padding: 14px 16px 12px;
+  border-radius: 2px;
   background:
-    radial-gradient(ellipse 75% 75% at 50% 42%, rgba(220, 238, 255, 0.16) 0%, rgba(15, 20, 30, 0.72) 78%);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+    linear-gradient(180deg, #f6f1e2 0%, #f1ead6 52%, #e9dfc6 100%);
+  border: 1px solid #c7bc9e;
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.82),
+    inset 0 0 0 1px rgba(255, 252, 242, 0.6),
+    inset 0 -18px 30px rgba(132, 114, 78, 0.08);
+  color: #211d18;
+}
+
+/* 紙の微細な繊維ノイズ */
+.spec-sheet::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--noise-paint);
+  opacity: 0.14;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.spec-doc-header {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 5px;
+  margin-bottom: 10px;
+  border-bottom: 3px double #2b2620;
+}
+
+.spec-doc-title {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.24em;
+  color: #1f1b16;
+}
+
+.spec-doc-code {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: #5b5346;
+  margin-left: auto;
+}
+
+.spec-new-stamp {
+  padding: 1px 5px;
+  border: 1px solid #9c2b22;
+  color: #9c2b22;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  background: rgba(156, 43, 34, 0.06);
+}
+
+/* 赤いハンコ（少し傾いて、かすれ） */
+.spec-hanko {
+  position: absolute;
+  top: 43px;
+  right: 16px;
+  z-index: 3;
+  padding: 4px 8px;
+  border: 2.2px solid #b5271f;
+  border-radius: 3px;
+  color: #b5271f;
+  transform: rotate(-12deg);
+  filter: url(#hanko-worn);
+  opacity: 0.88;
+  pointer-events: none;
+  background: rgba(181, 39, 31, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(181, 39, 31, 0.38);
+}
+
+.spec-hanko-text {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+/* かすれ感のノイズ重ね */
+.spec-hanko::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  background-image: var(--noise-asphalt);
+  opacity: 0.28;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.spec-hanko.r1 { border-color: #a6342c; color: #a6342c; }
+.spec-hanko.r2 { border-color: #b82920; color: #b82920; }
+.spec-hanko.r3 { border-color: #c21f18; color: #c21f18; border-width: 2.3px; }
+.spec-hanko.r4 {
+  border-color: #b81510;
+  color: #b81510;
+  border-width: 2.5px;
+  border-style: double;
+  padding: 4px 8px;
+}
+
+/* 上部：缶の大きな絵・商品名・キャッチ */
+.spec-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 10px;
+}
+
+.spec-drink-mount {
+  flex: 0 0 100px;
+  height: 136px;
+  border: 1px solid #bfb499;
+  background:
+    radial-gradient(ellipse 68% 18% at 50% 88%, rgba(45, 38, 28, 0.22) 0%, transparent 72%),
+    linear-gradient(180deg, #faf6ea 0%, #ede6d2 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
 }
 
-.card-meta {
+.spec-hero-meta {
   flex: 1;
   min-width: 0;
+  padding-right: 16px;
 }
 
-.card-tags {
+.spec-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 6px;
+  gap: 4px;
+  margin-bottom: 5px;
 }
 
-.card-temp,
-.card-rarity,
-.card-genre {
-  font-size: 10px;
+.spec-temp,
+.spec-genre {
+  font-size: 9px;
   font-weight: 800;
-  padding: 2px 7px;
-  border-radius: 4px;
+  padding: 1.5px 5px;
+  border: 1px solid #3c362e;
+  letter-spacing: 0.04em;
 }
 
-.card-temp.cold { background: #14539c; color: #e8f4ff; }
-.card-temp.hot { background: #a82018; color: #fff1eb; }
-
-.card-rarity.r1 { background: rgba(255,255,255,0.12); color: #d5dce8; }
-.card-rarity.r2 { background: rgba(74, 158, 232, 0.22); color: #9fd0ff; }
-.card-rarity.r3 { background: rgba(224, 165, 58, 0.24); color: #ffd982; }
-.card-rarity.r4 { background: rgba(214, 96, 224, 0.26); color: #f6b3ff; border: 1px solid rgba(235, 130, 245, 0.4); }
-
-.card-genre {
-  background: rgba(255, 255, 255, 0.08);
-  color: #aeb8c9;
+.spec-temp.cold {
+  border-color: #1f4f85;
+  color: #1a4474;
+  background: rgba(31, 79, 133, 0.08);
 }
 
-.card-title {
+.spec-temp.hot {
+  border-color: #94261c;
+  color: #8a2017;
+  background: rgba(148, 38, 28, 0.08);
+}
+
+.spec-genre {
+  border-color: #7c7260;
+  color: #4f483d;
+  background: rgba(60, 52, 40, 0.05);
+}
+
+.spec-title {
   margin: 0 0 4px;
+  font-family: var(--font-serif);
   font-size: 18px;
-  line-height: 1.3;
-  font-weight: 800;
+  font-weight: 900;
+  line-height: 1.28;
+  color: #1a1612;
+  padding-right: 42px;
 }
 
-.card-copy {
-  margin: 0 0 8px;
-  font-size: 12px;
-  color: #c3cede;
-}
-
-.card-specs {
-  display: flex;
-  gap: 10px;
-  font-size: 11.5px;
-  color: #939fb2;
-}
-
-.card-desc {
-  margin: 0 0 12px;
-  padding: 11px 12px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.04);
-  font-size: 13px;
-  line-height: 1.65;
-  color: #dfe5f0;
-}
-
-.card-ingredients {
-  margin-bottom: 14px;
-  padding: 8px 10px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+.spec-copy {
+  margin: 0;
   font-size: 11px;
-  line-height: 1.5;
-  color: #adb6c7;
+  font-weight: 700;
+  color: #4d453a;
+  line-height: 1.35;
 }
 
-.ing-label {
-  display: inline-block;
-  margin-right: 6px;
-  padding: 1px 5px;
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 3px;
+/* 食品表示風の細い罫線テーブル */
+.spec-table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1.5px solid #2b2620;
+  margin-bottom: 8px;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #211d18;
+  background: rgba(255, 253, 246, 0.35);
+}
+
+.spec-table th,
+.spec-table td {
+  border: 1px solid #443d34;
+  padding: 4px 6px;
+  vertical-align: top;
+}
+
+.spec-table th {
+  width: 66px;
+  text-align: left;
   font-weight: 800;
-  color: #dde4ef;
+  background: rgba(46, 40, 32, 0.065);
+  color: #2c2720;
+  white-space: nowrap;
 }
 
-.card-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+/* 栄養成分表示（1本あたり）の小さい表 */
+.spec-nutrition {
+  border: 1.5px solid #2b2620;
+  margin-bottom: 9px;
+  background: rgba(255, 253, 246, 0.35);
 }
 
-/* ==========================================================================
-   自販機の下をさぐる画面
-   ========================================================================== */
-
-.under-sheet {
-  max-width: 480px;
-}
-
-.under-header {
+.spec-nutr-head {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-
-.under-title {
-  margin: 0;
-  font-size: 16px;
+  align-items: baseline;
+  padding: 3px 6px;
+  border-bottom: 1px solid #2b2620;
+  background: rgba(46, 40, 32, 0.08);
+  font-size: 10px;
   font-weight: 800;
+  color: #211d18;
 }
 
-.under-sub {
-  margin: 2px 0 0;
-  font-size: 11.5px;
-  color: #9ca6b8;
+.spec-nutr-note {
+  font-size: 8.5px;
+  font-weight: 600;
+  color: #5b5346;
 }
 
-.stamina-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.stamina-label {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: #c5cedc;
-}
-
-.stamina-slots {
-  display: flex;
-  gap: 5px;
-}
-
-.stamina-slot {
-  width: 24px;
-  height: 10px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-}
-
-.stamina-slot.is-full {
-  background: linear-gradient(180deg, #e5d29a, #b89e5c);
-  border-color: #f3e4b2;
-  box-shadow: 0 0 6px rgba(225, 200, 128, 0.45);
-}
-
-.stamina-timer {
-  margin-left: auto;
-  font-size: 11px;
-  color: #98a4b8;
+.spec-nutr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
 
-/* すき間こすりエリア */
-.under-gap {
-  position: relative;
-  height: 218px;
-  border-radius: 10px;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background:
-    linear-gradient(180deg, #050608 0% 34%, #0d0f14 58%, #1d2027 100%);
-  touch-action: none;
-  user-select: none;
-  cursor: grab;
-  margin-bottom: 12px;
+.spec-nutr-table th,
+.spec-nutr-table td {
+  padding: 2.5px 7px;
+  border-bottom: 1px solid rgba(68, 61, 52, 0.35);
 }
 
-.under-gap:active {
+.spec-nutr-table tr:last-child th,
+.spec-nutr-table tr:last-child td {
+  border-bottom: none;
+}
+
+.spec-nutr-table th {
+  text-align: left;
+  font-weight: 700;
+  color: #2c2720;
+}
+
+.spec-nutr-table td {
+  text-align: right;
+  font-weight: 800;
+  color: #1c1814;
+  white-space: nowrap;
+}
+
+/* 説明文（明朝系 serif） */
+.spec-desc-box {
+  border-top: 1px solid #443d34;
+  padding-top: 6px;
+  margin-bottom: 8px;
+}
+
+.spec-desc-label {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #5a5143;
+  margin-bottom: 3px;
+}
+
+.spec-desc {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  line-height: 1.72;
+  color: #221e19;
+  text-align: justify;
+}
+
+.spec-doc-footer {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid rgba(68, 61, 52, 0.45);
+  padding-top: 5px;
+  font-size: 8.5px;
+  color: #635a4c;
+  letter-spacing: 0.03em;
+}
+
+/* ボタンは紙の下に */
+.spec-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.spec-btn-sell,
+.spec-btn-keep {
+  flex: 1;
+  height: 40px;
+  padding: 0 8px;
+  border-radius: 3px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  transition: background 0.14s, transform 0.08s;
+}
+
+.spec-btn-sell {
+  border: 1px solid #598569;
+  background: linear-gradient(180deg, #25573b 0%, #193e29 100%);
+  color: #edf5ef;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
+.spec-btn-sell:hover {
+  background: linear-gradient(180deg, #2c6646 0%, #1e4b32 100%);
+}
+
+.spec-btn-keep {
+  border: 1px solid rgba(226, 218, 198, 0.32);
+  background: rgba(24, 26, 32, 0.9);
+  color: #e6dfd0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
+.spec-btn-keep:hover {
+  background: rgba(38, 41, 50, 0.95);
+}
+
+.spec-btn-sell:active,
+.spec-btn-keep:active {
+  transform: translateY(1px);
+}
+
+/* ==========================================================================
+   自販機の下をしゃがむ画面：全画面没入ビュー・Canvasほこり層・スマホライト
+   ========================================================================== */
+
+.under-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: #020305;
+  overflow: hidden;
+  user-select: none;
+}
+
+.under-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+  overflow: hidden;
+}
+
+.under-stage:active {
   cursor: grabbing;
 }
 
-/* 自販機の底の黒い金属縁（上1/4をふさぐ） */
-.under-machine-edge {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 26%;
-  background:
-    linear-gradient(180deg, #16181e 0%, #0a0b0e 86%, #2b2f38 94%, #060709 100%);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.95);
-  z-index: 3;
-}
-
-/* 本番画像 under.webp（あれば表示、無ければCSSフォールバック） */
-.under-photo {
+.under-scene-svg {
   position: absolute;
   inset: 0;
-  background-image: url("img/under.webp");
-  background-size: cover;
-  background-position: center;
-  opacity: 0.78;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
   z-index: 1;
-}
-
-/* 暗がりと手前のアスファルトざらつき */
-.under-darkness {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  background:
-    radial-gradient(ellipse 95% 58% at 50% 108%, rgba(196, 214, 236, 0.18) 0%, rgba(90, 102, 118, 0.08) 46%, transparent 72%),
-    linear-gradient(180deg, rgba(0,0,0,0.96) 24%, rgba(3,4,6,0.82) 48%, rgba(18,20,25,0.45) 78%, rgba(28,31,38,0.34) 100%);
-}
-
-.under-darkness::after {
-  content: "";
-  position: absolute;
-  inset: 26% 0 0 0;
-  background-image: var(--noise-asphalt);
-  opacity: 0.22;
-  mix-blend-mode: soft-light;
 }
 
 .under-glints {
   position: absolute;
-  inset: 30% 12% 24% 12%;
-  z-index: 4;
+  inset: 26% 12% 32% 12%;
+  z-index: 2;
   pointer-events: none;
-}
-
-/* 手前の枯れ葉・小石・ホコリの微かな影（under.webp が無いときの臨場感） */
-.under-debris {
-  position: absolute;
-  inset: 55% 0 0 0;
-  z-index: 3;
-  pointer-events: none;
-  opacity: 0.72;
-  background:
-    radial-gradient(ellipse 14px 5px at 22% 72%, rgba(72, 62, 48, 0.75) 0 60%, transparent 72%),
-    radial-gradient(ellipse 18px 6px at 78% 64%, rgba(62, 56, 46, 0.65) 0 58%, transparent 72%),
-    radial-gradient(circle 3px at 36% 80%, rgba(110, 114, 122, 0.55) 0 65%, transparent 75%),
-    radial-gradient(circle 2.5px at 61% 75%, rgba(96, 100, 108, 0.55) 0 65%, transparent 75%),
-    linear-gradient(118deg, transparent 44%, rgba(215, 212, 202, 0.18) 46%, rgba(190, 188, 178, 0.14) 56%, transparent 58%) 68% 70% / 36px 20px no-repeat;
 }
 
 .under-glint {
   position: absolute;
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 245, 200, 0.95) 0%, transparent 72%);
-  animation: underTwinkle 2.8s ease-in-out infinite;
+  background: radial-gradient(circle, rgba(255, 240, 190, 0.85) 0%, transparent 72%);
+  animation: underTwinkle 3.2s ease-in-out infinite;
 }
 
 @keyframes underTwinkle {
-  0%, 70%, 100% { opacity: 0.15; transform: scale(0.8); }
-  85% { opacity: 0.95; transform: scale(1.4); }
+  0%, 72%, 100% { opacity: 0.1; transform: scale(0.75); }
+  86% { opacity: 0.78; transform: scale(1.25); }
+}
+
+/* こすった所のほこりが少しずつ消えていく Canvas ほこり層 */
+.under-dust-canvas {
+  position: absolute;
+  top: 22%;
+  left: 0;
+  width: 100%;
+  height: 78%;
+  z-index: 3;
+  pointer-events: none;
 }
 
 .under-dust-layer {
   position: absolute;
   inset: 0;
-  z-index: 5;
+  z-index: 4;
   pointer-events: none;
 }
 
 .dust-puff {
   position: absolute;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(188, 184, 174, 0.45), transparent 70%);
+  background: radial-gradient(circle, rgba(182, 176, 164, 0.42), transparent 72%);
   transform: translate(-50%, -50%);
   animation: dustFade 0.55s ease-out forwards;
 }
 
 @keyframes dustFade {
-  from { opacity: 0.9; transform: translate(-50%, -50%) scale(0.6); }
-  to { opacity: 0; transform: translate(-50%, -85%) scale(2.1); }
+  from { opacity: 0.85; transform: translate(-50%, -50%) scale(0.6); }
+  to { opacity: 0; transform: translate(-50%, -88%) scale(2.2); }
+}
+
+/* 指・マウスの位置に追従するスマホのライトのような小さな明るい円 */
+.under-flashlight {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  --lx: 50%;
+  --ly: 54%;
+  background:
+    radial-gradient(
+      circle 175px at var(--lx) var(--ly),
+      rgba(248, 250, 255, 0.24) 0%,
+      rgba(226, 236, 248, 0.09) 34%,
+      rgba(8, 10, 15, 0.3) 68%,
+      rgba(2, 3, 6, 0.62) 100%
+    );
+}
+
+/* 見つかった物（奥からこちらへ滑り出て大きく見せる） */
+.under-result {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  background: radial-gradient(ellipse 70% 65% at 50% 54%, rgba(16, 19, 25, 0.55) 0%, rgba(2, 3, 6, 0.86) 72%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  cursor: pointer;
+}
+
+.under-result-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 340px;
+}
+
+.under-result.is-revealed .under-result-visual {
+  animation: underSlideOut 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.under-result.is-revealed .under-result-text,
+.under-result.is-revealed .under-result-sub {
+  animation: underCaptionIn 0.45s 0.24s ease-out both;
+}
+
+@keyframes underSlideOut {
+  0% {
+    opacity: 0;
+    transform: translateY(-120px) scale(0.28) rotate(-14deg);
+    filter: brightness(0.25);
+  }
+  58% {
+    opacity: 1;
+    transform: translateY(10px) scale(1.04) rotate(3deg);
+    filter: brightness(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+    filter: brightness(1);
+  }
+}
+
+@keyframes underCaptionIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.under-result-visual {
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 112px;
+}
+
+.found-junk-svg {
+  width: 118px;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.9));
+}
+
+.under-result-text {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 900;
+  color: #f3ede0;
+  margin-bottom: 6px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+}
+
+.under-result-sub {
+  font-size: 12px;
+  color: #c2cad6;
+  line-height: 1.6;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+
+.under-tap-hint {
+  display: block;
+  margin-top: 10px;
+  font-size: 10.5px;
+  color: rgba(186, 196, 214, 0.72);
+  letter-spacing: 0.08em;
+}
+
+/* 画面の隅の小さなHUD（ゲージ・立ち上がる・位置情報） */
+.under-hud-tl {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 3px;
+  background: rgba(6, 8, 12, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+
+.under-hud-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #b5becc;
+}
+
+.stamina-slots {
+  display: flex;
+  gap: 3px;
+}
+
+.stamina-slot {
+  width: 14px;
+  height: 7px;
+  border-radius: 1.5px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.stamina-slot.is-full {
+  background: #cfb87c;
+  border-color: #e8d5a2;
+}
+
+.stamina-timer {
+  font-size: 10px;
+  color: #9ba5b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.under-hud-close {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 10;
+  padding: 6px 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(8, 10, 15, 0.78);
+  color: #dde3ed;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.under-hud-close:hover {
+  background: rgba(22, 27, 38, 0.9);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.under-hud-bottom {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 10;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.under-hud-progress-area {
+  flex: 1 1 auto;
+  min-width: 120px;
+  max-width: 280px;
+}
+
+.under-prompt {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(222, 228, 238, 0.78);
+  text-shadow: 0 1px 4px #000;
+  margin-bottom: 5px;
 }
 
 .under-progress-wrap {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 12px;
-  height: 5px;
-  border-radius: 999px;
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
   background: rgba(255, 255, 255, 0.14);
-  z-index: 6;
   overflow: hidden;
 }
 
 .under-progress-fill {
   width: 0%;
   height: 100%;
-  background: linear-gradient(90deg, #b89c54, #f0dc98);
+  background: #cbb476;
   transition: width 0.06s linear;
 }
 
-.under-prompt {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 24px;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 700;
-  color: rgba(226, 232, 242, 0.78);
-  text-shadow: 0 1px 4px #000;
-  z-index: 6;
-  pointer-events: none;
-}
-
-.under-result {
-  position: absolute;
-  inset: 0;
-  z-index: 8;
-  background: rgba(8, 10, 15, 0.86);
+.under-geo-compact {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  text-align: center;
-  animation: toastIn 0.2s ease-out;
+  align-items: flex-end;
+  gap: 3px;
+  pointer-events: auto;
 }
 
-.under-result-visual {
-  margin-bottom: 10px;
-}
-
-.under-result-text {
-  font-size: 15px;
-  font-weight: 800;
-  color: #f7f3e8;
-  margin-bottom: 4px;
-}
-
-.under-result-sub {
-  font-size: 11.5px;
-  color: #aeb8ca;
-  max-width: 300px;
-  line-height: 1.5;
-}
-
-.under-geo-box {
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  padding-top: 10px;
-}
-
-.geo-btn {
-  width: 100%;
+.geo-btn-compact {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 10px 12px;
-  border-radius: 9px;
-  border: 1px solid rgba(145, 195, 250, 0.3);
-  background: rgba(32, 54, 84, 0.52);
-  color: #dcecff;
-  font-size: 12px;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 3px;
+  border: 1px solid rgba(176, 200, 228, 0.25);
+  background: rgba(12, 18, 28, 0.78);
+  color: #cddced;
+  font-size: 10.5px;
   font-weight: 700;
+  transition: background 0.14s, border-color 0.14s;
 }
 
-.geo-btn:hover {
-  background: rgba(44, 72, 110, 0.68);
+.geo-btn-compact:hover {
+  background: rgba(24, 36, 54, 0.9);
+  border-color: rgba(176, 200, 228, 0.42);
 }
 
-.geo-status {
-  margin: 6px 0 0;
-  font-size: 11px;
-  color: #8f9bb0;
-  line-height: 1.5;
+.geo-status-compact {
+  margin: 0;
+  font-size: 9.5px;
+  color: rgba(182, 192, 208, 0.72);
+  text-align: right;
+  max-width: 260px;
+  text-shadow: 0 1px 3px #000;
 }
 
 /* ==========================================================================
@@ -3229,51 +3683,158 @@ button {
   }
 }
 
-/* PC大画面（1440x900など）で自販機全体と財布が美しく収まるバランス */
-@media (min-width: 960px) and (min-height: 800px) {
+/* PC大画面（1440x900など）で自販機と財布が1画面に美しく収まるバランス（高さ合わせ） */
+@media (min-width: 960px) {
+  .scene {
+    min-height: 100vh;
+    padding-bottom: 8px;
+  }
+
   .top-bar {
-    padding: 8px 16px 0;
+    padding: 6px 16px 0;
   }
 
   .stage {
-    padding: 2px 18px 8px;
+    padding: 2px 18px 2px;
+    align-items: center;
+  }
+
+  .machine-stage {
+    max-width: min(520px, 60vh);
   }
 
   .machine-mount {
-    max-width: 416px;
+    max-width: min(404px, 44.5vh);
+  }
+
+  .vm-cabinet {
+    padding: 10px 10px 0;
+  }
+
+  .vm-mid-divider {
+    margin: 6px -10px 0;
+  }
+
+  .vm-base-skirt {
+    margin: 0 -10px;
+    height: 20px;
+  }
+
+  .vm-showcase {
+    padding: 6px 4px 3px;
+    gap: 2px;
   }
 
   .slot-stage {
-    height: 62px;
+    height: clamp(46px, 6.2vh, 58px);
   }
 
-  .vm-chute-bezel {
-    height: 76px;
+  .temp-tag {
+    height: 12px;
+    font-size: 7px;
   }
 
-  .ground-strip {
-    margin-top: 6px;
+  .slot-price {
+    height: 13px;
+    line-height: 11px;
+    font-size: 9px;
   }
 
-  .dock {
-    padding-bottom: 4px;
+  .vm-btn {
+    height: 18px;
+    font-size: 8px;
+  }
+
+  .vm-mid-section {
+    padding: 5px 1px 4px;
     gap: 6px;
   }
 
-  .wallet-panel {
-    padding: 8px 12px 8px;
+  .vm-lower-section {
+    padding: 2px 2px 6px;
+    grid-template-columns: minmax(0, 1fr) 78px;
+  }
+
+  .vm-chute-bezel {
+    height: clamp(56px, 7.2vh, 70px);
+  }
+
+  .recycle-column {
+    flex: 0 0 64px;
+  }
+
+  .recycle-box {
+    width: 64px;
+    height: clamp(164px, 21vh, 198px);
+  }
+
+  .rb-hood {
+    height: 46px;
+  }
+
+  .rb-hole {
+    width: 18px;
+    height: 20px;
+  }
+
+  .ground-strip {
+    margin-top: 5px;
+  }
+
+  .crouch-trigger {
+    padding: 5px 12px;
+    font-size: 11px;
+  }
+
+  /* PCでは財布と図鑑・あきかんボタンを横並びにして1画面内にすっきり収める */
+  .dock {
+    max-width: 620px;
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 10px;
+    padding: 0 12px 2px;
+  }
+
+  .gamaguchi-wallet {
+    flex: 1 1 auto;
+    padding-top: 13px;
+  }
+
+  .gama-clasp-bar {
+    height: 24px;
+    left: 14px;
+    right: 14px;
+  }
+
+  .gama-body {
+    padding: 8px 12px 7px;
   }
 
   .wallet-head {
-    margin-bottom: 6px;
+    margin-bottom: 4px;
+  }
+
+  .wallet-total {
+    font-size: 15.5px;
+  }
+
+  .gama-interior {
+    padding: 5px 8px 4px;
   }
 
   .wallet-coins {
     min-height: 46px;
   }
 
+  .dock-actions {
+    flex: 0 0 156px;
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
   .dock-btn {
     height: 36px;
+    font-size: 12px;
   }
 }
 
