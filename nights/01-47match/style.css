@@ -13,6 +13,7 @@
   --paper: #f6ecd9;
   --paper-light: #faf3e5;
   --paper-deep: #eadbc0;
+  --art-paper: #f3e7cb;
   --coral: #ef6a55;
   --coral-dark: #c94c39;
   --indigo: #2f3e6b;
@@ -362,13 +363,14 @@ button:disabled {
 }
 
 .art-chara {
-  background-color: var(--paper);
-  background-image: radial-gradient(rgba(47, 62, 107, 0.07) 1px, transparent 1px);
+  background-color: var(--art-paper);
+  background-image: radial-gradient(rgba(47, 62, 107, 0.05) 1px, transparent 1px);
   background-size: 8px 8px;
 }
 
-.art-chara.has-art {
-  background-color: #f4e6cd;
+.art-chara.has-art,
+.art-chara.art-player {
+  background-color: var(--art-paper);
   background-image: none;
 }
 
@@ -380,6 +382,12 @@ button:disabled {
 .art-chara.art-contain .art-img {
   object-fit: contain;
   object-position: center;
+}
+
+.art-player-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .art-chara-fallback {
@@ -433,18 +441,18 @@ button:disabled {
 }
 
 .art-item {
-  background: var(--paper-light);
+  background: var(--art-paper);
   border-radius: var(--radius-sm);
 }
 
 .art-item.has-art {
-  background: #f4e6cd;
+  background: var(--art-paper);
 }
 
 .art-item .art-img {
   object-fit: contain;
   padding: 4px;
-  background: #f4e6cd;
+  background: var(--art-paper);
 }
 
 .art-item-fallback {
@@ -1000,27 +1008,21 @@ button:disabled {
   transition: transform 0.26s ease, opacity 0.24s ease;
 }
 
-/* カード上半分：キャラの絵（全幅）＋下部に駅名標プレート */
+/* カード上部：キャラの絵（頭の飾りから肩まで全表示・プレートを重ねない） */
 .card-art-wrap {
   position: relative;
-  flex: 0 0 49%;
-  min-height: 176px;
-  max-height: 270px;
-  border-bottom: 2.5px solid var(--indigo);
-  background: #f4e6cd;
+  flex: 0 0 218px;
+  min-height: 172px;
+  max-height: 244px;
+  border-bottom: 2px solid var(--indigo);
+  background: var(--art-paper);
   overflow: hidden;
 }
 
 .swipe-card.has-outcome .card-art-wrap {
-  flex: 0 0 30%;
-  min-height: 134px;
-  max-height: 162px;
-}
-
-.swipe-card.has-outcome .result-stamp-badge {
-  font-size: 20px;
-  padding: 5px 13px;
-  top: 42%;
+  flex: 0 0 156px;
+  min-height: 136px;
+  max-height: 168px;
 }
 
 .card-art-hero {
@@ -1028,9 +1030,24 @@ button:disabled {
   height: 100%;
 }
 
+.card-art-hero .art-img {
+  padding: 8px 10px 4px;
+}
+
+/* 判定結果表示時：キャラを少し左寄せにし、右側にスタンプを配置して顔を隠さない */
+.swipe-card.has-outcome .card-art-hero .art-img {
+  padding: 6px 10px 4px;
+  object-position: 18% center;
+}
+
+.swipe-card.has-outcome .card-art-hero .art-chara-fallback {
+  justify-content: flex-start;
+  padding-left: 18px;
+}
+
 .card-art-wrap.is-monochrome .art-box {
-  filter: grayscale(92%) contrast(1.06);
-  opacity: 0.78;
+  filter: grayscale(88%) contrast(1.04);
+  opacity: 0.88;
 }
 
 /* 県のアクセント細帯（上辺にさりげなく） */
@@ -1044,18 +1061,18 @@ button:disabled {
   z-index: 5;
 }
 
-/* 昭和の駅名標風ネームプレート（グラデーション禁止のためベタ帯で視認性確保） */
+/* 昭和の駅名標風ネームプレート（キャラ絵の下に独立配置し、顔に重ねない） */
 .card-station-plate {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
+  position: relative;
+  flex-shrink: 0;
   background: var(--paper-light);
-  border: 2px solid var(--indigo);
-  border-radius: var(--radius-sm);
-  box-shadow: 3px 3px 0 var(--indigo);
-  padding: 5px 9px 6px;
+  border-bottom: 2.5px solid var(--indigo);
+  padding: 6px 12px 6px 10px;
   z-index: 6;
+}
+
+.swipe-card.has-outcome .card-station-plate {
+  padding: 4px 10px 5px 8px;
 }
 
 .card-station-stripe {
@@ -1063,7 +1080,7 @@ button:disabled {
   left: 0;
   top: 0;
   bottom: 0;
-  width: 6px;
+  width: 7px;
   background: var(--pref-color, var(--coral));
 }
 
@@ -1084,9 +1101,13 @@ button:disabled {
 
 .card-name {
   margin: 0;
-  font-size: 22px;
+  font-size: 21px;
   line-height: 1.1;
   color: var(--indigo);
+}
+
+.swipe-card.has-outcome .card-name {
+  font-size: 18px;
 }
 
 .card-home {
@@ -1097,6 +1118,16 @@ button:disabled {
   padding: 2px 6px;
   border-radius: 2px;
   white-space: nowrap;
+}
+
+/* カード下半分ラッパー（プロフィール／判定中オーバーレイ／理由パネル） */
+.card-lower {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 /* カード上のスタンプ（いいね／パス／スーパー／マッチならず） */
@@ -1141,23 +1172,26 @@ button:disabled {
   box-shadow: 3px 3px 0 var(--coral);
 }
 
-/* 判定中オーバーレイ（カード上・ハート鼓動） */
+/* 判定中オーバーレイ（下半分に表示し、上部のキャラの顔は常に見える） */
 .judge-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(47, 62, 107, 0.84);
+  background: rgba(47, 62, 107, 0.92);
+  background-image: radial-gradient(rgba(246, 236, 217, 0.14) 1px, transparent 1px);
+  background-size: 10px 10px;
   z-index: 16;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   color: var(--paper);
+  padding: 12px;
 }
 
 .judge-heart {
-  width: 68px;
-  height: 68px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
   background: var(--coral);
   border: 3px solid var(--paper);
@@ -1165,7 +1199,7 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 32px;
+  font-size: 30px;
   animation: heartThump 0.4s ease-in-out infinite alternate;
 }
 
@@ -1175,7 +1209,7 @@ button:disabled {
 }
 
 .judge-label {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 900;
   letter-spacing: 0.08em;
   background: var(--paper);
@@ -1185,21 +1219,21 @@ button:disabled {
   border-radius: var(--radius-sm);
 }
 
-/* 不成立／成立の大きなスタンプ（キャラ絵の上） */
+/* 不成立／成立の大きなスタンプ（右側配置でキャラの顔を隠さない） */
 .result-stamp-badge {
   position: absolute;
   top: 50%;
-  left: 50%;
-  transform: translate(-50%, -56%) rotate(-9deg);
-  padding: 7px 16px;
-  border: 4px solid var(--coral);
+  right: 12px;
+  transform: translateY(-50%) rotate(-7deg);
+  padding: 6px 13px;
+  border: 3.5px solid var(--coral);
   outline: 2px solid var(--paper);
   background: var(--paper-light);
   color: var(--coral);
   font-family: var(--font-head);
-  font-size: 24px;
+  font-size: 19px;
   font-weight: 900;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   white-space: nowrap;
   box-shadow: 4px 4px 0 var(--indigo);
   z-index: 14;
@@ -1214,8 +1248,8 @@ button:disabled {
 }
 
 @keyframes stampSlam {
-  from { transform: translate(-50%, -56%) rotate(-15deg) scale(1.45); opacity: 0; }
-  to { transform: translate(-50%, -56%) rotate(-9deg) scale(1); opacity: 1; }
+  from { transform: translateY(-50%) rotate(-13deg) scale(1.38); opacity: 0; }
+  to { transform: translateY(-50%) rotate(-7deg) scale(1); opacity: 1; }
 }
 
 /* カード下半分：プロフィール OR 理由カード */
@@ -2326,15 +2360,14 @@ button:disabled {
   transform: scale(1.2);
 }
 
-/* 紙芝居のビジュアル領域 */
+/* 紙芝居のビジュアル領域（画面の半分前後を大きく確保し、下半分のがらんを防ぐ） */
 .kami-visual {
   position: relative;
-  flex: 0 0 46%;
-  min-height: 205px;
-  max-height: 320px;
+  flex: 1 1 54%;
+  min-height: 210px;
   border-bottom: 3px solid var(--indigo);
   overflow: hidden;
-  background: var(--paper);
+  background: var(--art-paper);
 }
 
 .kami-visual-bg {
@@ -2342,6 +2375,14 @@ button:disabled {
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+/* 招待状シーンの背景マット（レトロ封筒カードの余白と調和） */
+.scene-letter .art-scene-fallback {
+  background-color: var(--paper-deep);
+  background-image: radial-gradient(rgba(47, 62, 107, 0.1) 1.2px, transparent 1.2px);
+  background-size: 12px 12px;
+  padding: 10px 12px;
 }
 
 /* 電車ガタンゴトン揺れ */
@@ -2388,10 +2429,10 @@ button:disabled {
 /* 下から登場するキャラの絵 */
 .kami-chara-rise {
   position: absolute;
-  bottom: -6px;
+  bottom: 12px;
   right: 14px;
-  width: 148px;
-  height: 148px;
+  width: 152px;
+  height: 152px;
   border-radius: 50%;
   border: 3px solid var(--indigo);
   box-shadow: 4px 4px 0 var(--mustard);
@@ -2423,13 +2464,25 @@ button:disabled {
 .kami-body {
   position: relative;
   z-index: 4;
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 13px 14px 12px;
+  padding: 12px 14px 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
+}
+
+/* 絵領域がある紙芝居は、文字の箱をボタンのすぐ上に寄せて全体を埋める */
+.kami-visual + .kami-body {
+  flex: 0 0 auto;
+  max-height: 56%;
+  padding: 11px 14px 11px;
+  background: var(--paper);
+}
+
+.kami-stage.dark-mode .kami-visual + .kami-body {
+  background: var(--indigo-deep);
 }
 
 .kami-narration {
@@ -2471,13 +2524,13 @@ button:disabled {
 .kami-footer {
   position: relative;
   z-index: 5;
-  padding: 10px 14px 14px;
+  padding: 9px 14px 12px;
   border-top: 2px solid var(--indigo);
   background: var(--paper-light);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
 }
 
 .kami-stage.dark-mode .kami-footer {
@@ -2640,29 +2693,28 @@ button:disabled {
   outline: 2px dashed var(--coral);
   outline-offset: -8px;
   border-radius: var(--radius-sm);
-  box-shadow: 6px 6px 0 var(--indigo);
-  padding: 18px 16px;
+  box-shadow: 5px 5px 0 var(--indigo);
+  padding: 14px 14px;
   text-align: center;
-  margin: auto 0;
 }
 
 .invite-seal {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 46px;
-  height: 46px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: var(--coral);
   color: var(--paper-light);
   border: 2.5px solid var(--indigo);
-  font-size: 20px;
-  margin-bottom: 8px;
+  font-size: 18px;
+  margin-bottom: 5px;
 }
 
 .wedding-couple-row {
   position: absolute;
-  bottom: 12px;
+  bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -2672,12 +2724,12 @@ button:disabled {
 }
 
 .wedding-couple-art {
-  width: 108px;
-  height: 108px;
+  width: 112px;
+  height: 112px;
   border-radius: 50%;
   border: 3px solid var(--indigo);
   box-shadow: 4px 4px 0 var(--mustard);
-  background: var(--paper);
+  background: var(--art-paper);
 }
 
 .wedding-ring-bridge {
@@ -2887,28 +2939,28 @@ button:disabled {
   border-left: 8px solid var(--green);
   border-radius: var(--radius-sm);
   box-shadow: 5px 5px 0 var(--indigo);
-  padding: 14px 14px 14px 16px;
+  padding: 10px 12px 10px 14px;
   background-image: repeating-linear-gradient(
     to bottom,
     transparent 0px,
-    transparent 25px,
-    rgba(47, 62, 107, 0.14) 25px,
-    rgba(47, 62, 107, 0.14) 26px
+    transparent 21px,
+    rgba(47, 62, 107, 0.14) 21px,
+    rgba(47, 62, 107, 0.14) 22px
   );
 }
 
 .diary-heading {
   font-family: var(--font-head);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 900;
   color: var(--coral);
-  margin: 0 0 8px;
+  margin: 0 0 6px;
 }
 
 .diary-text {
   margin: 0;
-  font-size: 13.5px;
-  line-height: 26px;
+  font-size: 12.8px;
+  line-height: 22px;
   font-weight: 700;
   color: var(--indigo);
 }

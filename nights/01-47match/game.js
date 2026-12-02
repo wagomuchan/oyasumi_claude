@@ -994,19 +994,20 @@
 
           ${isMiss ? `<div class="result-stamp-badge">マッチならず</div>` : ""}
           ${isWin ? `<div class="result-stamp-badge win">マッチ成立！</div>` : ""}
+        </div>
 
-          <div class="card-station-plate">
-            <div class="card-station-stripe"></div>
-            <div class="card-station-inner">
-              <div>
-                <div class="card-kana">${esc(pref.kana)}</div>
-                <h2 class="card-name">${esc(pref.name)}</h2>
-              </div>
-              <span class="card-home">📍 ${esc(pref.home)}</span>
+        <div class="card-station-plate">
+          <div class="card-station-stripe"></div>
+          <div class="card-station-inner">
+            <div>
+              <div class="card-kana">${esc(pref.kana)}</div>
+              <h2 class="card-name">${esc(pref.name)}</h2>
             </div>
+            <span class="card-home">📍 ${esc(pref.home)}</span>
           </div>
         </div>
 
+        <div class="card-lower" id="card-lower">
         ${outcome ? buildReasonPanelHtml(pref, outcome) : `
           <div class="card-body">
             <div class="card-badges">
@@ -1045,6 +1046,7 @@
             </div>
           </div>
         `}
+        </div>
       </article>
     `;
   }
@@ -1528,7 +1530,8 @@
       <div class="judge-heart">${isSuper ? "⭐" : "♥"}</div>
       <div class="judge-label">判定中…</div>
     `;
-    card.appendChild(judgeEl);
+    const judgeTarget = card.querySelector("#card-lower") || card;
+    judgeTarget.appendChild(judgeEl);
 
     // 0.8秒のドキドキ演出
     setTimeout(() => {
@@ -1644,7 +1647,7 @@
         <div class="modal-kicker" style="background:var(--coral);color:var(--paper-light);">${isSuper ? "⭐ スーパーマッチ成立！" : "♥ マッチ成立！"}</div>
         <h2 class="modal-title">マッチしました！<br>（${esc(pref.name)}と）</h2>
         <div class="modal-avatars">
-          ${window.Avatar.renderPlayerAvatar(state.player.name, 78)}
+          ${window.Avatar.renderPlayerAvatar(state.player.name, { className: "modal-chara-art" })}
           <span class="modal-heart-bridge">♥</span>
           ${window.Art.renderCharaArt(pref, { className: "modal-chara-art", svgSize: 84, mood: "love" })}
         </div>
@@ -2999,7 +3002,7 @@
         <div class="modal-kicker" style="background:var(--coral);color:var(--paper-light);">💍 プロポーズ</div>
         <h2 class="modal-title">${esc(pref.name)}に<br>プロポーズしますか？</h2>
         <div class="modal-avatars">
-          ${window.Avatar.renderPlayerAvatar(state.player.name, 74)}
+          ${window.Avatar.renderPlayerAvatar(state.player.name, { className: "modal-chara-art" })}
           <span class="modal-heart-bridge">💍</span>
           ${window.Art.renderCharaArt(pref, { className: "modal-chara-art", svgSize: 80, mood: window.Avatar.moodFromAffection(m.affection) })}
         </div>
@@ -3092,7 +3095,7 @@
               <span>💌 結婚式 招待状</span>
               ${buildKamiStepsHtml(total, 0)}
             </div>
-            <div class="kami-visual" style="flex:0 0 36%;min-height:155px;">
+            <div class="kami-visual">
               ${window.Art.renderSceneArt("letter", { className: "kami-visual-bg" })}
             </div>
             <div class="kami-body">
@@ -3128,14 +3131,14 @@
               <span>${venueType === "shrine" ? "⛩️ 神前式" : "⛪ チャペル挙式"}</span>
               ${buildKamiStepsHtml(total, 1)}
             </div>
-            <div class="kami-visual" style="flex:0 0 54%;min-height:240px;">
+            <div class="kami-visual">
               ${window.Art.renderSceneArt(venueType, { className: "kami-visual-bg" })}
               <div class="kami-telop">
                 <div class="kami-telop-sub">挙式会場</div>
                 <h2 class="kami-telop-title">${esc(venueLabel)}</h2>
               </div>
               <div class="wedding-couple-row">
-                ${window.Avatar.renderPlayerAvatar(partnerName, 92)}
+                ${window.Avatar.renderPlayerAvatar(partnerName, { className: "wedding-couple-art" })}
                 <span class="wedding-ring-bridge">♥</span>
                 ${window.Art.renderCharaArt(pref, { className: "wedding-couple-art", svgSize: 96, mood: "love" })}
               </div>
@@ -3198,7 +3201,15 @@
               <span>💍 指輪の交換</span>
               ${buildKamiStepsHtml(total, 3)}
             </div>
-            <div class="kami-body" style="justify-content:center;">
+            <div class="kami-visual">
+              ${window.Art.renderSceneArt(venueType, { className: "kami-visual-bg" })}
+              <div class="wedding-couple-row">
+                ${window.Avatar.renderPlayerAvatar(partnerName, { className: "wedding-couple-art" })}
+                <span class="wedding-ring-bridge">${ringFitted ? "💍" : "♥"}</span>
+                ${window.Art.renderCharaArt(pref, { className: "wedding-couple-art", svgSize: 96, mood: "love" })}
+              </div>
+            </div>
+            <div class="kami-body">
               <div class="ring-exchange-box">
                 <div style="font-size:13px;font-weight:900;color:var(--indigo);">
                   ${ringFitted
@@ -3280,7 +3291,7 @@
               <span>🥂 披露宴・祝電披露</span>
               ${buildKamiStepsHtml(total, 4)}
             </div>
-            <div class="kami-visual" style="flex:0 0 32%;min-height:140px;">
+            <div class="kami-visual">
               ${window.Art.renderSceneArt("reception", { className: "kami-visual-bg" })}
               <div class="kami-telop">
                 <div class="kami-telop-sub">全国から届いたお祝いメッセージ</div>
@@ -3338,7 +3349,7 @@
               <div class="wedding-frame">
                 <div class="wedding-frame-banner">HAPPY WEDDING</div>
                 <div class="wedding-frame-portraits">
-                  ${window.Avatar.renderPlayerAvatar(partnerName, 84)}
+                  ${window.Avatar.renderPlayerAvatar(partnerName, { className: "wedding-frame-art" })}
                   <span class="modal-heart-bridge">💍</span>
                   ${window.Art.renderCharaArt(pref, { className: "wedding-frame-art", svgSize: 84, mood: "love" })}
                 </div>
@@ -3366,7 +3377,7 @@
             <span>🏡 新婚生活の記録</span>
             ${buildKamiStepsHtml(total, 6)}
           </div>
-          <div class="kami-visual" style="flex:0 0 36%;min-height:152px;">
+          <div class="kami-visual">
             ${window.Art.renderSceneArt("home", { className: "kami-visual-bg" })}
             <div class="kami-telop">
               <div class="kami-telop-sub">末永くお幸せに</div>
@@ -3421,7 +3432,7 @@
           <span>💔 プロポーズ失敗…</span>
           <span>図鑑に記録</span>
         </div>
-        <div class="kami-visual" style="flex:0 0 38%;min-height:168px;border-bottom-color:var(--paper);">
+        <div class="kami-visual" style="border-bottom-color:var(--paper);">
           ${window.Art.renderSceneArt("night", { className: "kami-visual-bg" })}
           ${window.Art.renderCharaArt(pref, { className: "reject-stage-chara", svgSize: 112, mood: "pout" })}
         </div>
@@ -3472,7 +3483,7 @@
         <div class="wedding-frame" style="margin:6px auto 10px;">
           <div class="wedding-frame-banner">HAPPY WEDDING</div>
           <div class="wedding-frame-portraits">
-            ${window.Avatar.renderPlayerAvatar(partnerName, 74)}
+            ${window.Avatar.renderPlayerAvatar(partnerName, { className: "wedding-frame-art" })}
             <span class="modal-heart-bridge">💍</span>
             ${window.Art.renderCharaArt(pref, { className: "wedding-frame-art", svgSize: 74, mood: "love" })}
           </div>
@@ -3572,7 +3583,7 @@
                     <div class="album-thumb">
                       ${isWed ? `
                         <div class="album-wedding-pair">
-                          ${window.Avatar.renderPlayerAvatar(ph.partnerName || state.player.name, 48)}
+                          ${window.Avatar.renderPlayerAvatar(ph.partnerName || state.player.name, { className: "album-player-art" })}
                           ${window.Art.renderCharaArt(p, { svgSize: 48, mood: "love" })}
                         </div>
                       ` : `
@@ -3656,7 +3667,7 @@
                 <button type="button" class="zukan-tile ${cls}" data-id="${esc(p.id)}">
                   ${rec.married ? `
                     <div class="zukan-married-frame" title="結婚写真">
-                      ${window.Avatar.renderPlayerAvatar(rec.partnerName || state.player.name, 28)}
+                      ${window.Avatar.renderPlayerAvatar(rec.partnerName || state.player.name, { className: "zukan-player-art" })}
                       ${window.Art.renderCharaArt(p, { svgSize: 28, mood: "love" })}
                     </div>
                   ` : window.Art.renderCharaArt(p, { className: "zukan-tile-art", svgSize: 52, mood, silhouette: !rec.met })}
@@ -3741,7 +3752,7 @@
           <div class="wedding-frame" style="margin:6px auto 10px;">
             <div class="wedding-frame-banner">HAPPY WEDDING</div>
             <div class="wedding-frame-portraits">
-              ${window.Avatar.renderPlayerAvatar(ph.partnerName || state.player.name, 78)}
+              ${window.Avatar.renderPlayerAvatar(ph.partnerName || state.player.name, { className: "wedding-frame-art" })}
               <span class="modal-heart-bridge">💍</span>
               ${window.Art.renderCharaArt(pref, { className: "wedding-frame-art", svgSize: 78, mood: "love" })}
             </div>

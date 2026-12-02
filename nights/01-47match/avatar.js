@@ -115,27 +115,87 @@
     `;
   }
 
-  // プレイヤー自身のシンプルなリソグラフ丸アイコンSVG
-  function renderPlayerAvatar(name, size = 76) {
-    const initial = (name || "旅").trim().slice(0, 1) || "旅";
+  // プレイヤー自身のリソグラフ調アバターSVG（img/chara/*.webp と並んでも違和感のない絵柄）
+  // 点の目・コーラルのほっぺ＆輪郭・藍の髪・からしの服・版ずれ・紙色背景（#f3e7cb）
+  function renderPlayerAvatar(name, sizeOrOpts = 76) {
+    const opts = typeof sizeOrOpts === "object" && sizeOrOpts !== null
+      ? sizeOrOpts
+      : { size: Number(sizeOrOpts) || 76 };
+    const cls = opts.className || "";
+    const inlineSize = !cls && opts.size ? `style="width:${opts.size}px;height:${opts.size}px;border-radius:50%;border:2.5px solid var(--indigo);"` : "";
+    const altLabel = `${(name || "あなた").trim() || "あなた"}のアバター`;
+
     return `
-      <svg class="pref-avatar player-avatar" viewBox="0 0 120 124" width="${size}" height="${size}" aria-hidden="true" focusable="false">
-        <circle cx="62" cy="68" r="48" fill="#6f9f72" opacity="0.5"/>
-        <circle cx="60" cy="66" r="48" fill="#f6ecd9" stroke="#2f3e6b" stroke-width="3"/>
-        <path d="M22 94 A48 48 0 0 0 98 94 Z" fill="#ef6a55"/>
-        <polygon points="48,92 60,104 72,92" fill="#e3a83a"/>
-        <path d="M29 70 C29 45 43 37 60 37 C77 37 91 45 91 70 L92 84 L28 84 Z" fill="#2f3e6b"/>
-        <ellipse cx="60" cy="69" rx="28" ry="25" fill="#f6ecd9" stroke="#2f3e6b" stroke-width="1.6"/>
-        <path d="M33 59 Q50 54 63 48 Q75 56 87 59 L87 46 Q60 35 33 46 Z" fill="#2f3e6b"/>
-        <circle cx="38" cy="74" r="6.2" fill="#ef6a55" opacity="0.82"/>
-        <circle cx="82" cy="74" r="6.2" fill="#ef6a55" opacity="0.82"/>
-        <path d="M41 65 Q47 59 53 65" stroke="#2f3e6b" stroke-width="3.2" stroke-linecap="round" fill="none"/>
-        <path d="M67 65 Q73 59 79 65" stroke="#2f3e6b" stroke-width="3.2" stroke-linecap="round" fill="none"/>
-        <path d="M53 76 Q60 82 67 76" stroke="#2f3e6b" stroke-width="3" stroke-linecap="round" fill="none"/>
-        <circle cx="62" cy="24" r="16.5" fill="#e3a83a" opacity="0.55"/>
-        <circle cx="60" cy="22" r="16.5" fill="#ef6a55" stroke="#2f3e6b" stroke-width="2.6"/>
-        <text x="60" y="23" font-size="16" font-weight="900" fill="#f6ecd9" text-anchor="middle" dominant-baseline="central">${esc(initial)}</text>
-      </svg>
+      <div class="art-box art-chara art-player ${esc(cls)}" ${inlineSize} role="img" aria-label="${esc(altLabel)}">
+        <svg class="art-player-svg" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+          <!-- キャラ絵と同じ紙色背景 -->
+          <rect width="120" height="120" fill="#f3e7cb"/>
+          <g transform="translate(60, 118) scale(0.9) translate(-60, -118)">
+
+          <!-- 版ずれ層（1〜2pxずらした別色プレート） -->
+          <g transform="translate(2, 1.6)" opacity="0.24">
+            <path d="M27 65 C25 36 39 20 60 20 C82 20 95 35 93 65 C94 74 91 81 86 83 L34 83 C29 81 26 74 27 65 Z" fill="#6f9f72"/>
+            <path d="M18 116 C22 93 36 88 50 88 L70 88 C84 88 98 93 102 116 Z" fill="#ef6a55"/>
+          </g>
+
+          <!-- 藍の後ろ髪（わずかに左右非対称な素朴シルエット） -->
+          <path d="M26 65 C24 35 38 19 60 19 C83 19 96 34 94 64 C95 73 92 80 87 82 L33 82 C28 80 25 73 26 65 Z" fill="#2f3e6b"/>
+
+          <!-- からしの服（肩まで・水平カット） -->
+          <path d="M18 116 C22 93 36 88 50 88 L70 88 C84 88 98 93 102 116 Z" fill="#e3a83a"/>
+          <!-- 服の版ずれ影（左袖側） -->
+          <path d="M20 116 C24 96 36 90 48 89 L42 116 Z" fill="#ef6a55" opacity="0.16"/>
+          <!-- 袖のシンプルな区切り線 -->
+          <line x1="33" y1="103" x2="31" y2="116" stroke="#c96b45" stroke-width="2.2" stroke-linecap="round"/>
+          <line x1="87" y1="103" x2="89" y2="116" stroke="#c96b45" stroke-width="2.2" stroke-linecap="round"/>
+
+          <!-- 若草の襟＆コーラルの前立て（版ずれつき） -->
+          <g transform="translate(1.5, 1.2)" opacity="0.22">
+            <polygon points="45,87 60,101 51,105 39,93" fill="#2f3e6b"/>
+            <polygon points="75,87 60,101 69,105 81,93" fill="#2f3e6b"/>
+          </g>
+          <polygon points="45,87 60,100 50,104 39,92" fill="#6f9f72" stroke="#2f3e6b" stroke-width="1.4" stroke-linejoin="round"/>
+          <polygon points="75,87 60,100 70,104 81,92" fill="#6f9f72" stroke="#2f3e6b" stroke-width="1.4" stroke-linejoin="round"/>
+          <rect x="56.5" y="97" width="7" height="19" rx="1.5" fill="#ef6a55"/>
+          <circle cx="60" cy="105" r="1.5" fill="#2f3e6b"/>
+          <circle cx="60" cy="112" r="1.5" fill="#2f3e6b"/>
+
+          <!-- 顔・耳・首（紙色＋コーラルの輪郭線） -->
+          <circle cx="31.5" cy="62" r="6.8" fill="#f6ecd9" stroke="#ef6a55" stroke-width="2.6"/>
+          <circle cx="88.5" cy="62" r="6.8" fill="#f6ecd9" stroke="#ef6a55" stroke-width="2.6"/>
+          <path d="M51 81 L51 90 C54 94 66 94 69 90 L69 81 Z" fill="#f6ecd9" stroke="#ef6a55" stroke-width="2.6" stroke-linejoin="round"/>
+          <path d="M33 45 L33 61 C33 78 44 86 60 86 C76 86 87 78 87 61 L87 45 Z" fill="#f6ecd9" stroke="#ef6a55" stroke-width="2.6" stroke-linejoin="round"/>
+          <!-- 輪郭と首のつなぎ目を紙色で整える -->
+          <rect x="52.4" y="80" width="15.2" height="7" fill="#f6ecd9"/>
+
+          <!-- 藍の前髪（左右非対称の素朴な切り抜き感） -->
+          <path d="M30 49 C31 28 44 21 60 21 C76 21 89 28 90 49 L85 52 L82 43 L74 47 L67 41 L55 48 L48 42 L39 48 L35 53 Z" fill="#2f3e6b"/>
+          <!-- 頭のてっぺんの小さな寝ぐせ（素朴さ） -->
+          <path d="M57 21 Q61 13 66 19" fill="none" stroke="#2f3e6b" stroke-width="3" stroke-linecap="round"/>
+
+          <!-- コーラルのほっぺ（かすかな版ずれ） -->
+          <circle cx="42" cy="69" r="6.6" fill="#e3a83a" opacity="0.26"/>
+          <circle cx="81" cy="69" r="6.6" fill="#e3a83a" opacity="0.26"/>
+          <circle cx="40.5" cy="68" r="6.8" fill="#ef6a55"/>
+          <circle cx="79.5" cy="68" r="6.8" fill="#ef6a55"/>
+
+          <!-- 点の目・コーラルの小さな鼻・短い線の口 -->
+          <circle cx="48.5" cy="58" r="3.4" fill="#2f3e6b"/>
+          <circle cx="71.5" cy="58" r="3.4" fill="#2f3e6b"/>
+          <polygon points="58.7,60.5 61.3,60.5 62.6,66.2 57.4,66.2" fill="#ef6a55"/>
+          <path d="M53 73.5 Q60 78.2 67 73.5" fill="none" stroke="#2f3e6b" stroke-width="2.8" stroke-linecap="round"/>
+
+          <!-- リソグラフ風の微細な紙抜けドット（インクのかすれ感） -->
+          <circle cx="42" cy="31" r="1.0" fill="#f3e7cb" opacity="0.75"/>
+          <circle cx="73" cy="28" r="0.9" fill="#f3e7cb" opacity="0.7"/>
+          <circle cx="84" cy="40" r="0.8" fill="#f3e7cb" opacity="0.7"/>
+          <circle cx="34" cy="39" r="0.8" fill="#f3e7cb" opacity="0.65"/>
+          <circle cx="29" cy="107" r="1.0" fill="#f3e7cb" opacity="0.6"/>
+          <circle cx="84" cy="102" r="0.9" fill="#f3e7cb" opacity="0.6"/>
+          <circle cx="76" cy="111" r="0.8" fill="#f3e7cb" opacity="0.55"/>
+          </g>
+        </svg>
+      </div>
     `;
   }
 
