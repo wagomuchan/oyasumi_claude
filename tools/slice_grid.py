@@ -31,6 +31,32 @@ def split(profile, n, length):
         cuts.append(best if best is not None else target)
     return [0] + cuts + [length]
 
+def main_run(prof, gap=10):
+    """いちばんインクの多いかたまり（すき間 gap 未満はつなげる）の範囲を返す。
+    となりのマスからはみ出した細い線を落とすため。"""
+    runs, start, last, total = [], None, None, 0
+    for i, v in enumerate(prof):
+        if v:
+            if start is None or i - last > gap:
+                if start is not None:
+                    runs.append((total, start, last))
+                start, total = i, 0
+            last = i
+            total += v
+    if start is not None:
+        runs.append((total, start, last))
+    if not runs:
+        return 0, len(prof) - 1
+    _, a, b = max(runs)
+    return a, b
+
+def main_box(cp, cw, ch):
+    cols = [sum(is_ink(cp[x, y]) for y in range(0, ch, 2)) for x in range(cw)]
+    x0, x1 = main_run(cols)
+    rows_ = [sum(is_ink(cp[x, y]) for x in range(x0, x1 + 1, 2)) for y in range(ch)]
+    y0, y1 = main_run(rows_)
+    return (x0, y0, x1 + 2, y1 + 2)
+
 row_prof = [sum(is_ink(px[x, y]) for x in range(0, W, 2)) for y in range(H)]
 ys = split(row_prof, rows, H)
 i = 0
@@ -45,11 +71,7 @@ for r in range(rows):
         # 中身の範囲に詰めてから、正方形に余白をつける
         cp = cell.load()
         cw, ch = cell.size
-        pts = [(x, y) for x in range(0, cw, 2) for y in range(0, ch, 2) if is_ink(cp[x, y])]
-        if pts:
-            bx0 = min(p[0] for p in pts); bx1 = max(p[0] for p in pts)
-            by0 = min(p[1] for p in pts); by1 = max(p[1] for p in pts)
-            cell = cell.crop((bx0, by0, bx1 + 2, by1 + 2))
+        cell = cell.crop(main_box(cp, cw, ch))
         side = int(max(cell.size) * 1.12)
         sq = Image.new("RGB", (side, side), bg)
         sq.paste(cell, ((side - cell.size[0]) // 2, (side - cell.size[1]) // 2))
