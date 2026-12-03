@@ -1,11 +1,18 @@
 """3×3（など）に並べて描いた絵を、1つずつ切り分けて WebP にする。
-使い方: python3 tools/slice_grid.py 入力.png 行数 列数 出力サイズ 出力1.webp 出力2.webp ...
+使い方: python3 tools/slice_grid.py 入力.png 行数 列数 出力サイズ(512 か 960x540) 出力1.webp 出力2.webp ...
 すき間（背景だけの帯）を探して切るので、多少ずれて並んでいても大丈夫。
 出力は背景色で正方形に余白をつけて縮小する。"""
 import sys
-from PIL import Image
+from PIL import Image, ImageOps
 
-src, rows, cols, size = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+src, rows, cols = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+# 出力サイズ：512 なら正方形（余白つき）、960x540 なら横長（はみ出しを切り落とす）
+size = sys.argv[4]
+wide = "x" in size
+if wide:
+    ow, oh = (int(v) for v in size.split("x"))
+else:
+    size = int(size)
 outs = sys.argv[5:]
 img = Image.open(src).convert("RGB")
 W, H = img.size
@@ -72,6 +79,10 @@ for r in range(rows):
         cp = cell.load()
         cw, ch = cell.size
         cell = cell.crop(main_box(cp, cw, ch))
+        if wide:
+            ImageOps.fit(cell, (ow, oh), Image.LANCZOS).save(outs[i], "WEBP", quality=80, method=6)
+            i += 1
+            continue
         side = int(max(cell.size) * 1.12)
         sq = Image.new("RGB", (side, side), bg)
         sq.paste(cell, ((side - cell.size[0]) // 2, (side - cell.size[1]) // 2))
