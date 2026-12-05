@@ -71,6 +71,7 @@
   let totalMoveDist = 0;
   let idleTimer = 0;
   let invincibleTimer = 0;
+  let hintTimer = 0;
   let hintAlpha = 1.0;
   let chime50Played = false;
   let finalTriggered = false;
@@ -132,18 +133,27 @@
   let overStampTimer = 0;
   let overBlackout = 0;
 
-  // クリア演出状態
+  // クリア演出状態（約7.3秒・a〜fの6段構成）
   let clearTimer = 0;
   let trainX = 0;
   let trainStarted = false;
+  let trainPeekP = 0;
+  let trainThrowP = 0;
+  let trainSpeedAlpha = 0.4;
   let ossanGone = false;
   let towelOnBench = false;
   let finalKiss = null;
   let finalKissSpawned = false;
   let finalKissWhooshed = false;
+  let hyuAge = -1;
+  let chuAge = -1;
   let finalKissHitPlayed = false;
+  let attendantPeek = 0;
+  let dokiP = 0;
   let tunkuShown = false;
   let tunkuSoundPlayed = false;
+  let loveAlpha = 0;
+  let clearHudAlpha = 1;
 
   // 結果画面データ
   let resultData = null;
@@ -233,6 +243,17 @@
     return viewW > viewH * 1.05;
   }
 
+  function isMobileInput() {
+    if (window.matchMedia) {
+      if (window.matchMedia('(pointer: coarse)').matches) return true;
+      if (window.matchMedia('(any-pointer: fine)').matches && viewW >= 600) return false;
+    }
+    if ('ontouchstart' in window || (navigator.maxTouchPoints && navigator.maxTouchPoints > 0)) {
+      return true;
+    }
+    return viewW < 600 && viewW < viewH;
+  }
+
   function getTitleCamX() {
     return isLandscapeTitle() ? -1.65 : 0;
   }
@@ -320,6 +341,7 @@
     totalMoveDist = 0;
     idleTimer = 0;
     invincibleTimer = 0;
+    hintTimer = elapsed > 1 ? 99 : 0;
     hintAlpha = elapsed > 1 ? 0 : 1.0;
     chime50Played = elapsed >= 50;
     finalTriggered = false;
@@ -401,16 +423,26 @@
     ossan.rollAngle = 0;
 
     clearTimer = 0;
-    trainX = viewW + 60;
+    const m = D.getTailWindowRect(viewW, viewH, 0);
+    trainX = -m.totalLen - 60;
     trainStarted = false;
+    trainPeekP = 0;
+    trainThrowP = 0;
+    trainSpeedAlpha = 0.4;
     ossanGone = false;
     towelOnBench = false;
     finalKiss = null;
     finalKissSpawned = false;
     finalKissWhooshed = false;
+    hyuAge = -1;
+    chuAge = -1;
     finalKissHitPlayed = false;
+    attendantPeek = 0;
+    dokiP = 0;
     tunkuShown = false;
     tunkuSoundPlayed = false;
+    loveAlpha = 0;
+    clearHudAlpha = 1;
 
     tickerText = '電車がまいります　電車がまいります';
     S.playChime();
@@ -940,10 +972,19 @@
       idleTimer += dt;
     } else {
       idleTimer = 0;
-      hintAlpha = Math.max(0, hintAlpha - dt * 2.2);
     }
-    if (elapsed > 3.5) {
-      hintAlpha = Math.max(0, hintAlpha - dt * 0.9);
+
+    // 操作ヒント：プレイ開始から3秒間表示し、2.3〜3.0秒でふわっと消す
+    if (hintTimer < 4.0) {
+      hintTimer += dt;
+      if (hintTimer <= 2.3) {
+        hintAlpha = Math.min(1, hintTimer / 0.18);
+      } else if (hintTimer < 3.0) {
+        const f = (hintTimer - 2.3) / 0.7;
+        hintAlpha = (1 - f) * (1 - f);
+      } else {
+        hintAlpha = 0;
+      }
     }
 
     // カメラ追従（少し遅れてなめらか）＋首かしげ傾き（最大±4°）
@@ -1275,7 +1316,13 @@
     }
   }
 
-  // 逃げ切り演出：電車通過 → タオルだけ残る → 最後の1発が後ろの誰かに命中 → 「……トゥンク」
+  // 逃げ切り演出（約7.3秒）：
+  // a. 電車が右へ去り、最後尾が右端に見えている状態で窓からおっさんの手と唇がのぞく
+  // b. その窓から最後の投げキッスが1発、ひょろひょろ飛んできてカメラへ向かって大きくなる
+  // c. 顔のすぐ横を画面いっぱいの大きさで左下へ抜ける（「ひゅっ」）
+  // d. 0.5秒後、背後で「ちゅっ」。左下端から駅員の帽子のつばと赤くなった頬の一部がにゅっとのぞく
+  // e. 駅員の頬のそばに「……トゥンク」の吹き出しと墨のドキドキ効果線
+  // f. 画面中央に明朝で大きく「恋が、始まった。」をゆっくり出し、1.5秒置いて結果画面へ
   function updateClear(dt) {
     clearTimer += dt;
 
@@ -1284,84 +1331,157 @@
     camY += (0 - camY) * Math.min(1, dt * 4);
     camTilt += (0 - camTilt) * Math.min(1, dt * 4);
 
-    // 電光掲示板のスクロールも継続
+    // 電光掲示板のスクロール（電車通過後にHUDをふわっと消してオチの視界を広くする）
     tickerOffset += dt * 78;
     const estWidth = tickerText.length * 16 + viewW + 40;
     if (tickerOffset > estWidth) tickerOffset = 0;
+    if (clearTimer > 1.35) {
+      clearHudAlpha = clamp(1 - (clearTimer - 1.35) / 0.45, 0, 1);
+    }
 
-    // 0.45s〜3.35s: 電車が横切る
-    if (clearTimer >= 0.45 && !trainStarted) {
+    // a. 0.10s〜2.80s: 電車が左から右へ去っていく
+    const m0 = D.getTailWindowRect(viewW, viewH, 0);
+    const startTrainX = -m0.totalLen - 40;
+    const holdTrainX = viewW - m0.peekShowW;
+    const driftTrainX = holdTrainX + 24;
+    const exitTrainX = viewW + 120;
+
+    if (clearTimer >= 0.10 && !trainStarted) {
       trainStarted = true;
-      S.playTrainPass(2.9);
+      S.playTrainPass(2.55);
     }
     if (trainStarted) {
-      const carW = Math.max(viewW * 0.82, 420);
-      const totalSpan = viewW + carW * 3 + 180;
-      const p = clamp((clearTimer - 0.45) / 2.9, 0, 1);
-      trainX = (viewW + 60) - totalSpan * p;
+      if (clearTimer < 1.40) {
+        // 画面を横切りながら右端へ減速
+        const u = clamp((clearTimer - 0.10) / 1.30, 0, 1);
+        const ease = 1 - Math.pow(1 - u, 2.0);
+        trainX = startTrainX + (holdTrainX - startTrainX) * ease;
+        trainSpeedAlpha = 0.42 * (1 - u * 0.85);
+      } else if (clearTimer < 2.15) {
+        // 最後尾が画面右端に見えている状態（ゆっくり右へ漂いながらおっさんがのぞく）
+        const u = clamp((clearTimer - 1.40) / 0.75, 0, 1);
+        trainX = holdTrainX + (driftTrainX - holdTrainX) * u;
+        trainSpeedAlpha = 0;
+      } else {
+        // 投げ終わったらそのまま右へ去っていく
+        const u = clamp((clearTimer - 2.15) / 0.65, 0, 1);
+        const ease = u * u;
+        trainX = driftTrainX + (exitTrainX - driftTrainX) * ease;
+        trainSpeedAlpha = 0.25 * u;
+      }
 
-      // 電車がおっさんを隠したら消えてベンチにタオルだけ残る
-      if (p > 0.34 && !ossanGone) {
+      // 電車が画面中央のおっさんを完全に隠したタイミングでおっさんが消え、ベンチにタオルだけ残る
+      if (!ossanGone && trainX + m0.totalLen > viewW * 0.68 && trainX < viewW * 0.35) {
         ossanGone = true;
         towelOnBench = true;
       }
+
+      // 最後尾の窓からおっさんの手と唇がのぞく（1.35s〜2.80s）
+      if (clearTimer >= 1.35) {
+        trainPeekP = clamp((clearTimer - 1.35) / 0.30, 0, 1);
+      }
+      if (clearTimer >= 1.95) {
+        trainThrowP = clamp((clearTimer - 1.95) / 0.28, 0, 1);
+      }
     }
 
-    // 4.35s: 遠ざかる電車の窓から最後の投げキッスが1発ひょろひょろ飛んでくる
-    if (clearTimer >= 4.35 && !finalKissSpawned) {
+    // b. 1.95s: 最後尾の窓から最後の投げキッスが1発、ひょろひょろ飛んでくる
+    if (clearTimer >= 1.95 && !finalKissSpawned) {
       finalKissSpawned = true;
-      const edgeWorldX = (viewW * 0.5) / (F / 9.2);
-      const startX = -(edgeWorldX + 0.35);
+      const win = D.getTailWindowRect(viewW, viewH, trainX);
+      S.playKissThrow(0.92);
       finalKiss = {
         id: nextEntityId++,
         type: 'straight',
-        startX: startX,
-        targetX: 1.05,
-        x: startX,
-        y: OSSAN_BASE_Y,
-        z: 9.2,
+        sx: win.lipX,
+        sy: win.lipY,
+        screenX: win.lipX,
+        screenY: win.lipY,
+        radius: Math.max(18, Math.min(28, win.w * 0.26)),
         age: 0,
-        tilt: 0.12,
+        dur: 1.50,
+        tilt: 0.1,
         rot: 0
       };
     }
 
+    // b〜c. ひょろひょろ上下に揺れながら大きく迫り、顔のすぐ横を画面いっぱいの大きさで左下へ抜ける
     if (finalKiss) {
       finalKiss.age += dt;
-      const p = finalKiss.age / 1.75;
-      finalKiss.z = Math.max(0.28, 9.2 * (1 - p) + 0.28 * p);
-      // ひょろひょろ揺れながら自分の横（右側）を通り抜けて画面外（後ろ）へ
-      const extraOut = p > 0.78 ? (p - 0.78) * 4.5 : 0;
-      finalKiss.x = finalKiss.startX + (finalKiss.targetX - finalKiss.startX) * p + extraOut + Math.sin(finalKiss.age * 7.5) * 0.22;
-      finalKiss.y = OSSAN_BASE_Y + Math.sin(finalKiss.age * 5.2) * 0.18 + p * 0.22;
-      finalKiss.tilt = Math.sin(finalKiss.age * 8) * 0.32;
+      const u = clamp(finalKiss.age / finalKiss.dur, 0, 1);
+      const maxR = Math.max(viewW, viewH) * 0.44;
+      const startR = 22;
 
-      if (finalKiss.z < 0.75 && !finalKissWhooshed) {
-        finalKissWhooshed = true;
-        S.playWhoosh(0.8);
+      if (u < 0.70) {
+        const p1 = u / 0.70;
+        const midX = viewW * 0.30;
+        const midY = viewH * 0.52;
+        const wobbleFade = 1 - clamp((u - 0.54) / 0.16, 0, 1);
+        const ampY = Math.min(viewH * 0.085, 56) * (0.45 + 0.55 * p1) * wobbleFade;
+        const ampX = Math.min(viewW * 0.032, 18) * wobbleFade;
+        finalKiss.screenX = finalKiss.sx + (midX - finalKiss.sx) * (p1 * 0.65 + p1 * p1 * 0.35) + Math.cos(finalKiss.age * 4.4) * ampX;
+        finalKiss.screenY = finalKiss.sy + (midY - finalKiss.sy) * p1 + Math.sin(finalKiss.age * 7.2) * ampY;
+        // カメラへ近づくにつれ 1/z っぽく大きくなる
+        const zFake = 7.8 * (1 - p1) + 1.10 * p1;
+        finalKiss.radius = startR + (Math.min(viewW, viewH) * 0.40 - startR) * clamp((1 / zFake - 1 / 7.8) / (1 / 1.10 - 1 / 7.8), 0, 1);
+        finalKiss.tilt = Math.sin(finalKiss.age * 6.8) * 0.28;
+      } else {
+        // c. 顔のすぐ横をかすめて画面いっぱいの大きさで左下へ抜ける
+        const p2 = (u - 0.70) / 0.30;
+        const ease = p2 * p2;
+        const midX = viewW * 0.30;
+        const midY = viewH * 0.52;
+        const rMid = Math.min(viewW, viewH) * 0.40;
+        finalKiss.radius = rMid + (maxR - rMid) * p2;
+        finalKiss.screenX = midX + (-maxR * 1.45 - midX) * ease;
+        finalKiss.screenY = midY + (viewH + maxR * 0.52 - midY) * ease;
+        finalKiss.tilt = -0.35 * p2;
       }
-      if (p >= 0.96) {
+
+      if (u >= 0.70 && !finalKissWhooshed) {
+        finalKissWhooshed = true;
+        hyuAge = 0;
+        S.playWhoosh(-0.78);
+      }
+      if (u >= 1) {
         finalKiss = null;
       }
     }
 
-    // 6.25s: 画面の外（後ろ）の誰かに当たる「ちゅっ」
-    if (clearTimer >= 6.25 && !finalKissHitPlayed) {
+    if (hyuAge >= 0) hyuAge += dt;
+    if (chuAge >= 0) chuAge += dt;
+
+    // d. 0.5秒後（3.45s + 0.50s = 3.95s）: 背後で「ちゅっ」
+    if (clearTimer >= 3.95 && !finalKissHitPlayed) {
       finalKissHitPlayed = true;
-      S.playHit(0.82);
+      chuAge = 0;
+      S.playHit(-0.72);
     }
 
-    // 6.75s: 画面の外から「……トゥンク」の吹き出し
-    if (clearTimer >= 6.75 && !tunkuShown) {
-      tunkuShown = true;
-      if (!tunkuSoundPlayed) {
-        tunkuSoundPlayed = true;
-        S.playTunku();
+    // d. 4.00s〜4.45s: 左下の端から駅員の帽子のつばと赤くなった頬の一部がにゅっとのぞく
+    if (clearTimer >= 4.00) {
+      attendantPeek = clamp((clearTimer - 4.00) / 0.45, 0, 1);
+    }
+
+    // e. 4.55s: 駅員の頬のそばに「……トゥンク」の吹き出しとドキドキの効果線（墨の短い線）
+    if (clearTimer >= 4.55) {
+      if (!tunkuShown) {
+        tunkuShown = true;
+        if (!tunkuSoundPlayed) {
+          tunkuSoundPlayed = true;
+          S.playTunku();
+        }
       }
+      dokiP = clamp((clearTimer - 4.55) / 0.35, 0, 1);
     }
 
-    // 9.3s で自動的に診断書へ（7.4s以降はタップで先送り可）
-    if (clearTimer >= 9.3) {
+    // f. 5.25s〜5.80s: 画面中央に明朝で大きく「恋が、始まった。」をゆっくり出す
+    if (clearTimer >= 5.25) {
+      loveAlpha = clamp((clearTimer - 5.25) / 0.55, 0, 1);
+    }
+
+    // f. 1.5秒置いて（5.80s + 1.50s = 7.30s）結果画面へ
+    if (clearTimer >= 7.30) {
       enterResultScene();
     }
   }
@@ -1391,9 +1511,10 @@
     ctx.rotate(camTilt);
     ctx.translate(-viewW * 0.5, -viewH * 0.5);
 
-    // 背景：向かいのホーム＆手前の線路
+    // 背景：向かいのホーム＆手前の線路（縦長タイトル画面のみ駅名標を非表示）
     D.drawBackground(ctx, viewW, viewH, camX, camY, F, boil, {
-      towelOnBench: towelOnBench
+      towelOnBench: towelOnBench,
+      hideStationSign: scene === 'title' && !isLandscapeTitle()
     });
 
     // おっさん（クリアで電車に隠れて去った後と、結果画面は薄く／非表示）
@@ -1429,15 +1550,14 @@
       }
     }
 
-    // クリア演出の電車＆最後の1発
-    if (scene === 'clear') {
-      if (trainStarted && clearTimer < 3.6) {
-        D.drawTrain(ctx, viewW, viewH, trainX, boil);
-      }
-      if (finalKiss) {
-        const fp = project(finalKiss.x, finalKiss.y, finalKiss.z);
-        D.drawFlyingKiss(ctx, fp.x, fp.y, fp.scale * 0.23, boil, finalKiss);
-      }
+    // クリア演出の電車（左から右へ去る・最後尾の窓からおっさんの手と唇）
+    if (scene === 'clear' && trainStarted && clearTimer < 2.95) {
+      D.drawTrain(ctx, viewW, viewH, trainX, boil, {
+        peekP: trainPeekP,
+        throwP: trainThrowP,
+        speedAlpha: trainSpeedAlpha,
+        time: globalTime
+      });
     }
 
     ctx.restore(); // ワールド回転・シェイク解除
@@ -1479,23 +1599,34 @@
       }
     }
 
-    // 5. クリア演出の「……トゥンク」吹き出し（画面の外から・右端で切れないようクランプ）
-    if (scene === 'clear' && tunkuShown) {
-      const bx = viewW - Math.min(148, viewW * 0.36);
-      const by = viewH * 0.68;
-      const b = D.drawSpeechBubble(ctx, bx, by, '……トゥンク', boil, {
-        fontSize: 22,
-        color: D.COL.LIP,
-        tailRight: true,
-        clampW: viewW,
-        clampH: viewH,
-        edgeMargin: 14,
-        rightEdgeMargin: 32,
-        id: 870
-      });
-      // 画面端の小さな鼓動線
-      D.wobbleLine(ctx, b.x + b.rx + 4, b.y - 20, b.x + b.rx + 18, b.y - 30, { boil: boil, id: 878, width: 2.0, color: D.COL.LIP });
-      D.wobbleLine(ctx, b.x + b.rx + 8, b.y - 4, b.x + b.rx + 24, b.y - 6, { boil: boil, id: 879, width: 2.0, color: D.COL.LIP });
+    // 5. クリア演出の前面レイヤー（最後の1発・「ひゅっ」・「ちゅっ」・駅員のぞき・トゥンク・「恋が、始まった。」）
+    if (scene === 'clear') {
+      if (finalKiss) {
+        D.drawFlyingKiss(ctx, finalKiss.screenX, finalKiss.screenY, finalKiss.radius, boil, finalKiss);
+      }
+      if (hyuAge >= 0 && hyuAge < 0.72) {
+        D.drawClearOnomatopoeia(ctx, viewW * 0.22, viewH * 0.56, 'ひゅっ', hyuAge, 0.72, boil, {
+          fontSize: 28, color: D.COL.INK, rot: -0.18, swoosh: true, driftX: -24, driftY: 16, id: 862
+        });
+      }
+      if (chuAge >= 0 && chuAge < 0.85) {
+        D.drawClearOnomatopoeia(
+          ctx,
+          Math.min(126, viewW * 0.26),
+          viewH - Math.min(205, viewH * 0.27),
+          'ちゅっ',
+          chuAge,
+          0.85,
+          boil,
+          { fontSize: 30, color: D.COL.LIP, rot: -0.12, burst: true, driftX: 6, driftY: -12, id: 866 }
+        );
+      }
+      if (attendantPeek > 0.01) {
+        D.drawStationAttendantPeek(ctx, viewW, viewH, attendantPeek, dokiP, boil, globalTime);
+      }
+      if (loveAlpha > 0.01) {
+        D.drawLoveBanner(ctx, viewW, viewH, loveAlpha, boil);
+      }
     }
 
     // 6. ゲームオーバー暗転
@@ -1525,6 +1656,8 @@
         hits: hits,
         invincible: scene === 'play' ? invincibleTimer : 0,
         hintAlpha: scene === 'play' ? hintAlpha : 0,
+        isMobile: isMobileInput(),
+        hudAlpha: scene === 'clear' ? clearHudAlpha : 1,
         tickerText: tickerText,
         tickerOffset: tickerOffset,
         urgentAnnounce: elapsed >= 50 || scene === 'clear',
@@ -1601,7 +1734,7 @@
       return;
     }
 
-    if (scene === 'clear' && clearTimer >= 7.4) {
+    if (scene === 'clear' && clearTimer >= 6.2) {
       enterResultScene();
       return;
     }
@@ -1679,7 +1812,7 @@
       } else if (scene === 'result') {
         e.preventDefault();
         startGame(0);
-      } else if (scene === 'clear' && clearTimer >= 7.4) {
+      } else if (scene === 'clear' && clearTimer >= 6.2) {
         e.preventDefault();
         enterResultScene();
       }
@@ -1735,6 +1868,7 @@
       hits = sampleHits;
       clearedRun = sampleHits < 3;
       totalMoveDist = 16.5;
+      if (params.get('newbest') === '1') isNewBest = true;
       if (sampleHits === 0) hitParts = [];
       else if (sampleHits === 1) hitParts = ['右頬'];
       else if (sampleHits === 2) hitParts = ['左頬', 'くちびる（重症）'];
