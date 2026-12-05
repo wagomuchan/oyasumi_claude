@@ -4,6 +4,7 @@
 
   const D = window.YDraw;
   const S = window.YSound;
+  const A = window.YAteru;
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -32,10 +33,13 @@
   let paperCanvas = null;
 
   // 全体状態
+  let mode = 'yokero'; // 'yokero' | 'ateru'
   let scene = 'title'; // 'title' | 'play' | 'over' | 'clear' | 'result'
   let globalTime = 0;
   let lastFrameTs = 0;
   let bestTime = loadBestTime();
+  let ateruUnlocked = A ? A.isUnlocked() : false;
+  let unlockAnimTimer = -1; // >=0 でタイトルの解放スタンプ演出を再生
 
   // 一人称プレイヤー＆カメラ
   let px = 0;
@@ -162,7 +166,10 @@
   let uiRects = {
     muteBtn: { x: 0, y: 0, w: 42, h: 42 },
     backLink: { x: 10, y: 12, w: 132, h: 34 },
+    titleLink: { x: 10, y: 14, w: 112, h: 34 },
+    titleCx: 0,
     startBtn: { x: 0, y: 0, w: 220, h: 64 },
+    ateruBtn: { x: 0, y: 0, w: 220, h: 64 },
     retryBtn: { x: 0, y: 0, w: 180, h: 52 },
     homeBtn: { x: 0, y: 0, w: 140, h: 52 }
   };
@@ -289,25 +296,46 @@
   function updateUIRects() {
     uiRects.muteBtn = { x: viewW - 54, y: 12, w: 42, h: 42 };
     uiRects.backLink = { x: 10, y: 14, w: 128, h: 34 };
+    uiRects.titleLink = { x: 10, y: 14, w: 112, h: 34 };
 
     if (isLandscapeTitle()) {
       const leftCx = viewW * 0.27;
-      const startW = Math.min(230, viewW * 0.28);
-      const startH = 62;
+      uiRects.titleCx = leftCx;
+      const gap = 14;
+      const btnW = Math.min(176, viewW * 0.175);
+      const btnH = 58;
+      const totalW = btnW * 2 + gap;
+      const btnY = Math.min(viewH - 96, Math.max(viewH * 0.77, 556));
       uiRects.startBtn = {
-        x: leftCx - startW * 0.5,
-        y: Math.min(viewH - 86, Math.max(viewH * 0.77, 560)),
-        w: startW,
-        h: startH
+        x: leftCx - totalW * 0.5,
+        y: btnY,
+        w: btnW,
+        h: btnH
+      };
+      uiRects.ateruBtn = {
+        x: leftCx + gap * 0.5,
+        y: btnY,
+        w: btnW,
+        h: btnH
       };
     } else {
-      const startW = Math.min(230, viewW * 0.62);
-      const startH = 62;
+      uiRects.titleCx = viewW * 0.5;
+      const btnW = Math.min(230, viewW * 0.62);
+      const btnH = 54;
+      const gap = 12;
+      const ateruY = Math.min(viewH - 84, viewH * 0.875);
+      const startY = ateruY - btnH - gap;
       uiRects.startBtn = {
-        x: viewW * 0.5 - startW * 0.5,
-        y: Math.min(viewH - 86, viewH * 0.85),
-        w: startW,
-        h: startH
+        x: viewW * 0.5 - btnW * 0.5,
+        y: startY,
+        w: btnW,
+        h: btnH
+      };
+      uiRects.ateruBtn = {
+        x: viewW * 0.5 - btnW * 0.5,
+        y: ateruY,
+        w: btnW,
+        h: btnH
       };
     }
 
@@ -389,11 +417,50 @@
   }
 
   function startGame(startT) {
+    mode = 'yokero';
     S.unlock();
     S.startAmbient();
     S.playStamp();
     resetPlayState(startT || 0);
     scene = 'play';
+  }
+
+  function startAteru(startT) {
+    if (!A) return;
+    stopOssanHum();
+    mode = 'ateru';
+    A.start(startT || 0);
+  }
+
+  function returnToTitle() {
+    stopOssanHum();
+    mode = 'yokero';
+    scene = 'title';
+    camX = getTitleCamX();
+    camY = 0;
+    camTilt = 0;
+    ossanGone = false;
+    towelOnBench = false;
+    ossan.x = 0;
+    ossan.y = OSSAN_BASE_Y;
+    ossan.z = 10;
+    ossan.pose = 'idle';
+    ossan.puckered = false;
+    ossan.bubbleText = '';
+    ossan.rollAngle = 0;
+    kissMarks = [];
+    projectiles = [];
+
+    if (A) {
+      ateruUnlocked = A.isUnlocked();
+      if (ateruUnlocked && !A.hasSeenUnlockAnim()) {
+        unlockAnimTimer = 0;
+        A.markUnlockAnimSeen();
+        S.playStamp();
+        shakeTime = 0.25;
+        shakeMag = 10;
+      }
+    }
   }
 
   function enterGameOver() {
@@ -412,6 +479,10 @@
     clearedRun = true;
     elapsed = GOAL_TIME;
     saveBestTime(GOAL_TIME);
+    if (A) {
+      A.setUnlocked();
+      ateruUnlocked = true;
+    }
 
     projectiles = [];
     ossan.pose = 'idle';
@@ -530,7 +601,8 @@
       intensityStr: intensityStr,
       remark: remark,
       stampText: stampText,
-      isNewBest: isNewBest
+      isNewBest: isNewBest,
+      ateruUnlockedNote: clearedRun
     };
   }
 
@@ -877,6 +949,11 @@
   function update(dt) {
     globalTime += dt;
 
+    if (mode === 'ateru' && A) {
+      A.update(dt);
+      return;
+    }
+
     // 共通まばたき
     ossan.blinkTimer -= dt;
     if (ossan.blinkTimer <= 0) {
@@ -901,6 +978,12 @@
   }
 
   function updateTitle(dt) {
+    if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+    if (unlockAnimTimer >= 0) {
+      unlockAnimTimer += dt;
+      if (unlockAnimTimer > 4.2) unlockAnimTimer = -1;
+    }
+
     // PC横長では右におっさん、スマホ縦では中央へゆっくりカメラを戻す
     const targetCamX = getTitleCamX();
     camX += (targetCamX - camX) * Math.min(1, dt * 6);
@@ -1490,6 +1573,14 @@
   // 描画メイン
   // =========================================================================
   function render() {
+    if (mode === 'ateru' && A) {
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      A.render(ctx, globalTime, paperCanvas);
+      ctx.restore();
+      return;
+    }
+
     const boil = D.getBoilFrame(globalTime);
 
     ctx.save();
@@ -1641,9 +1732,24 @@
     // 7. シーン別UI
     if (scene === 'title') {
       const bestText = bestTime > 0 ? ('自己ベスト ' + formatTimeDecimal(bestTime)) : '';
+      const ateruBest = A ? A.getBestWinTime() : 0;
+      const ateruBestText = ateruBest > 0 ? ('最速 ' + A.formatTimeDecimal(ateruBest)) : '';
+      const unlockAnimP = unlockAnimTimer >= 0 ? clamp(unlockAnimTimer / 0.45, 0, 1) : 1;
+      let unlockBannerAlpha = 0;
+      if (unlockAnimTimer >= 0.15) {
+        if (unlockAnimTimer < 0.55) unlockBannerAlpha = (unlockAnimTimer - 0.15) / 0.40;
+        else if (unlockAnimTimer < 3.1) unlockBannerAlpha = 1;
+        else unlockBannerAlpha = clamp(1 - (unlockAnimTimer - 3.1) / 0.7, 0, 1);
+      }
       const headTopY = ossanProj ? (ossanProj.y - ossanProj.scale * 1.12) : viewH * 0.30;
       D.drawTitleUI(ctx, viewW, viewH, boil, {
+        titleCx: uiRects.titleCx,
         startBtn: uiRects.startBtn,
+        ateruBtn: uiRects.ateruBtn,
+        ateruUnlocked: ateruUnlocked,
+        ateruBestText: ateruBestText,
+        unlockAnimP: unlockAnimP,
+        unlockBannerAlpha: unlockBannerAlpha,
         backLink: uiRects.backLink,
         muteBtn: uiRects.muteBtn,
         muted: S.isMuted(),
@@ -1667,6 +1773,7 @@
       });
     } else if (scene === 'result' && resultData) {
       D.drawResultCert(ctx, viewW, viewH, boil, resultData, {
+        titleLink: uiRects.titleLink,
         retryBtn: uiRects.retryBtn,
         homeBtn: uiRects.homeBtn,
         muteBtn: uiRects.muteBtn,
@@ -1700,6 +1807,14 @@
       return;
     }
 
+    if (mode === 'ateru' && A) {
+      if (A.getScene() === 'ateru-play' && canvas.setPointerCapture) {
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      A.onPointerDown(pos, e.pointerId);
+      return;
+    }
+
     if (scene === 'title') {
       if (hitRect(uiRects.backLink, pos.x, pos.y)) {
         window.location.href = '../../';
@@ -1707,6 +1822,10 @@
       }
       if (hitRect(uiRects.startBtn, pos.x, pos.y)) {
         startGame(0);
+        return;
+      }
+      if (ateruUnlocked && hitRect(uiRects.ateruBtn, pos.x, pos.y)) {
+        startAteru(0);
         return;
       }
       // タイトル画面：おっさん長押し判定開始
@@ -1740,6 +1859,11 @@
     }
 
     if (scene === 'result') {
+      if (hitRect(uiRects.titleLink, pos.x, pos.y)) {
+        S.playStamp();
+        returnToTitle();
+        return;
+      }
       if (hitRect(uiRects.retryBtn, pos.x, pos.y)) {
         startGame(0);
         return;
@@ -1752,6 +1876,12 @@
   }, { passive: false });
 
   canvas.addEventListener('pointermove', function (e) {
+    if (mode === 'ateru' && A) {
+      e.preventDefault();
+      A.onPointerMove(getCanvasPos(e), e.pointerId);
+      return;
+    }
+
     if (scene === 'title' && pressingOssan) {
       const pos = getCanvasPos(e);
       if (Math.hypot(pos.x - downX, pos.y - downY) > 28) {
@@ -1786,6 +1916,10 @@
   }, { passive: false });
 
   function endPointer(e) {
+    if (mode === 'ateru' && A) {
+      A.onPointerUp(e.pointerId);
+      return;
+    }
     pressingOssan = false;
     if (dragPointerId === null || e.pointerId === dragPointerId) {
       dragActive = false;
@@ -1803,6 +1937,10 @@
     if (e.code === 'KeyM') {
       S.unlock();
       S.toggleMute();
+      return;
+    }
+    if (mode === 'ateru' && A) {
+      A.onKeyDown(e);
       return;
     }
     if (e.code === 'Space' || e.code === 'Enter') {
@@ -1824,17 +1962,50 @@
 
   window.addEventListener('keyup', function (e) {
     keys[e.code] = false;
+    if (mode === 'ateru' && A) {
+      A.onKeyUp(e);
+    }
   });
 
   window.addEventListener('resize', resize);
 
   // =========================================================================
-  // 開発用URLパラメータ（?t=50 / ?scene=clear / ?scene=over / ?scene=result）
+  // 開発用URLパラメータ（?t=50 / ?scene=clear|over|result|ateru-win|ateru-lose|ateru-result / ?mode=ateru / ?unlock=1）
   // =========================================================================
   function applyDevParams() {
     const params = new URLSearchParams(window.location.search);
     const sc = params.get('scene');
     const tParam = params.get('t');
+    const modeParam = params.get('mode');
+    const unlockParam = params.get('unlock');
+
+    if (unlockParam === '1') {
+      ateruUnlocked = true;
+      if (A) {
+        A.setUnlocked();
+        A.markUnlockAnimSeen();
+      }
+    } else if (unlockParam === 'anim') {
+      ateruUnlocked = true;
+      unlockAnimTimer = 0;
+      if (A) {
+        A.setUnlocked();
+        A.markUnlockAnimSeen();
+      }
+    }
+
+    if (A && (sc === 'ateru-win' || sc === 'ateru-lose' || sc === 'ateru-result')) {
+      mode = 'ateru';
+      A.openDevScene(sc, params);
+      return;
+    }
+
+    if (A && modeParam === 'ateru') {
+      const tVal = tParam !== null ? parseFloat(tParam) : 0;
+      mode = 'ateru';
+      A.start(Number.isFinite(tVal) && tVal >= 0 && tVal < GOAL_TIME ? tVal : 0);
+      return;
+    }
 
     if (sc === 'clear') {
       resetPlayState(GOAL_TIME);
@@ -1900,9 +2071,23 @@
     requestAnimationFrame(loop);
   }
 
+  if (A) {
+    A.init({
+      getView: function () { return { w: viewW, h: viewH, F: F, baseUnit: baseUnit }; },
+      isMobile: isMobileInput,
+      onReturnTitle: returnToTitle,
+      getUIRects: function () { return uiRects; }
+    });
+  }
+
   resize();
   applyDevParams();
   requestAnimationFrame(loop);
   // 動作確認用（テストから状態をのぞく）
-  window.__yokero = function () { return { scene: scene, elapsed: elapsed, hits: hits, dodged: dodgedCount, px: px, py: py, ks: projectiles.filter(function (k) { return !k.passed; }).map(function (k) { return { tx: k.tx, ty: k.ty, x: k.x, y: k.y, z: k.z, r: k.hitR, type: k.type }; }), lunge: ossan.pose === 'lunge' ? { tx: ossan.lungeTx, ty: ossan.lungeTy, z: ossan.z } : null }; };
+  window.__yokero = function () {
+    if (mode === 'ateru' && A) {
+      return A.getDebugState();
+    }
+    return { scene: scene, elapsed: elapsed, hits: hits, dodged: dodgedCount, px: px, py: py, ks: projectiles.filter(function (k) { return !k.passed; }).map(function (k) { return { tx: k.tx, ty: k.ty, x: k.x, y: k.y, z: k.z, r: k.hitR, type: k.type }; }), lunge: ossan.pose === 'lunge' ? { tx: ossan.lungeTx, ty: ossan.lungeTy, z: ossan.z } : null };
+  };
 })();

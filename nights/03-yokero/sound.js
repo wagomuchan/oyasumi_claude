@@ -450,6 +450,239 @@
     osc.stop(now + 0.09);
   }
 
+  // 当てろ用：長押し連動ハミング（離すまで伸び、音程がじわじわ上がる）
+  function startChargeHum() {
+    const ac = ensureContext();
+    if (!ac || muted) return { stop: function () {} };
+    const now = ac.currentTime;
+    const maxDur = 12.0;
+
+    const osc = ac.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(108, now);
+    osc.frequency.exponentialRampToValueAtTime(148, now + 2.2);
+    osc.frequency.exponentialRampToValueAtTime(185, now + maxDur);
+
+    const lfo = ac.createOscillator();
+    const lfoG = ac.createGain();
+    lfo.frequency.value = 5.6;
+    lfoG.gain.value = 3.5;
+    lfo.connect(lfoG);
+    lfoG.connect(osc.frequency);
+
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(480, now);
+
+    const formant = ac.createBiquadFilter();
+    formant.type = 'bandpass';
+    formant.frequency.setValueAtTime(340, now);
+    formant.frequency.linearRampToValueAtTime(470, now + 2.5);
+    formant.Q.value = 4.0;
+
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.28, now + 0.09);
+    g.gain.setValueAtTime(0.26, now + maxDur - 0.1);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + maxDur);
+
+    osc.connect(lp);
+    lp.connect(formant);
+    formant.connect(g);
+    g.connect(masterGain);
+
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + maxDur + 0.05);
+    lfo.stop(now + maxDur + 0.05);
+
+    let stopped = false;
+    return {
+      stop: function () {
+        if (stopped || !ctx) return;
+        stopped = true;
+        try {
+          const t = ctx.currentTime;
+          g.gain.cancelScheduledValues(t);
+          g.gain.setValueAtTime(Math.max(0.001, g.gain.value), t);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+          osc.stop(t + 0.06);
+          lfo.stop(t + 0.06);
+        } catch (e) {}
+      }
+    };
+  }
+
+  // 当てろ用：「まっ♡」（投げた側なので近く大きく）
+  function playCloseKissThrow(pitchMul) {
+    const ac = ensureContext();
+    if (!ac || muted || !noiseBuf) return;
+    const now = ac.currentTime;
+    const mul = pitchMul || 1.0;
+
+    const nSrc = ac.createBufferSource();
+    nSrc.buffer = noiseBuf;
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1450;
+    const ng = ac.createGain();
+    ng.gain.setValueAtTime(0.001, now);
+    ng.gain.linearRampToValueAtTime(0.42, now + 0.006);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.048);
+    nSrc.connect(lp);
+    lp.connect(ng);
+    ng.connect(masterGain);
+    nSrc.start(now);
+    nSrc.stop(now + 0.055);
+
+    const osc = ac.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(590 * mul, now + 0.01);
+    osc.frequency.exponentialRampToValueAtTime(150 * mul, now + 0.105);
+
+    const og = ac.createGain();
+    og.gain.setValueAtTime(0.0001, now + 0.008);
+    og.gain.linearRampToValueAtTime(0.46, now + 0.018);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.115);
+
+    osc.connect(og);
+    og.connect(masterGain);
+    osc.start(now + 0.008);
+    osc.stop(now + 0.13);
+  }
+
+  // 当てろ用：「ちゅっ」（向かいのホームなので遠く小さめ・ローパスで距離感）
+  function playFarHit(pan) {
+    const ac = ensureContext();
+    if (!ac || muted || !noiseBuf) return;
+    const now = ac.currentTime;
+    const panner = createPanner(pan || 0);
+    const distLp = ac.createBiquadFilter();
+    distLp.type = 'lowpass';
+    distLp.frequency.value = 1250;
+    const distGain = ac.createGain();
+    distGain.gain.value = 0.54;
+
+    distLp.connect(distGain);
+    distGain.connect(panner);
+    panner.connect(masterGain);
+
+    const click = ac.createOscillator();
+    click.type = 'triangle';
+    click.frequency.setValueAtTime(1450, now);
+    click.frequency.exponentialRampToValueAtTime(380, now + 0.03);
+    const cg = ac.createGain();
+    cg.gain.setValueAtTime(0.32, now);
+    cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
+    click.connect(cg);
+    cg.connect(distLp);
+    click.start(now);
+    click.stop(now + 0.042);
+
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuf;
+    const bp = ac.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 3.8;
+    bp.frequency.setValueAtTime(580, now + 0.01);
+    bp.frequency.exponentialRampToValueAtTime(2200, now + 0.09);
+    const ng = ac.createGain();
+    ng.gain.setValueAtTime(0.001, now + 0.008);
+    ng.gain.linearRampToValueAtTime(0.28, now + 0.035);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+    src.connect(bp);
+    bp.connect(ng);
+    ng.connect(distLp);
+    src.start(now + 0.008);
+    src.stop(now + 0.125);
+
+    const pop = ac.createOscillator();
+    pop.type = 'sine';
+    pop.frequency.setValueAtTime(310, now + 0.055);
+    pop.frequency.exponentialRampToValueAtTime(680, now + 0.115);
+    const pg = ac.createGain();
+    pg.gain.setValueAtTime(0.001, now + 0.055);
+    pg.gain.linearRampToValueAtTime(0.16, now + 0.072);
+    pg.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+    pop.connect(pg);
+    pg.connect(distLp);
+    pop.start(now + 0.055);
+    pop.stop(now + 0.145);
+  }
+
+  // 当てろ用：外れて壁・柱に貼りつく「ぺたっ」（低い短いポップ）
+  function playWallStick(pan) {
+    const ac = ensureContext();
+    if (!ac || muted || !noiseBuf) return;
+    const now = ac.currentTime;
+    const panner = createPanner(pan || 0);
+    panner.connect(masterGain);
+
+    const osc = ac.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(230, now);
+    osc.frequency.exponentialRampToValueAtTime(78, now + 0.065);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.24, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+    osc.connect(g);
+    g.connect(panner);
+    osc.start(now);
+    osc.stop(now + 0.085);
+
+    // わずかな湿った吸着ノイズ
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuf;
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 640;
+    const ng = ac.createGain();
+    ng.gain.setValueAtTime(0.001, now);
+    ng.gain.linearRampToValueAtTime(0.14, now + 0.006);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+    src.connect(lp);
+    lp.connect(ng);
+    ng.connect(panner);
+    src.start(now);
+    src.stop(now + 0.052);
+  }
+
+  // 当てろ用：新聞が破れる「ビリッ」（ノイズの短い2連）
+  function playPaperRip(pan) {
+    const ac = ensureContext();
+    if (!ac || muted || !noiseBuf) return;
+    const now = ac.currentTime;
+    const panner = createPanner(pan || 0);
+    panner.connect(masterGain);
+
+    const bursts = [
+      { t: 0, dur: 0.065, f0: 1400, f1: 3100, vol: 0.24 },
+      { t: 0.075, dur: 0.095, f0: 1100, f1: 2800, vol: 0.28 }
+    ];
+    for (let i = 0; i < bursts.length; i++) {
+      const b = bursts[i];
+      const src = ac.createBufferSource();
+      src.buffer = noiseBuf;
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 1.6;
+      bp.frequency.setValueAtTime(b.f0, now + b.t);
+      bp.frequency.exponentialRampToValueAtTime(b.f1, now + b.t + b.dur);
+
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.001, now + b.t);
+      g.gain.linearRampToValueAtTime(b.vol, now + b.t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + b.t + b.dur);
+
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(panner);
+      src.start(now + b.t);
+      src.stop(now + b.t + b.dur + 0.015);
+    }
+  }
+
   function setMuted(m) {
     muted = !!m;
     if (masterGain && ctx) {
@@ -471,9 +704,14 @@
     startAmbient: startAmbient,
     stopAmbient: stopAmbient,
     playHum: playHum,
+    startChargeHum: startChargeHum,
     playLick: playLick,
     playKissThrow: playKissThrow,
+    playCloseKissThrow: playCloseKissThrow,
     playHit: playHit,
+    playFarHit: playFarHit,
+    playWallStick: playWallStick,
+    playPaperRip: playPaperRip,
     playWhoosh: playWhoosh,
     playChime: playChime,
     playTrainPass: playTrainPass,

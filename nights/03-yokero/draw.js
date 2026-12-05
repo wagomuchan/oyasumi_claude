@@ -313,6 +313,112 @@
     return c;
   }
 
+  function drawPillarAt(ctx, px, pillarW, roofY, platTopY, oy, scale10, boil, p) {
+    const pPts = [
+      [px, roofY],
+      [px + pillarW, roofY],
+      [px + pillarW, platTopY + scale10 * 0.10],
+      [px, platTopY + scale10 * 0.10]
+    ];
+    offsetFillPoly(ctx, pPts, COL.PAPER, 1, 0, 0, 110 + p, boil);
+    // 柱の右半分に斜線ハッチ影
+    const shadePts = [
+      [px + pillarW * 0.54, roofY],
+      [px + pillarW, roofY],
+      [px + pillarW, platTopY + scale10 * 0.10],
+      [px + pillarW * 0.54, platTopY + scale10 * 0.10]
+    ];
+    hatchPoly(ctx, shadePts, { spacing: 7, angle: Math.PI * 0.25, alpha: 0.32, width: 1.2, boil: boil, id: 120 + p });
+    wobblePoly(ctx, pPts, { closed: true, boil: boil, id: 130 + p * 7, width: 2.5, amp: 1.4, stepLen: 20 });
+
+    // メイン柱に時刻表の掲示
+    if (p === 0) {
+      const ttX = px + pillarW * 0.08;
+      const ttY = oy - scale10 * 0.72;
+      const ttW = pillarW * 0.84;
+      const ttH = scale10 * 0.96;
+      wobbleRect(ctx, ttX, ttY, ttW, ttH, {
+        fill: COL.PAPER, fillDx: 1, fillDy: 1,
+        boil: boil, id: 145, width: 1.8, amp: 0.9, stepLen: 14
+      });
+      // 時刻表の見出し帯と細かい罫線
+      const hdrPts = [
+        [ttX + 2, ttY + 2],
+        [ttX + ttW - 2, ttY + 2],
+        [ttX + ttW - 2, ttY + ttH * 0.18],
+        [ttX + 2, ttY + ttH * 0.18]
+      ];
+      offsetFillPoly(ctx, hdrPts, COL.INK, 0.85, 0, 0, 146, boil);
+      for (let r = 1; r <= 5; r++) {
+        const ly = ttY + ttH * (0.18 + r * 0.135);
+        wobbleLine(ctx, ttX + 4, ly, ttX + ttW - 4, ly, {
+          boil: boil, id: 150 + r, width: 1.0, amp: 0.5, alpha: 0.55, stepLen: 12
+        });
+      }
+      wobbleLine(ctx, ttX + ttW * 0.34, ttY + ttH * 0.2, ttX + ttW * 0.34, ttY + ttH - 4, {
+        boil: boil, id: 159, width: 1.0, amp: 0.5, alpha: 0.5, stepLen: 14
+      });
+    }
+  }
+
+  // 当てろ用：メイン柱を前面レイヤーとして描画（柱の陰に隠れた青年の手前に重ねる＋柱に貼りついたキスマーク）
+  function drawMainPillarOverlay(ctx, viewW, viewH, camX, camY, F, boil, pillarMarks) {
+    const cx = viewW * 0.5;
+    const cy = viewH * 0.5;
+    const scale10 = F / 10;
+    const ox = cx - camX * scale10;
+    const oy = cy - camY * scale10;
+    const roofY = oy - scale10 * 2.75;
+    const platTopY = oy + scale10 * 1.52;
+    const pillarW = scale10 * 0.44;
+    const mainPillarX = ox - scale10 * 1.68;
+
+    drawPillarAt(ctx, mainPillarX, pillarW, roofY, platTopY, oy, scale10, boil, 0);
+
+    if (pillarMarks && pillarMarks.length > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(mainPillarX - 6, roofY, pillarW + 12, platTopY + scale10 * 0.12 - roofY);
+      ctx.clip();
+      for (let i = 0; i < pillarMarks.length; i++) {
+        const m = pillarMarks[i];
+        drawKissMark(ctx, {
+          id: m.id,
+          x: ox + m.wx * scale10,
+          y: oy + m.wy * scale10,
+          size: scale10 * 0.22 * (m.sizeMul || 1),
+          rot: m.rot,
+          alpha: m.alpha != null ? m.alpha : 0.85
+        }, boil);
+      }
+      ctx.restore();
+    }
+  }
+
+  // 当てろ用：ベンチの座面と脚を青年の前面に重ねる（ベンチの下にもぐったとき）
+  function drawBenchForegroundOverlay(ctx, viewW, viewH, camX, camY, F, boil) {
+    const cx = viewW * 0.5;
+    const cy = viewH * 0.5;
+    const scale10 = F / 10;
+    const ox = cx - camX * scale10;
+    const oy = cy - camY * scale10;
+    const platTopY = oy + scale10 * 1.52;
+    const benchX = ox + scale10 * 0.30;
+    const benchW = scale10 * 1.35;
+    const benchSeatY = platTopY - scale10 * 0.30;
+
+    wobbleRect(ctx, benchX - 4, benchSeatY, benchW + 8, scale10 * 0.12, {
+      fill: COL.SKIN, fillAlpha: 0.78, fillDx: 2, fillDy: 2,
+      boil: boil, id: 176, width: 2.3, amp: 1.1, stepLen: 16
+    });
+    const legs = [benchX + benchW * 0.15, benchX + benchW * 0.85];
+    for (let i = 0; i < 2; i++) {
+      wobbleLine(ctx, legs[i], benchSeatY + scale10 * 0.11, legs[i], platTopY + scale10 * 0.05, {
+        boil: boil, id: 182 + i * 3, width: 2.6, amp: 1.0
+      });
+    }
+  }
+
   // =========================================================================
   // 背景：向かいのホーム（点字ブロック・柱・駅名標「ここ」・ベンチ・時刻表・屋根・線路）
   // =========================================================================
@@ -376,52 +482,8 @@
       pillarPositions.push(ox + scale10 * 5.8, ox - scale10 * 6.9);
     }
     for (let p = 0; p < pillarPositions.length; p++) {
-      const px = pillarPositions[p];
-      const pPts = [
-        [px, roofY],
-        [px + pillarW, roofY],
-        [px + pillarW, platTopY + scale10 * 0.10],
-        [px, platTopY + scale10 * 0.10]
-      ];
-      offsetFillPoly(ctx, pPts, COL.PAPER, 1, 0, 0, 110 + p, boil);
-      // 柱の右半分に斜線ハッチ影
-      const shadePts = [
-        [px + pillarW * 0.54, roofY],
-        [px + pillarW, roofY],
-        [px + pillarW, platTopY + scale10 * 0.10],
-        [px + pillarW * 0.54, platTopY + scale10 * 0.10]
-      ];
-      hatchPoly(ctx, shadePts, { spacing: 7, angle: Math.PI * 0.25, alpha: 0.32, width: 1.2, boil: boil, id: 120 + p });
-      wobblePoly(ctx, pPts, { closed: true, boil: boil, id: 130 + p * 7, width: 2.5, amp: 1.4, stepLen: 20 });
-
-      // メイン柱に時刻表の掲示
-      if (p === 0) {
-        const ttX = px + pillarW * 0.08;
-        const ttY = oy - scale10 * 0.72;
-        const ttW = pillarW * 0.84;
-        const ttH = scale10 * 0.96;
-        wobbleRect(ctx, ttX, ttY, ttW, ttH, {
-          fill: COL.PAPER, fillDx: 1, fillDy: 1,
-          boil: boil, id: 145, width: 1.8, amp: 0.9, stepLen: 14
-        });
-        // 時刻表の見出し帯と細かい罫線
-        const hdrPts = [
-          [ttX + 2, ttY + 2],
-          [ttX + ttW - 2, ttY + 2],
-          [ttX + ttW - 2, ttY + ttH * 0.18],
-          [ttX + 2, ttY + ttH * 0.18]
-        ];
-        offsetFillPoly(ctx, hdrPts, COL.INK, 0.85, 0, 0, 146, boil);
-        for (let r = 1; r <= 5; r++) {
-          const ly = ttY + ttH * (0.18 + r * 0.135);
-          wobbleLine(ctx, ttX + 4, ly, ttX + ttW - 4, ly, {
-            boil: boil, id: 150 + r, width: 1.0, amp: 0.5, alpha: 0.55, stepLen: 12
-          });
-        }
-        wobbleLine(ctx, ttX + ttW * 0.34, ttY + ttH * 0.2, ttX + ttW * 0.34, ttY + ttH - 4, {
-          boil: boil, id: 159, width: 1.0, amp: 0.5, alpha: 0.5, stepLen: 14
-        });
-      }
+      if (p === 0 && o.hideMainPillar) continue;
+      drawPillarAt(ctx, pillarPositions[p], pillarW, roofY, platTopY, oy, scale10, boil, p);
     }
 
     // 4. 駅名標（駅名「ここ」、隣駅 ← まえ / つぎ →：スマホ縦のタイトル画面では看板と重なるため非表示）
@@ -2475,6 +2537,57 @@
     ctx.restore();
   }
 
+  // 未解放時の点線枠（「？？？（逃げ切ると…）」）
+  function drawDashedTicketSlot(ctx, rect, boil, id) {
+    const x = rect.x;
+    const y = rect.y;
+    const w = rect.w;
+    const h = rect.h;
+    const pts = [
+      [x, y],
+      [x + w, y],
+      [x + w, y + h],
+      [x, y + h]
+    ];
+    offsetFillPoly(ctx, pts, COL.PAPER, 0.72, 0, 0, id, boil);
+
+    // ふるえ点線枠（4辺を短い破線セグメントで手描き）
+    const dashLen = 10;
+    const gapLen = 8;
+    function drawDashedEdge(x1, y1, x2, y2, edgeId) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 1) return;
+      const ux = dx / dist;
+      const uy = dy / dist;
+      let d = 0;
+      let seg = 0;
+      while (d < dist) {
+        const end = Math.min(dist, d + dashLen);
+        wobbleLine(ctx, x1 + ux * d, y1 + uy * d, x1 + ux * end, y1 + uy * end, {
+          boil: boil, id: edgeId + seg * 3, width: 2.0, amp: 0.9, color: COL.INK, alpha: 0.62, stepLen: 12
+        });
+        d += dashLen + gapLen;
+        seg++;
+      }
+    }
+    drawDashedEdge(x, y, x + w, y, id + 10);
+    drawDashedEdge(x + w, y, x + w, y + h, id + 60);
+    drawDashedEdge(x + w, y + h, x, y + h, id + 110);
+    drawDashedEdge(x, y + h, x, y, id + 160);
+
+    ctx.save();
+    ctx.fillStyle = COL.INK;
+    ctx.globalAlpha = 0.68;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const fontSz = Math.min(15, Math.max(11, Math.round(w * 0.072)));
+    ctx.font = '700 ' + fontSz + 'px ' + FONT_MINCHO;
+    ctx.fillText('？？？（逃げ切ると…）', x + w * 0.5, y + h * 0.5 + 1);
+    ctx.restore();
+  }
+
   function drawTitleUI(ctx, viewW, viewH, boil, ui, bestText) {
     const isLandscape = !!ui.isLandscape;
     const chars = ['避', 'け', 'ろ'];
@@ -2486,10 +2599,10 @@
 
     if (isLandscape) {
       // ---- PC横長：左側にタイトル縦書き、右におっさん ----
-      const leftCx = ui.startBtn.x + ui.startBtn.w * 0.5;
-      const titleSize = Math.round(Math.min(viewH * 0.135, viewW * 0.09, 108));
+      const leftCx = ui.titleCx != null ? ui.titleCx : (ui.startBtn.x + ui.startBtn.w * 0.5);
+      const titleSize = Math.round(Math.min(viewH * 0.132, viewW * 0.088, 104));
       const stepY = titleSize * 1.03;
-      const topY = Math.max(108, viewH * 0.20);
+      const topY = Math.max(104, viewH * 0.185);
 
       // 縦長の紙の帯
       const bandW = titleSize * 1.32;
@@ -2513,7 +2626,7 @@
       // サブコピー（中央寄せ2行改行）
       const subFont = Math.max(14, Math.min(16, Math.round(viewW * 0.013)));
       const lineH = subFont + 8;
-      const subMidY = Math.min(ui.startBtn.y - (bestText ? 54 : 38), bandTop + bandH + 34);
+      const subMidY = Math.min(ui.startBtn.y - (bestText ? 54 : 38), bandTop + bandH + 32);
       ctx.font = '700 ' + subFont + 'px ' + FONT_MINCHO;
       const maxLineW = Math.max(ctx.measureText(subLines[0]).width, ctx.measureText(subLines[1]).width) + 26;
       const subBoxH = lineH * 2 + 10;
@@ -2528,17 +2641,18 @@
       ctx.fillText(subLines[1], leftCx, subMidY + lineH * 0.5 + 1);
 
       if (bestText) {
-        const by = ui.startBtn.y - 18;
-        ctx.font = '700 13px ' + FONT_UI;
-        const bw = ctx.measureText(bestText).width + 18;
+        const bx = ui.startBtn.x + ui.startBtn.w * 0.5;
+        const by = ui.startBtn.y - 16;
+        ctx.font = '700 12px ' + FONT_UI;
+        const bw = ctx.measureText(bestText).width + 16;
         offsetFillPoly(ctx, [
-          [leftCx - bw * 0.5, by - 11],
-          [leftCx + bw * 0.5, by - 11],
-          [leftCx + bw * 0.5, by + 11],
-          [leftCx - bw * 0.5, by + 11]
+          [bx - bw * 0.5, by - 10],
+          [bx + bw * 0.5, by - 10],
+          [bx + bw * 0.5, by + 10],
+          [bx - bw * 0.5, by + 10]
         ], COL.PAPER, 0.88, 1, 1, 961, boil);
         ctx.fillStyle = COL.INK;
-        ctx.fillText(bestText, leftCx, by);
+        ctx.fillText(bestText, bx, by);
       }
     } else {
       // ---- スマホ縦：画面上部（駅名標の手前、紙の帯の上に墨で大きく横書き）でおっさんの顔を隠さない ----
@@ -2579,12 +2693,12 @@
       }
 
       // サブコピー（左端で切れないよう中央寄せで2行改行）
-      const subFont = Math.max(13, Math.min(16, Math.round(viewW * 0.039)));
-      const lineH = subFont + 7;
-      const subMidY = ui.startBtn.y - (bestText ? 58 : 42);
+      const subFont = Math.max(13, Math.min(15, Math.round(viewW * 0.037)));
+      const lineH = subFont + 6;
+      const subMidY = ui.startBtn.y - (bestText ? 54 : 38);
       ctx.font = '700 ' + subFont + 'px ' + FONT_MINCHO;
-      const maxLineW = Math.min(viewW - 24, Math.max(ctx.measureText(subLines[0]).width, ctx.measureText(subLines[1]).width) + 24);
-      const subBoxH = lineH * 2 + 10;
+      const maxLineW = Math.min(viewW - 24, Math.max(ctx.measureText(subLines[0]).width, ctx.measureText(subLines[1]).width) + 22);
+      const subBoxH = lineH * 2 + 8;
       offsetFillPoly(ctx, [
         [cx - maxLineW * 0.5, subMidY - subBoxH * 0.5],
         [cx + maxLineW * 0.5, subMidY - subBoxH * 0.5],
@@ -2597,14 +2711,14 @@
 
       // 自己ベスト表示
       if (bestText) {
-        const by = ui.startBtn.y - 18;
-        ctx.font = '700 13px ' + FONT_UI;
-        const bw = ctx.measureText(bestText).width + 18;
+        const by = ui.startBtn.y - 15;
+        ctx.font = '700 12px ' + FONT_UI;
+        const bw = ctx.measureText(bestText).width + 16;
         offsetFillPoly(ctx, [
-          [cx - bw * 0.5, by - 11],
-          [cx + bw * 0.5, by - 11],
-          [cx + bw * 0.5, by + 11],
-          [cx - bw * 0.5, by + 11]
+          [cx - bw * 0.5, by - 10],
+          [cx + bw * 0.5, by - 10],
+          [cx + bw * 0.5, by + 10],
+          [cx - bw * 0.5, by + 10]
         ], COL.PAPER, 0.88, 1, 1, 961, boil);
         ctx.fillStyle = COL.INK;
         ctx.fillText(bestText, cx, by);
@@ -2613,7 +2727,64 @@
     ctx.restore();
 
     // 切符ボタン「避ける」
-    drawTicketButton(ctx, ui.startBtn, '避ける', boil, 965, { accent: true, fontSize: 25 });
+    drawTicketButton(ctx, ui.startBtn, '避ける', boil, 965, { accent: true, fontSize: isLandscape ? 23 : 24 });
+
+    // 切符ボタン「当てる」（未解放時は点線枠、解放時はスタンプ風切符＋最速ベスト）
+    if (ui.ateruBtn) {
+      if (ui.ateruUnlocked) {
+        const stampP = ui.unlockAnimP != null ? ui.unlockAnimP : 1;
+        ctx.save();
+        if (stampP < 1) {
+          const bCx = ui.ateruBtn.x + ui.ateruBtn.w * 0.5;
+          const bCy = ui.ateruBtn.y + ui.ateruBtn.h * 0.5;
+          const s = stampP < 0.55
+            ? (2.1 - (stampP / 0.55) * 1.18)
+            : (0.92 + ((stampP - 0.55) / 0.45) * 0.08);
+          ctx.translate(bCx, bCy);
+          ctx.scale(s, s);
+          ctx.rotate((1 - stampP) * -0.14);
+          ctx.translate(-bCx, -bCy);
+        }
+        drawTicketButton(ctx, ui.ateruBtn, '当てる', boil, 1210, { accent: true, fontSize: isLandscape ? 23 : 24 });
+        // 当てる切符の右上に小さな口紅色の印（おっさん視点の目印）
+        const dotX = ui.ateruBtn.x + ui.ateruBtn.w - 18;
+        const dotY = ui.ateruBtn.y + 15;
+        drawMiniLipIcon(ctx, dotX, dotY, 6.5, true, boil, 1228);
+        ctx.restore();
+
+        // 「当てる」自己ベスト（勝ちタイム最速）を切符の下に小さく表示
+        if (ui.ateruBestText) {
+          ctx.save();
+          const abx = ui.ateruBtn.x + ui.ateruBtn.w * 0.5;
+          const aby = ui.ateruBtn.y + ui.ateruBtn.h + 14;
+          ctx.font = '700 12px ' + FONT_UI;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const abw = ctx.measureText(ui.ateruBestText).width + 16;
+          offsetFillPoly(ctx, [
+            [abx - abw * 0.5, aby - 10],
+            [abx + abw * 0.5, aby - 10],
+            [abx + abw * 0.5, aby + 10],
+            [abx - abw * 0.5, aby + 10]
+          ], COL.PAPER, 0.88, 1, 1, 1230, boil);
+          ctx.fillStyle = COL.LIP;
+          ctx.fillText(ui.ateruBestText, abx, aby);
+          ctx.restore();
+        }
+      } else {
+        drawDashedTicketSlot(ctx, ui.ateruBtn, boil, 1240);
+      }
+    }
+
+    // 解放直後の帯（「おっさん側の視点が 解放されました」）
+    if (ui.unlockBannerAlpha > 0.01) {
+      drawAteruBanner(ctx, viewW, viewH, 'おっさん側の視点が 解放されました', ui.unlockBannerAlpha, boil, {
+        yRatio: isLandscape ? 0.14 : 0.61,
+        fontSize: Math.round(Math.min(viewW * 0.048, 22)),
+        accentColor: COL.LIP
+      });
+    }
+
     // 左上「← 枕元にもどる」・右上スピーカー
     drawBackLink(ctx, ui.backLink, boil);
     drawSpeakerButton(ctx, ui.muteBtn, ui.muted, boil);
@@ -3020,7 +3191,8 @@
     const stampSize = Math.min(70, Math.max(56, cardW * 0.18));
     const stampX = cardX + cardW - stampSize - 18;
     const stampY = cardY + cardH - stampSize - 16;
-    const docY = cardY + cardH - 36;
+    const hasUnlockNote = !!res.ateruUnlockedNote;
+    const docY = cardY + cardH - (hasUnlockNote ? 42 : 36);
 
     // 受傷部位図（所見の下の空白を埋めるカルテ風正面顔図）
     const chartLabelY = y + 6;
@@ -3030,12 +3202,12 @@
     ctx.fillText('【受傷部位図】', innerX + 2, chartLabelY);
 
     const chartTop = chartLabelY + 14;
-    const chartBot = Math.min(docY - 24, stampY - 6);
-    const chartH = Math.max(76, chartBot - chartTop);
+    const chartBot = Math.min(docY - 22, stampY - 6);
+    const chartH = Math.max(66, chartBot - chartTop);
     drawInjuryChart(ctx, innerX + 2, chartTop, innerW - 4, chartH, res.hitParts, boil);
 
     // 担当医欄（左下）
-    wobbleLine(ctx, innerX, docY - 18, innerX + innerW - stampSize - 12, docY - 18, {
+    wobbleLine(ctx, innerX, docY - 16, innerX + innerW - stampSize - 12, docY - 16, {
       boil: boil, id: 1060, width: 1.0, amp: 0.5, alpha: 0.45
     });
     ctx.font = '400 12px ' + FONT_MINCHO;
@@ -3043,10 +3215,40 @@
     ctx.textAlign = 'left';
     ctx.fillText('担当医：となりのホームの駅員', innerX + 4, docY);
 
+    // クリア時：おっさん側の視点解放の赤字メモ
+    if (hasUnlockNote) {
+      ctx.font = '700 11.5px ' + FONT_MINCHO;
+      ctx.fillStyle = COL.LIP;
+      ctx.textAlign = 'left';
+      ctx.fillText('※おっさん側の視点が解放されました', innerX + 4, docY + 18, innerW - stampSize - 14);
+    }
+
     // 右下：赤い四角の判子（免疫 / 完治 / 要経過観察）
     drawHankoStamp(ctx, stampX + stampSize * 0.5, stampY + stampSize * 0.5, stampSize, res.stampText, boil);
 
     ctx.restore();
+
+    // 左上：タイトルへ戻る小リンク（クリア後に「当てる」へ進みやすいよう）
+    if (ui.titleLink) {
+      ctx.save();
+      const tl = ui.titleLink;
+      ctx.font = '700 13px ' + FONT_UI;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      const cy = tl.y + tl.h * 0.5;
+      offsetFillPoly(ctx, [
+        [tl.x, tl.y + 4],
+        [tl.x + tl.w, tl.y + 4],
+        [tl.x + tl.w, tl.y + tl.h - 4],
+        [tl.x, tl.y + tl.h - 4]
+      ], COL.PAPER, 0.82, 0, 0, 1077, boil);
+      ctx.fillStyle = COL.INK;
+      ctx.fillText('← タイトルへ', tl.x + 8, cy);
+      wobbleLine(ctx, tl.x + 8, cy + 10, tl.x + tl.w - 8, cy + 10, {
+        boil: boil, id: 1078, width: 1.1, amp: 0.5, alpha: 0.5
+      });
+      ctx.restore();
+    }
 
     // 下部ボタン2つ：「もう一回避ける」「枕元にもどる」
     drawTicketButton(ctx, ui.retryBtn, 'もう一回避ける', boil, 1080, { accent: true, fontSize: 18 });
@@ -3054,7 +3256,7 @@
     drawSpeakerButton(ctx, ui.muteBtn, ui.muted, boil);
   }
 
-  // 赤い四角の判子（わずかに傾け＋かすれ）
+  // 赤い四角の判子（わずかに傾け＋かすれ：2〜5文字対応）
   function drawHankoStamp(ctx, cx, cy, size, text, boil) {
     ctx.save();
     ctx.translate(cx, cy);
@@ -3073,11 +3275,26 @@
     ctx.textBaseline = 'middle';
 
     if (text.length <= 2) {
-      // 2文字（免疫・完治）：縦に大きく
+      // 2文字（免疫・完治・成就）：縦に大きく
       const f = Math.round(size * 0.38);
       ctx.font = '900 ' + f + 'px ' + FONT_MINCHO;
       ctx.fillText(text[0], 0, -size * 0.19);
       ctx.fillText(text[1], 0, size * 0.21);
+    } else if (text.length === 3) {
+      // 3文字（片想い）：縦3文字
+      const f = Math.round(size * 0.27);
+      ctx.font = '900 ' + f + 'px ' + FONT_MINCHO;
+      ctx.fillText(text[0], 0, -size * 0.27);
+      ctx.fillText(text[1], 0, 0);
+      ctx.fillText(text[2], 0, size * 0.27);
+    } else if (text.length === 4) {
+      // 4文字（百発百中）：右列から2×2縦組み
+      const f = Math.round(size * 0.31);
+      ctx.font = '900 ' + f + 'px ' + FONT_MINCHO;
+      ctx.fillText(text[0], size * 0.19, -size * 0.19);
+      ctx.fillText(text[1], size * 0.19, size * 0.20);
+      ctx.fillText(text[2], -size * 0.19, -size * 0.19);
+      ctx.fillText(text[3], -size * 0.19, size * 0.20);
     } else {
       // 5文字（要経過観察）：2列縦組み風
       const f = Math.round(size * 0.23);
@@ -3116,6 +3333,1347 @@
     return lines;
   }
 
+  // =========================================================================
+  // モード2「当てろ」描画関数群（4色・ふるえ線・版ずれ・ハッチング厳守）
+  // =========================================================================
+
+  // 小さな唇アイコン（HUD命中インジケータ・当てる切符の目印用）
+  function drawMiniLipIcon(ctx, cx, cy, r, filled, boil, id) {
+    const lw = r * 1.35;
+    const lh = r * 0.85;
+    const upper = [
+      [cx - lw, cy],
+      [cx - lw * 0.48, cy - lh * 0.72],
+      [cx - lw * 0.18, cy - lh * 0.92],
+      [cx, cy - lh * 0.45],
+      [cx + lw * 0.20, cy - lh * 0.90],
+      [cx + lw * 0.50, cy - lh * 0.68],
+      [cx + lw, cy],
+      [cx + lw * 0.55, cy + lh * 0.76],
+      [cx, cy + lh * 0.96],
+      [cx - lw * 0.58, cy + lh * 0.74]
+    ];
+    offsetFillPoly(ctx, upper, filled ? COL.LIP : COL.PAPER, filled ? 0.94 : 0.82, 0.9, 0.8, id, boil);
+    wobblePoly(ctx, upper, {
+      closed: true, boil: boil, id: id + 2,
+      width: 1.35, amp: 0.45, color: filled ? COL.LIP : COL.INK, stepLen: 8
+    });
+    wobbleLine(ctx, cx - lw * 0.88, cy, cx + lw * 0.88, cy, {
+      boil: boil, id: id + 14, width: 1.1, amp: 0.35, color: COL.INK, alpha: filled ? 0.65 : 0.45
+    });
+  }
+
+  // 汎用・明朝紙帯バナー（「既成事実。」「また、明日。」「おっさん側の視点が 解放されました」）
+  function drawAteruBanner(ctx, viewW, viewH, text, alpha, boil, opts) {
+    const o = opts || {};
+    const a = Math.max(0, Math.min(1, alpha));
+    if (a <= 0.01) return;
+
+    const fontSize = o.fontSize || Math.round(Math.min(viewW * 0.092, 48));
+    ctx.save();
+    ctx.font = '900 ' + fontSize + 'px ' + FONT_MINCHO;
+    const measured = ctx.measureText(text).width;
+    const bandW = Math.min(viewW - 22, Math.max(measured + fontSize * 1.9, 260));
+    const bandH = Math.round(fontSize * 2.1);
+    const bx = viewW * 0.5 - bandW * 0.5;
+    const by = viewH * (o.yRatio != null ? o.yRatio : 0.42) - bandH * 0.5;
+
+    const pts = [
+      [bx, by],
+      [bx + bandW, by],
+      [bx + bandW, by + bandH],
+      [bx, by + bandH]
+    ];
+
+    ctx.globalAlpha = a;
+    offsetFillPoly(ctx, pts, COL.SKIN, 0.28, 3.5, 4, 2101, boil);
+    offsetFillPoly(ctx, pts, COL.PAPER, 0.96, 0, 0, 2102, boil);
+    wobblePoly(ctx, pts, { closed: true, boil: boil, id: 2103, width: 2.6, amp: 1.2, stepLen: 20 });
+    wobbleLine(ctx, bx + 8, by + 6, bx + bandW - 8, by + 6, {
+      boil: boil, id: 2106, width: 1.1, amp: 0.6, alpha: 0.55, stepLen: 24
+    });
+    wobbleLine(ctx, bx + 8, by + bandH - 6, bx + bandW - 8, by + bandH - 6, {
+      boil: boil, id: 2107, width: 1.1, amp: 0.6, alpha: 0.55, stepLen: 24
+    });
+
+    ctx.fillStyle = o.accentColor || COL.INK;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, viewW * 0.5, by + bandH * 0.52, bandW - 24);
+    ctx.restore();
+  }
+
+  // ねらいの照準（指の位置に出るふるえ線の小さな唇型の枠）
+  function drawAimReticle(ctx, x, y, chargeTime, boil, opts) {
+    const o = opts || {};
+    const tier = chargeTime >= 1.2 ? 2 : (chargeTime >= 0.4 ? 1 : 0);
+    const baseR = tier === 2 ? 32 : (tier === 1 ? 24 : 18);
+    const pulse = 1 + Math.sin((o.time || 0) * (10 + tier * 4)) * 0.05;
+    const lw = baseR * pulse;
+    const lh = baseR * 0.62 * pulse;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    const upper = [
+      [-lw, 0],
+      [-lw * 0.52, -lh * 0.62],
+      [-lw * 0.22, -lh * 0.94],
+      [0, -lh * 0.48],
+      [lw * 0.24, -lh * 0.92],
+      [lw * 0.54, -lh * 0.60],
+      [lw, 0],
+      [lw * 0.62, lh * 0.78],
+      [0, lh * 0.98],
+      [-lw * 0.62, lh * 0.76]
+    ];
+
+    // 唇型の照準枠（口紅色、ためが強いほど太く＋しずく）
+    wobblePoly(ctx, upper, {
+      closed: true, boil: boil, id: 2200,
+      width: tier === 2 ? 2.8 : (tier === 1 ? 2.2 : 1.8),
+      amp: 0.95, color: COL.LIP, alpha: 0.9, stepLen: 10
+    });
+    // 中央の合わせ線と小さな十字
+    wobbleLine(ctx, -lw * 0.65, 0, lw * 0.65, 0, {
+      boil: boil, id: 2215, width: 1.2, amp: 0.5, color: COL.LIP, alpha: 0.65
+    });
+    wobbleLine(ctx, 0, -lh * 0.45, 0, lh * 0.45, {
+      boil: boil, id: 2216, width: 1.2, amp: 0.5, color: COL.INK, alpha: 0.55
+    });
+
+    // しめり気多め到達（1.2秒以上）：照準のまわりにしずく
+    if (tier === 2) {
+      for (let i = 0; i < 3; i++) {
+        const phase = ((o.time || 0) * 2.2 + i * 0.33) % 1;
+        const dx = (i - 1) * lw * 0.55;
+        const dy = lh * 0.85 + phase * 18;
+        drawSweatDrop(ctx, dx, dy, 4.2 * (1 - phase * 0.35), boil, 2220 + i * 3);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 青年（向かいのホームに立つ就活生・スーツ＋リュック・ゆるい顔・特技4種・青ざめ・真っ白）
+  // =========================================================================
+  function drawYouth(ctx, sx, sy, scale, boil, st) {
+    const time = st.time || 0;
+    const hits = st.hits || 0;          // 0..3
+    const crouch = st.crouch || 0;      // 0..1 しゃがみ
+    const lean = st.lean || 0;          // -1..1 上半身そらし
+    const stun = st.stunTimer || 0;     // >0 びくっと固まる
+    const hiding = st.hiding || 'none'; // 'none' | 'pillar' | 'bench'
+    const shield = st.shield || 'none'; // 'none' | 'newspaper' | 'backpack'
+    const paperHits = st.paperHits || 0;
+    const paperMarks = st.paperMarks || [];
+    const faceMarks = st.faceMarks || [];
+    const desp = st.desperation || 0;   // 0..3 時間経過で必死
+    const whiteOut = !!st.whiteOut;     // 3発目勝ち演出：真っ白（線画のみ）
+    const sitting = !!st.sitting;       // 勝ち演出：ベンチに座りこみ
+    const soulP = st.soulProgress || 0; // 0..1 魂がふわっと出る
+    const isBlink = !!st.isBlinking;
+
+    const strokeW = Math.max(1.4, Math.min(3.3, scale * 0.025));
+    const tremor = (stun > 0 ? 3.2 : (hits >= 2 && !whiteOut ? 1.4 : (desp >= 3 && !whiteOut ? 0.9 : 0)));
+    const jx = tremor ? Math.sin(time * 52) * tremor : 0;
+    const jy = tremor ? Math.cos(time * 59) * tremor * 0.65 : 0;
+    const breathe = whiteOut ? 0 : Math.sin(time * (2.6 + desp * 0.6)) * scale * 0.02;
+
+    // しゃがみによる沈み込み量
+    const crouchDrop = crouch * scale * 0.62;
+    const sitDrop = sitting ? scale * 0.34 : 0;
+
+    ctx.save();
+    ctx.translate(sx + jx, sy + jy + breathe);
+
+    // ---- 1. 下半身（スーツのズボンと革靴） ----
+    const hipY = scale * 0.96 + crouchDrop * 0.65 + sitDrop;
+    const footY = scale * 1.78;
+    const legSpread = scale * (0.19 + crouch * 0.14);
+
+    if (sitting) {
+      // ベンチにすとんと座りこんだ脚（前に投げ出し気味）
+      const legL = [
+        [-scale * 0.28, hipY - scale * 0.08],
+        [-scale * 0.04, hipY - scale * 0.08],
+        [-scale * 0.08, footY - scale * 0.05],
+        [-scale * 0.34, footY - scale * 0.05]
+      ];
+      const legR = [
+        [scale * 0.04, hipY - scale * 0.08],
+        [scale * 0.28, hipY - scale * 0.08],
+        [scale * 0.34, footY - scale * 0.05],
+        [scale * 0.08, footY - scale * 0.05]
+      ];
+      offsetFillPoly(ctx, legL, COL.PAPER, 1, 0, 0, 2300, boil);
+      offsetFillPoly(ctx, legR, COL.PAPER, 1, 0, 0, 2301, boil);
+      wobblePoly(ctx, legL, { closed: true, boil: boil, id: 2302, width: strokeW, amp: 1.0 });
+      wobblePoly(ctx, legR, { closed: true, boil: boil, id: 2308, width: strokeW, amp: 1.0 });
+    } else {
+      const kneeY = hipY + (footY - hipY) * 0.52;
+      const kneeOut = crouch * scale * 0.16;
+      const legL = [
+        [-scale * 0.30, hipY - scale * 0.06],
+        [-scale * 0.03, hipY - scale * 0.06],
+        [-legSpread + scale * 0.08 - kneeOut, kneeY],
+        [-legSpread + scale * 0.06, footY],
+        [-legSpread - scale * 0.15, footY],
+        [-legSpread - scale * 0.16 - kneeOut, kneeY]
+      ];
+      const legR = [
+        [scale * 0.03, hipY - scale * 0.06],
+        [scale * 0.30, hipY - scale * 0.06],
+        [legSpread + scale * 0.16 + kneeOut, kneeY],
+        [legSpread + scale * 0.15, footY],
+        [legSpread - scale * 0.06, footY],
+        [legSpread - scale * 0.08 + kneeOut, kneeY]
+      ];
+      offsetFillPoly(ctx, legL, COL.PAPER, 1, 0, 0, 2310, boil);
+      offsetFillPoly(ctx, legR, COL.PAPER, 1, 0, 0, 2311, boil);
+      if (!whiteOut) {
+        offsetFillPoly(ctx, legL, COL.INK, 0.14, 1.5, 1.5, 2312, boil);
+        offsetFillPoly(ctx, legR, COL.INK, 0.14, 1.5, 1.5, 2313, boil);
+        hatchPoly(ctx, legL, { spacing: Math.max(4, scale * 0.055), angle: Math.PI * 0.25, alpha: 0.52, width: 1.1, boil: boil, id: 2314 });
+        hatchPoly(ctx, legR, { spacing: Math.max(4, scale * 0.055), angle: Math.PI * 0.25, alpha: 0.52, width: 1.1, boil: boil, id: 2315 });
+      }
+      wobblePoly(ctx, legL, { closed: true, boil: boil, id: 2316, width: strokeW, amp: 1.0, stepLen: 14 });
+      wobblePoly(ctx, legR, { closed: true, boil: boil, id: 2324, width: strokeW, amp: 1.0, stepLen: 14 });
+
+      // 黒い革靴
+      const shoeL = makeOrganicEllipsePts(-legSpread - scale * 0.06, footY + scale * 0.03, scale * 0.15, scale * 0.06, 8, 2332, 0.06);
+      const shoeR = makeOrganicEllipsePts(legSpread + scale * 0.06, footY + scale * 0.03, scale * 0.15, scale * 0.06, 8, 2333, 0.06);
+      offsetFillPoly(ctx, shoeL, whiteOut ? COL.PAPER : COL.INK, whiteOut ? 1 : 0.85, 1, 1, 2334, boil);
+      offsetFillPoly(ctx, shoeR, whiteOut ? COL.PAPER : COL.INK, whiteOut ? 1 : 0.85, 1, 1, 2335, boil);
+      wobblePoly(ctx, shoeL, { closed: true, boil: boil, id: 2336, width: strokeW * 0.85, amp: 0.7 });
+      wobblePoly(ctx, shoeR, { closed: true, boil: boil, id: 2342, width: strokeW * 0.85, amp: 0.7 });
+    }
+
+    // ---- 2. 上半身グループ（しゃがみ＋そらし傾き適用） ----
+    ctx.save();
+    const pivotY = hipY;
+    ctx.translate(lean * scale * 0.18, pivotY);
+    if (lean) ctx.rotate(lean * 0.34);
+    ctx.translate(0, -pivotY + crouchDrop * 0.42 + (sitting ? scale * 0.30 : 0));
+
+    const torsoTop = scale * 0.25;
+    const torsoBot = scale * 1.04;
+    const shW = scale * 0.56;
+    const waistW = scale * 0.43;
+
+    // 後ろに背負った黒いリュック（丸みのある肩の後ろからはみ出して見える）
+    if (shield !== 'backpack') {
+      const bpPts = [
+        [-shW * 0.88, torsoTop - scale * 0.05],
+        [shW * 0.88, torsoTop - scale * 0.05],
+        [shW * 1.12, torsoTop + scale * 0.16],
+        [shW * 1.08, torsoBot - scale * 0.06],
+        [shW * 0.84, torsoBot + scale * 0.02],
+        [-shW * 0.84, torsoBot + scale * 0.02],
+        [-shW * 1.08, torsoBot - scale * 0.06],
+        [-shW * 1.12, torsoTop + scale * 0.16]
+      ];
+      offsetFillPoly(ctx, bpPts, COL.PAPER, 1, 0, 0, 2348, boil);
+      if (!whiteOut) {
+        offsetFillPoly(ctx, bpPts, COL.INK, 0.32, 2, 2, 2349, boil);
+        hatchPoly(ctx, bpPts, { spacing: Math.max(4, scale * 0.048), angle: -Math.PI * 0.25, alpha: 0.68, width: 1.2, boil: boil, id: 2350 });
+      }
+      wobblePoly(ctx, bpPts, { closed: true, boil: boil, id: 2351, width: strokeW, amp: 1.1, stepLen: 14 });
+    }
+
+    // 就活スーツ上着（墨のハッチング塗り）
+    const jacketPts = [
+      [-shW * 0.96, torsoTop + scale * 0.05],
+      [-shW * 0.34, torsoTop - scale * 0.05],
+      [0, torsoTop + scale * 0.02],
+      [shW * 0.34, torsoTop - scale * 0.05],
+      [shW * 0.96, torsoTop + scale * 0.05],
+      [shW * 1.04, torsoTop + scale * 0.42],
+      [waistW * 1.06, torsoBot],
+      [-waistW * 1.06, torsoBot],
+      [-shW * 1.04, torsoTop + scale * 0.42]
+    ];
+    offsetFillPoly(ctx, jacketPts, COL.PAPER, 1, 0, 0, 2360, boil);
+    if (!whiteOut) {
+      offsetFillPoly(ctx, jacketPts, COL.INK, 0.16, 2.2, 2.0, 2361, boil);
+      hatchPoly(ctx, jacketPts, { spacing: Math.max(4, scale * 0.052), angle: Math.PI * 0.26, alpha: 0.54, width: 1.15, boil: boil, id: 2362 });
+    }
+    wobblePoly(ctx, jacketPts, { closed: true, boil: boil, id: 2363, width: strokeW, amp: 1.2, stepLen: 14 });
+
+    // 白いワイシャツのVゾーン
+    const shirtV = [
+      [-shW * 0.32, torsoTop - scale * 0.03],
+      [shW * 0.32, torsoTop - scale * 0.03],
+      [0, torsoTop + scale * 0.56]
+    ];
+    offsetFillPoly(ctx, shirtV, COL.PAPER, 1, 0, 0, 2375, boil);
+    wobblePoly(ctx, shirtV, { closed: true, boil: boil, id: 2376, width: strokeW * 0.85, amp: 0.8 });
+
+    // 襟（ラペル）
+    wobbleLine(ctx, -shW * 0.34, torsoTop - scale * 0.02, -shW * 0.46, torsoTop + scale * 0.24, { boil: boil, id: 2380, width: strokeW * 0.8 });
+    wobbleLine(ctx, -shW * 0.46, torsoTop + scale * 0.24, 0, torsoTop + scale * 0.56, { boil: boil, id: 2381, width: strokeW * 0.8 });
+    wobbleLine(ctx, shW * 0.34, torsoTop - scale * 0.02, shW * 0.46, torsoTop + scale * 0.24, { boil: boil, id: 2382, width: strokeW * 0.8 });
+    wobbleLine(ctx, shW * 0.46, torsoTop + scale * 0.24, 0, torsoTop + scale * 0.56, { boil: boil, id: 2383, width: strokeW * 0.8 });
+
+    // ネクタイ（墨色！口紅色ではない）
+    const tiePts = [
+      [-scale * 0.055, torsoTop + scale * 0.04],
+      [scale * 0.055, torsoTop + scale * 0.04],
+      [scale * 0.085, torsoTop + scale * 0.44],
+      [0, torsoTop + scale * 0.55],
+      [-scale * 0.085, torsoTop + scale * 0.44]
+    ];
+    offsetFillPoly(ctx, tiePts, whiteOut ? COL.PAPER : COL.INK, whiteOut ? 1 : 0.82, 1, 1, 2385, boil);
+    wobblePoly(ctx, tiePts, { closed: true, boil: boil, id: 2386, width: strokeW * 0.75, amp: 0.6 });
+
+    // リュックの肩ひも（背負っているとき）
+    if (shield !== 'backpack') {
+      const strapL = [
+        [-shW * 0.74, torsoTop + scale * 0.01],
+        [-shW * 0.52, torsoTop - scale * 0.01],
+        [-shW * 0.56, torsoTop + scale * 0.68],
+        [-shW * 0.80, torsoTop + scale * 0.66]
+      ];
+      const strapR = [
+        [shW * 0.52, torsoTop - scale * 0.01],
+        [shW * 0.74, torsoTop + scale * 0.01],
+        [shW * 0.80, torsoTop + scale * 0.66],
+        [shW * 0.56, torsoTop + scale * 0.68]
+      ];
+      offsetFillPoly(ctx, strapL, whiteOut ? COL.PAPER : COL.INK, whiteOut ? 1 : 0.72, 0.8, 0.8, 2392, boil);
+      offsetFillPoly(ctx, strapR, whiteOut ? COL.PAPER : COL.INK, whiteOut ? 1 : 0.72, 0.8, 0.8, 2393, boil);
+      wobblePoly(ctx, strapL, { closed: true, boil: boil, id: 2394, width: strokeW * 0.75, amp: 0.7 });
+      wobblePoly(ctx, strapR, { closed: true, boil: boil, id: 2398, width: strokeW * 0.75, amp: 0.7 });
+    }
+
+    // 通常の腕（新聞やリュックを持っていないとき）
+    if (shield === 'none') {
+      const armRaise = stun > 0 ? -scale * 0.25 : (sitting ? scale * 0.14 : 0);
+      const armL = [
+        [-shW * 0.94, torsoTop + scale * 0.12],
+        [-shW * 1.18, torsoTop + scale * 0.78 + armRaise],
+        [-shW * 0.96, torsoTop + scale * 0.84 + armRaise],
+        [-shW * 0.76, torsoTop + scale * 0.34]
+      ];
+      const armR = [
+        [shW * 0.94, torsoTop + scale * 0.12],
+        [shW * 1.18, torsoTop + scale * 0.78 + armRaise],
+        [shW * 0.96, torsoTop + scale * 0.84 + armRaise],
+        [shW * 0.76, torsoTop + scale * 0.34]
+      ];
+      offsetFillPoly(ctx, armL, COL.PAPER, 1, 0, 0, 2402, boil);
+      offsetFillPoly(ctx, armR, COL.PAPER, 1, 0, 0, 2403, boil);
+      if (!whiteOut) {
+        offsetFillPoly(ctx, armL, COL.INK, 0.16, 1.5, 1.5, 2404, boil);
+        offsetFillPoly(ctx, armR, COL.INK, 0.16, 1.5, 1.5, 2405, boil);
+        hatchPoly(ctx, armL, { spacing: Math.max(4, scale * 0.055), angle: Math.PI * 0.25, alpha: 0.5, width: 1.1, boil: boil, id: 2406 });
+        hatchPoly(ctx, armR, { spacing: Math.max(4, scale * 0.055), angle: Math.PI * 0.25, alpha: 0.5, width: 1.1, boil: boil, id: 2407 });
+      }
+      wobblePoly(ctx, armL, { closed: true, boil: boil, id: 2408, width: strokeW, amp: 1.0 });
+      wobblePoly(ctx, armR, { closed: true, boil: boil, id: 2414, width: strokeW, amp: 1.0 });
+
+      // 手先
+      const hL = makeOrganicEllipsePts(-shW * 1.08, torsoTop + scale * 0.85 + armRaise, scale * 0.10, scale * 0.11, 8, 2420, 0.07);
+      const hR = makeOrganicEllipsePts(shW * 1.08, torsoTop + scale * 0.85 + armRaise, scale * 0.10, scale * 0.11, 8, 2421, 0.07);
+      offsetFillPoly(ctx, hL, whiteOut ? COL.PAPER : COL.SKIN, 1, 1.2, 1.2, 2422, boil);
+      offsetFillPoly(ctx, hR, whiteOut ? COL.PAPER : COL.SKIN, 1, 1.2, 1.2, 2423, boil);
+      wobblePoly(ctx, hL, { closed: true, boil: boil, id: 2424, width: strokeW * 0.85, amp: 0.7 });
+      wobblePoly(ctx, hR, { closed: true, boil: boil, id: 2428, width: strokeW * 0.85, amp: 0.7 });
+    }
+
+    // ---- 3. 首と頭（ゆるい顔・短髪・青ざめ・頬のキスマーク） ----
+    const headY = -scale * 0.22;
+    const headRx = scale * 0.44;
+    const headRy = scale * 0.54;
+
+    // 首
+    const neckPts = [
+      [-scale * 0.14, torsoTop - scale * 0.14],
+      [scale * 0.14, torsoTop - scale * 0.14],
+      [scale * 0.16, torsoTop + scale * 0.08],
+      [-scale * 0.16, torsoTop + scale * 0.08]
+    ];
+    offsetFillPoly(ctx, neckPts, COL.PAPER, 1, 0, 0, 2432, boil);
+    if (!whiteOut) {
+      const skinA = hits === 0 ? 1 : (hits === 1 ? 0.58 : 0.28);
+      offsetFillPoly(ctx, neckPts, COL.SKIN, skinA, 1.8, 1.5, 2433, boil);
+    }
+    wobblePoly(ctx, neckPts, { closed: true, boil: boil, id: 2434, width: strokeW * 0.85, amp: 0.7 });
+
+    ctx.save();
+    ctx.translate(0, headY);
+    if (stun > 0) ctx.rotate(Math.sin(time * 38) * 0.07);
+    else if (whiteOut) ctx.rotate(0.14);
+
+    // 耳
+    const earL = makeOrganicEllipsePts(-headRx * 0.96, scale * 0.03, scale * 0.09, scale * 0.14, 8, 2438, 0.08);
+    const earR = makeOrganicEllipsePts(headRx * 0.96, scale * 0.04, scale * 0.09, scale * 0.14, 8, 2439, 0.08);
+    offsetFillPoly(ctx, earL, COL.PAPER, 1, 0, 0, 2440, boil);
+    offsetFillPoly(ctx, earR, COL.PAPER, 1, 0, 0, 2441, boil);
+    if (!whiteOut) {
+      const skinA = hits === 0 ? 1 : (hits === 1 ? 0.58 : 0.28);
+      offsetFillPoly(ctx, earL, COL.SKIN, skinA, 1.8, 1.4, 2442, boil);
+      offsetFillPoly(ctx, earR, COL.SKIN, skinA, 1.8, 1.4, 2443, boil);
+    }
+    wobblePoly(ctx, earL, { closed: true, boil: boil, id: 2444, width: strokeW * 0.85, amp: 0.7 });
+    wobblePoly(ctx, earR, { closed: true, boil: boil, id: 2448, width: strokeW * 0.85, amp: 0.7 });
+
+    // 顔輪郭（ゆるいいびつ楕円）
+    const facePts = makeOrganicEllipsePts(0, 0, headRx, headRy, 16, 2452, 0.055);
+    offsetFillPoly(ctx, facePts, COL.PAPER, 1, 0, 0, 2453, boil);
+    if (!whiteOut) {
+      // 当たるたびに青ざめる（肌色を紙色寄りに薄く）
+      const skinA = hits === 0 ? 1 : (hits === 1 ? 0.58 : 0.28);
+      offsetFillPoly(ctx, facePts, COL.SKIN, skinA, 2.4, 2.0, 2454, boil);
+    }
+
+    // 額の青ざめ縦線（1発以上で増える）
+    if (hits >= 1 && !whiteOut) {
+      const gloomCount = hits >= 2 ? 7 : 4;
+      for (let i = 0; i < gloomCount; i++) {
+        const gx = -headRx * 0.56 + (i / Math.max(1, gloomCount - 1)) * headRx * 1.12;
+        const gLen = headRy * (hits >= 2 ? 0.52 : 0.34) + (i % 2) * scale * 0.04;
+        wobbleLine(ctx, gx, -headRy * 0.72, gx, -headRy * 0.72 + gLen, {
+          boil: boil, id: 2456 + i, width: strokeW * 0.62, amp: 0.45, color: COL.INK, alpha: hits >= 2 ? 0.62 : 0.42
+        });
+      }
+    }
+
+    wobblePoly(ctx, facePts, { closed: true, boil: boil, id: 2465, width: strokeW, amp: 1.1, stepLen: 12 });
+
+    // 短髪（就活生らしい短め前髪・墨ハッチ塗り。真っ白時は線画だけ）
+    const hairPts = [
+      [-headRx * 1.02, -headRy * 0.06],
+      [-headRx * 1.06, -headRy * 0.52],
+      [-headRx * 0.78, -headRy * 0.98],
+      [-headRx * 0.22, -headRy * 1.14],
+      [headRx * 0.34, -headRy * 1.10],
+      [headRx * 0.86, -headRy * 0.90],
+      [headRx * 1.06, -headRy * 0.44],
+      [headRx * 1.00, -headRy * 0.04],
+      [headRx * 0.76, -headRy * 0.36],
+      [headRx * 0.42, -headRy * 0.50],
+      [headRx * 0.14, -headRy * 0.34],
+      [-headRx * 0.16, -headRy * 0.52],
+      [-headRx * 0.54, -headRy * 0.38],
+      [-headRx * 0.80, -headRy * 0.24]
+    ];
+    offsetFillPoly(ctx, hairPts, COL.PAPER, 1, 0, 0, 2480, boil);
+    if (!whiteOut) {
+      offsetFillPoly(ctx, hairPts, COL.INK, 0.28, 1.4, 1.2, 2481, boil);
+      hatchPoly(ctx, hairPts, { spacing: Math.max(3.5, scale * 0.042), angle: Math.PI * 0.22, alpha: 0.78, width: 1.2, boil: boil, id: 2482 });
+    }
+    wobblePoly(ctx, hairPts, { closed: true, boil: boil, id: 2483, width: strokeW * 0.95, amp: 0.9, stepLen: 10 });
+
+    // 眉（困り眉→必死眉→白目抜け）
+    const eyeSpan = scale * 0.18;
+    const eyeY = -scale * 0.02;
+    const browY = eyeY - scale * 0.14;
+    if (whiteOut) {
+      // 燃え尽き水平眉
+      wobbleLine(ctx, -eyeSpan - scale * 0.09, browY + 2, -eyeSpan + scale * 0.08, browY + 2, { boil: boil, id: 2500, width: strokeW * 0.7 });
+      wobbleLine(ctx, eyeSpan - scale * 0.08, browY + 2, eyeSpan + scale * 0.09, browY + 2, { boil: boil, id: 2501, width: strokeW * 0.7 });
+    } else if (stun > 0 || hits >= 2 || desp >= 2) {
+      // 強い困り八の字眉
+      wobbleLine(ctx, -eyeSpan - scale * 0.10, browY + scale * 0.05, -eyeSpan + scale * 0.08, browY - scale * 0.05, { boil: boil, id: 2500, width: strokeW * 0.85 });
+      wobbleLine(ctx, eyeSpan - scale * 0.08, browY - scale * 0.05, eyeSpan + scale * 0.10, browY + scale * 0.05, { boil: boil, id: 2501, width: strokeW * 0.85 });
+    } else {
+      // 「え？」の困り顔眉
+      wobbleLine(ctx, -eyeSpan - scale * 0.09, browY + scale * 0.02, -eyeSpan + scale * 0.08, browY - scale * 0.02, { boil: boil, id: 2500, width: strokeW * 0.8 });
+      wobbleLine(ctx, eyeSpan - scale * 0.08, browY - scale * 0.02, eyeSpan + scale * 0.09, browY + scale * 0.02, { boil: boil, id: 2501, width: strokeW * 0.8 });
+    }
+
+    // 目（ゆるい点目 / びくっと見開き / 真っ白のうつろな白目）
+    if (whiteOut) {
+      const eL = makeOrganicEllipsePts(-eyeSpan, eyeY, scale * 0.065, scale * 0.065, 8, 2504, 0.05);
+      const eR = makeOrganicEllipsePts(eyeSpan, eyeY, scale * 0.065, scale * 0.065, 8, 2505, 0.05);
+      wobblePoly(ctx, eL, { closed: true, boil: boil, id: 2506, width: strokeW * 0.75, amp: 0.5 });
+      wobblePoly(ctx, eR, { closed: true, boil: boil, id: 2510, width: strokeW * 0.75, amp: 0.5 });
+    } else if (stun > 0) {
+      // びくっと目を見開く（＞ ＜ ではなく小さな白目＋点）
+      const eL = makeOrganicEllipsePts(-eyeSpan, eyeY, scale * 0.075, scale * 0.085, 8, 2504, 0.05);
+      const eR = makeOrganicEllipsePts(eyeSpan, eyeY, scale * 0.075, scale * 0.085, 8, 2505, 0.05);
+      offsetFillPoly(ctx, eL, COL.PAPER, 1, 0, 0, 2506, boil);
+      offsetFillPoly(ctx, eR, COL.PAPER, 1, 0, 0, 2507, boil);
+      wobblePoly(ctx, eL, { closed: true, boil: boil, id: 2508, width: strokeW * 0.8, amp: 0.4 });
+      wobblePoly(ctx, eR, { closed: true, boil: boil, id: 2512, width: strokeW * 0.8, amp: 0.4 });
+      ctx.fillStyle = COL.INK;
+      ctx.beginPath();
+      ctx.arc(-eyeSpan, eyeY, Math.max(1.8, scale * 0.026), 0, Math.PI * 2);
+      ctx.arc(eyeSpan, eyeY, Math.max(1.8, scale * 0.026), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (isBlink) {
+      wobbleLine(ctx, -eyeSpan - scale * 0.06, eyeY, -eyeSpan + scale * 0.06, eyeY, { boil: boil, id: 2504, width: strokeW * 0.8 });
+      wobbleLine(ctx, eyeSpan - scale * 0.06, eyeY, eyeSpan + scale * 0.06, eyeY, { boil: boil, id: 2505, width: strokeW * 0.8 });
+    } else {
+      ctx.fillStyle = COL.INK;
+      const dotR = Math.max(2.2, scale * 0.036);
+      ctx.beginPath();
+      ctx.arc(-eyeSpan, eyeY, dotR, 0, Math.PI * 2);
+      ctx.arc(eyeSpan, eyeY, dotR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 鼻（小さなゆるい線）
+    wobbleLine(ctx, 0, scale * 0.02, scale * 0.03, scale * 0.13, { boil: boil, id: 2518, width: strokeW * 0.72, amp: 0.45 });
+
+    // 口
+    const mouthY = scale * 0.27;
+    if (whiteOut) {
+      // 魂が出るぽかん口
+      const mPts = makeOrganicEllipsePts(0, mouthY, scale * 0.09, scale * 0.075, 8, 2520, 0.06);
+      wobblePoly(ctx, mPts, { closed: true, boil: boil, id: 2521, width: strokeW * 0.8, amp: 0.5 });
+      // 口からふわっと出る小さな魂（ふるえ線のゆるい白いもや）
+      if (soulP > 0.02) {
+        const sLift = soulP * scale * 0.72 + scale * 0.16;
+        const sSway = Math.sin(time * 3.8) * scale * 0.08;
+        const sxSoul = scale * 0.34 + soulP * scale * 0.26 + sSway;
+        const sySoul = mouthY - sLift;
+        const sr = scale * (0.16 + Math.min(0.14, soulP * 0.16));
+        const soulPts = [
+          [sxSoul, sySoul - sr * 1.05],
+          [sxSoul + sr * 0.85, sySoul - sr * 0.45],
+          [sxSoul + sr * 0.72, sySoul + sr * 0.40],
+          [sxSoul + sr * 0.14, sySoul + sr * 0.92],
+          [sxSoul - sr * 0.42, sySoul + sr * 1.48],
+          [sxSoul - sr * 0.32, sySoul + sr * 0.72],
+          [sxSoul - sr * 0.80, sySoul + sr * 0.22],
+          [sxSoul - sr * 0.76, sySoul - sr * 0.56]
+        ];
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, soulP * 2.5) * (1 - Math.max(0, soulP - 0.85) * 3.5);
+        offsetFillPoly(ctx, soulPts, COL.PAPER, 0.96, 0, 0, 2524, boil);
+        wobblePoly(ctx, soulPts, { closed: true, boil: boil, id: 2525, width: strokeW * 0.85, amp: 0.85, alpha: 0.88, stepLen: 10 });
+        ctx.restore();
+      }
+    } else if (stun > 0) {
+      // 驚きの小さい丸口
+      const mPts = makeOrganicEllipsePts(0, mouthY, scale * 0.08, scale * 0.10, 8, 2520, 0.06);
+      offsetFillPoly(ctx, mPts, COL.INK, 0.8, 0, 0, 2521, boil);
+      wobblePoly(ctx, mPts, { closed: true, boil: boil, id: 2522, width: strokeW * 0.8, amp: 0.4 });
+    } else if (hits >= 1 || desp >= 2) {
+      // 震える波線口
+      wobblePoly(ctx, [
+        [-scale * 0.13, mouthY + 2],
+        [-scale * 0.05, mouthY - 2],
+        [scale * 0.04, mouthY + 2],
+        [scale * 0.13, mouthY - 1]
+      ], { closed: false, boil: boil, id: 2520, width: strokeW * 0.8, amp: 0.5 });
+    } else {
+      // ゆるい「え？」口
+      wobbleLine(ctx, -scale * 0.09, mouthY, scale * 0.09, mouthY + 2, { boil: boil, id: 2520, width: strokeW * 0.8, amp: 0.45 });
+    }
+
+    // 汗（必死度・被弾で増える）
+    if (!whiteOut) {
+      if (desp >= 1 || hits >= 1) {
+        drawSweatDrop(ctx, headRx * 0.74, -headRy * 0.24 + ((time * 20) % (scale * 0.12)), scale * 0.072, boil, 2530);
+      }
+      if (desp >= 2 || hits >= 2) {
+        drawSweatDrop(ctx, -headRx * 0.78, -headRy * 0.10 + ((time * 24 + 5) % (scale * 0.14)), scale * 0.075, boil, 2534);
+      }
+    }
+
+    // 頬・顔に当たったキスマーク（口紅色）
+    for (let i = 0; i < faceMarks.length; i++) {
+      const m = faceMarks[i];
+      drawKissMark(ctx, {
+        id: m.id || (6100 + i * 29),
+        x: m.nx * headRx,
+        y: m.ny * headRy,
+        size: Math.max(8, scale * 0.18),
+        rot: m.rot || ((i % 2 === 0 ? -0.22 : 0.24)),
+        alpha: whiteOut ? 0.55 : 0.88
+      }, boil);
+    }
+
+    ctx.restore(); // head
+
+    // ---- 4. 特技の防御アイテム（前面レイヤー：新聞盾 / リュック前抱え） ----
+    if (shield === 'newspaper' && !whiteOut) {
+      const nw = scale * 1.48;
+      const nh = scale * 1.12;
+      const nx = -nw * 0.5;
+      const ny = -scale * 0.66;
+      const pPts = [
+        [nx, ny],
+        [nx + nw, ny - scale * 0.03],
+        [nx + nw - scale * 0.04, ny + nh],
+        [nx + scale * 0.03, ny + nh + scale * 0.02]
+      ];
+      offsetFillPoly(ctx, pPts, COL.PAPER, 0.98, 0, 0, 2550, boil);
+      offsetFillPoly(ctx, pPts, COL.SKIN, 0.14, 2, 2, 2551, boil);
+      wobblePoly(ctx, pPts, { closed: true, boil: boil, id: 2552, width: strokeW, amp: 1.1, stepLen: 14 });
+      // 中央の折り目
+      wobbleLine(ctx, 0, ny, 0, ny + nh, { boil: boil, id: 2558, width: strokeW * 0.7, amp: 0.7, alpha: 0.55 });
+      // 見出しと記事の横線
+      wobbleRect(ctx, nx + nw * 0.08, ny + nh * 0.10, nw * 0.36, nh * 0.16, {
+        fill: COL.INK, fillAlpha: 0.75, fillDx: 0, fillDy: 0, boil: boil, id: 2560, width: 1.2
+      });
+      for (let r = 0; r < 5; r++) {
+        const ly = ny + nh * (0.34 + r * 0.12);
+        wobbleLine(ctx, nx + nw * 0.08, ly, nx + nw * 0.44, ly, { boil: boil, id: 2566 + r, width: 1.1, amp: 0.4, alpha: 0.55 });
+        wobbleLine(ctx, nx + nw * 0.56, ly - nh * 0.14, nx + nw * 0.92, ly - nh * 0.14, { boil: boil, id: 2574 + r, width: 1.1, amp: 0.4, alpha: 0.55 });
+      }
+      // 1発受けた後の破れ目
+      if (paperHits >= 1) {
+        wobblePoly(ctx, [
+          [nx + nw * 0.25, ny],
+          [nx + nw * 0.32, ny + nh * 0.26],
+          [nx + nw * 0.22, ny + nh * 0.44]
+        ], { closed: false, boil: boil, id: 2582, width: strokeW * 1.1, amp: 0.9 });
+      }
+      // 新聞についたキスマーク
+      for (let i = 0; i < paperMarks.length; i++) {
+        const pm = paperMarks[i];
+        drawKissMark(ctx, {
+          id: pm.id || (6400 + i * 31),
+          x: pm.ox * scale,
+          y: pm.oy * scale,
+          size: Math.max(10, scale * 0.22),
+          rot: pm.rot || 0.15,
+          alpha: 0.88
+        }, boil);
+      }
+      // 新聞の左右をつかむ両手
+      const nhL = makeOrganicEllipsePts(nx - scale * 0.02, ny + nh * 0.55, scale * 0.09, scale * 0.12, 8, 2588, 0.07);
+      const nhR = makeOrganicEllipsePts(nx + nw + scale * 0.02, ny + nh * 0.55, scale * 0.09, scale * 0.12, 8, 2589, 0.07);
+      offsetFillPoly(ctx, nhL, COL.SKIN, 1, 1, 1, 2590, boil);
+      offsetFillPoly(ctx, nhR, COL.SKIN, 1, 1, 1, 2591, boil);
+      wobblePoly(ctx, nhL, { closed: true, boil: boil, id: 2592, width: strokeW * 0.85, amp: 0.6 });
+      wobblePoly(ctx, nhR, { closed: true, boil: boil, id: 2596, width: strokeW * 0.85, amp: 0.6 });
+    } else if (shield === 'backpack' && !whiteOut) {
+      // 黒いリュックを前に抱えて守る
+      const bw = scale * 0.96;
+      const bh = scale * 1.02;
+      const bx = -bw * 0.5;
+      const by = -scale * 0.10;
+      const bPts = [
+        [bx + bw * 0.12, by],
+        [bx + bw * 0.88, by],
+        [bx + bw, by + bh * 0.22],
+        [bx + bw * 0.96, by + bh],
+        [bx + bw * 0.04, by + bh],
+        [bx, by + bh * 0.22]
+      ];
+      offsetFillPoly(ctx, bPts, COL.PAPER, 1, 0, 0, 2600, boil);
+      offsetFillPoly(ctx, bPts, COL.INK, 0.36, 2, 2, 2601, boil);
+      hatchPoly(ctx, bPts, { spacing: Math.max(3.8, scale * 0.045), angle: -Math.PI * 0.25, alpha: 0.72, width: 1.25, boil: boil, id: 2602 });
+      wobblePoly(ctx, bPts, { closed: true, boil: boil, id: 2603, width: strokeW * 1.05, amp: 1.0, stepLen: 12 });
+      // フロントポケットのファスナー線
+      wobbleRect(ctx, bx + bw * 0.14, by + bh * 0.52, bw * 0.72, bh * 0.36, {
+        boil: boil, id: 2610, width: strokeW * 0.8, amp: 0.7, color: COL.PAPER, alpha: 0.75
+      });
+      // 抱え込む両手
+      const bhL = makeOrganicEllipsePts(bx - scale * 0.02, by + bh * 0.44, scale * 0.11, scale * 0.13, 8, 2616, 0.07);
+      const bhR = makeOrganicEllipsePts(bx + bw + scale * 0.02, by + bh * 0.44, scale * 0.11, scale * 0.13, 8, 2617, 0.07);
+      offsetFillPoly(ctx, bhL, COL.SKIN, 1, 1.2, 1.2, 2618, boil);
+      offsetFillPoly(ctx, bhR, COL.SKIN, 1, 1.2, 1.2, 2619, boil);
+      wobblePoly(ctx, bhL, { closed: true, boil: boil, id: 2620, width: strokeW * 0.9, amp: 0.6 });
+      wobblePoly(ctx, bhR, { closed: true, boil: boil, id: 2624, width: strokeW * 0.9, amp: 0.6 });
+    }
+
+    ctx.restore(); // upper body
+    ctx.restore(); // root
+  }
+
+  // =========================================================================
+  // 画面下の自分（おっさん）の手（毛付き）＋タオルのはしっこ
+  // =========================================================================
+  function drawOssanFirstPerson(ctx, viewW, viewH, boil, st) {
+    const time = st.time || 0;
+    const pose = st.pose || 'idle'; // 'idle' | 'charge' | 'throw' | 'winFistPump' | 'loseWipe'
+    const chargeT = st.chargeTime || 0;
+    const throwP = st.throwProgress || 0; // 0..1
+    const aimX = st.aimX != null ? st.aimX : viewW * 0.5;
+    const poseP = st.poseProgress || 0;   // 0..1 (win/lose演出用)
+    const u = Math.min(viewW * 0.27, viewH * 0.165, 128);
+
+    ctx.save();
+    // プレイ中の電光掲示板より下に腕やタオルがはみ出さないようクリップ
+    if (st.clipBottom != null) {
+      ctx.beginPath();
+      ctx.rect(0, 0, viewW, st.clipBottom);
+      ctx.clip();
+    }
+
+    // 1. 画面下の左端に、自分のタオルのはしっこがちらっと見える
+    const wipeLift = pose === 'loseWipe' ? Math.sin(Math.min(1, poseP) * Math.PI) * u * 1.15 : 0;
+    const wipeShiftX = pose === 'loseWipe' ? Math.sin(Math.min(1, poseP) * Math.PI) * u * 0.55 : 0;
+    const towelX = viewW * 0.14 + wipeShiftX;
+    const towelY = viewH - 44 - wipeLift;
+    const towelPts = [
+      [towelX - u * 0.72, towelY - u * 0.16],
+      [towelX + u * 0.42, towelY - u * 0.24],
+      [towelX + u * 0.56, towelY + u * 0.85],
+      [towelX - u * 0.66, towelY + u * 0.90]
+    ];
+    offsetFillPoly(ctx, towelPts, COL.PAPER, 0.98, 0, 0, 2640, boil);
+    offsetFillPoly(ctx, towelPts, COL.SKIN, 0.20, 2.5, 2.0, 2641, boil);
+    wobblePoly(ctx, towelPts, { closed: true, boil: boil, id: 2642, width: 2.6, amp: 1.2, stepLen: 16 });
+    // タオル端の2本線
+    wobbleLine(ctx, towelX - u * 0.56, towelY + u * 0.08, towelX + u * 0.36, towelY + u * 0.02, {
+      boil: boil, id: 2648, width: 2.0, amp: 0.8
+    });
+    wobbleLine(ctx, towelX - u * 0.54, towelY + u * 0.19, towelX + u * 0.38, towelY + u * 0.13, {
+      boil: boil, id: 2649, width: 1.5, amp: 0.7
+    });
+
+    // 2. 自分（おっさん）の右手（手の甲に毛・指先をすぼめる／前へ振り出す／ガッツポーズ／汗拭き）
+    let hx = viewW * 0.68;
+    let hy = viewH - 52 + u * 0.16;
+    let hRot = -0.18;
+    let hScale = 1.0;
+    let openPalm = false;
+    let fist = false;
+
+    const aimNorm = Math.max(-1, Math.min(1, (aimX - viewW * 0.5) / (viewW * 0.5)));
+
+    if (pose === 'idle') {
+      hy += Math.sin(time * 2.4) * 3.5;
+      hx += aimNorm * u * 0.22;
+    } else if (pose === 'charge') {
+      // ためるとき手は画面下から口元（画面下中央）へ上がり、指先をすぼめる
+      const rise = Math.min(1, chargeT / 0.28);
+      const ease = 1 - Math.pow(1 - rise, 2);
+      const vib = Math.min(4.2, 0.8 + chargeT * 2.2);
+      hx = viewW * 0.52 + aimNorm * u * 0.26 + Math.sin(time * 42) * vib;
+      hy = viewH - 56 - ease * u * 0.54 + Math.cos(time * 47) * vib * 0.7;
+      hRot = -0.28 + aimNorm * 0.16;
+      hScale = 1.0 + Math.min(0.14, chargeT * 0.08);
+    } else if (pose === 'throw') {
+      // 投げると前へ大きく振り出す
+      const tp = Math.max(0, Math.min(1, throwP));
+      const swing = Math.sin(tp * Math.PI);
+      hx = viewW * 0.54 + aimNorm * u * 0.65;
+      hy = viewH - 64 - swing * u * 1.15;
+      hRot = -0.08 + aimNorm * 0.36;
+      hScale = 1.05 - swing * 0.16;
+      openPalm = true;
+    } else if (pose === 'winFistPump') {
+      // 勝ち：ゆっくりガッツポーズ
+      const p = Math.max(0, Math.min(1, poseP));
+      const lift = 1 - Math.pow(1 - Math.min(1, p * 1.5), 3);
+      const bob = p > 0.65 ? Math.sin((p - 0.65) * 14) * 6 : 0;
+      hx = viewW * 0.62;
+      hy = viewH - 42 - lift * u * 1.18 + bob;
+      hRot = -0.14 - lift * 0.12;
+      fist = true;
+    } else if (pose === 'loseWipe') {
+      // 負け：タオルを持って汗をそっとふく
+      const p = Math.max(0, Math.min(1, poseP));
+      const sweep = Math.sin(p * Math.PI);
+      hx = towelX + u * 0.25 + Math.sin(p * Math.PI * 3) * u * 0.14;
+      hy = viewH - 52 - sweep * u * 0.88;
+      hRot = -0.42;
+      fist = true;
+    }
+
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.rotate(hRot);
+    ctx.scale(hScale, hScale);
+
+    // 前腕（画面下端へ伸びる）
+    const armPts = [
+      [-u * 0.28, u * 0.32],
+      [u * 0.32, u * 0.26],
+      [u * 0.54, u * 1.65],
+      [-u * 0.22, u * 1.65]
+    ];
+    offsetFillPoly(ctx, armPts, COL.SKIN, 1, 3.0, 2.5, 2655, boil);
+    wobblePoly(ctx, armPts, { closed: true, boil: boil, id: 2656, width: 2.8, amp: 1.3, stepLen: 16 });
+    // 腕毛（短い墨線）
+    const armHairs = [
+      [-0.12, 0.56, -0.06, 0.72], [0.06, 0.62, 0.13, 0.78], [0.22, 0.54, 0.28, 0.70],
+      [-0.04, 0.84, 0.04, 0.98], [0.16, 0.88, 0.22, 1.04], [-0.14, 0.96, -0.07, 1.10]
+    ];
+    for (let i = 0; i < armHairs.length; i++) {
+      const h = armHairs[i];
+      wobbleLine(ctx, h[0] * u, h[1] * u, h[2] * u, h[3] * u, {
+        boil: boil, id: 2662 + i, width: 1.6, amp: 0.6, alpha: 0.82
+      });
+    }
+
+    if (fist) {
+      // ガッツポーズ / タオル持ちの握りこぶし
+      const fistPts = [
+        [-u * 0.42, -u * 0.28],
+        [-u * 0.22, -u * 0.48],
+        [u * 0.28, -u * 0.46],
+        [u * 0.48, -u * 0.18],
+        [u * 0.42, u * 0.32],
+        [-u * 0.36, u * 0.36]
+      ];
+      offsetFillPoly(ctx, fistPts, COL.SKIN, 1, 2.8, 2.2, 2670, boil);
+      wobblePoly(ctx, fistPts, { closed: true, boil: boil, id: 2671, width: 2.8, amp: 1.2, stepLen: 14 });
+      // 握った指の節線
+      wobbleLine(ctx, -u * 0.16, -u * 0.42, -u * 0.14, -u * 0.06, { boil: boil, id: 2678, width: 2.0, amp: 0.6 });
+      wobbleLine(ctx, u * 0.06, -u * 0.43, u * 0.08, -u * 0.05, { boil: boil, id: 2679, width: 2.0, amp: 0.6 });
+      wobbleLine(ctx, u * 0.26, -u * 0.38, u * 0.26, -u * 0.04, { boil: boil, id: 2680, width: 2.0, amp: 0.6 });
+      // 親指の折り返し
+      wobblePoly(ctx, [[-u * 0.38, -u * 0.02], [u * 0.04, -u * 0.08], [u * 0.02, u * 0.16], [-u * 0.34, u * 0.18]], {
+        closed: false, boil: boil, id: 2682, width: 2.2, amp: 0.7
+      });
+      // ガッツポーズ時の喜び線
+      if (pose === 'winFistPump' && poseP > 0.35) {
+        wobbleLine(ctx, -u * 0.62, -u * 0.56, -u * 0.82, -u * 0.74, { boil: boil, id: 2686, width: 2.2, amp: 0.7 });
+        wobbleLine(ctx, 0, -u * 0.64, 0, -u * 0.88, { boil: boil, id: 2687, width: 2.2, amp: 0.7 });
+        wobbleLine(ctx, u * 0.58, -u * 0.54, u * 0.78, -u * 0.72, { boil: boil, id: 2688, width: 2.2, amp: 0.7 });
+      }
+    } else if (openPalm) {
+      // 投げキッス振り出し：大きく開いた手
+      const handPts = [
+        [-u * 0.38, u * 0.34],
+        [-u * 0.56, -u * 0.18],
+        [-u * 0.34, -u * 0.68],
+        [-u * 0.12, -u * 0.34],
+        [-u * 0.06, -u * 0.84],
+        [u * 0.14, -u * 0.82],
+        [u * 0.16, -u * 0.32],
+        [u * 0.34, -u * 0.70],
+        [u * 0.48, -u * 0.58],
+        [u * 0.44, u * 0.28]
+      ];
+      offsetFillPoly(ctx, handPts, COL.SKIN, 1, 2.8, 2.2, 2690, boil);
+      wobblePoly(ctx, handPts, { closed: true, boil: boil, id: 2691, width: 2.8, amp: 1.2, stepLen: 14 });
+      // 振り出し運動線
+      wobbleLine(ctx, -u * 0.68, -u * 0.46, -u * 0.88, -u * 0.82, { boil: boil, id: 2704, width: 2.0, amp: 0.8, alpha: 0.75 });
+      wobbleLine(ctx, u * 0.60, -u * 0.42, u * 0.82, -u * 0.78, { boil: boil, id: 2705, width: 2.0, amp: 0.8, alpha: 0.75 });
+    } else {
+      // 通常・ため中：指先をすぼめて口元へ運ぶ形（手の甲がこちら向き・毛付き）
+      const backHandPts = [
+        [-u * 0.36, u * 0.36],
+        [-u * 0.44, -u * 0.12],
+        [-u * 0.26, -u * 0.58],
+        [-u * 0.02, -u * 0.72],
+        [u * 0.24, -u * 0.62],
+        [u * 0.44, -u * 0.14],
+        [u * 0.38, u * 0.34]
+      ];
+      offsetFillPoly(ctx, backHandPts, COL.SKIN, 1, 3.0, 2.4, 2710, boil);
+      // 手の甲の影ハッチ（右側）
+      const hShade = [
+        [u * 0.12, -u * 0.54],
+        [u * 0.44, -u * 0.14],
+        [u * 0.38, u * 0.34],
+        [u * 0.14, u * 0.34]
+      ];
+      hatchPoly(ctx, hShade, { spacing: 7, angle: Math.PI * 0.25, alpha: 0.24, width: 1.1, boil: boil, id: 2711 });
+      wobblePoly(ctx, backHandPts, { closed: true, boil: boil, id: 2712, width: 2.8, amp: 1.2, stepLen: 14 });
+
+      // すぼめた指の境目線（3本）
+      wobbleLine(ctx, -u * 0.14, -u * 0.56, -u * 0.18, -u * 0.16, { boil: boil, id: 2722, width: 1.9, amp: 0.6 });
+      wobbleLine(ctx, u * 0.04, -u * 0.66, u * 0.02, -u * 0.18, { boil: boil, id: 2723, width: 1.9, amp: 0.6 });
+      wobbleLine(ctx, u * 0.22, -u * 0.54, u * 0.20, -u * 0.14, { boil: boil, id: 2724, width: 1.8, amp: 0.6 });
+    }
+
+    // 手の甲の毛（短い墨線：どのポーズでもおっさんの手だと一目でわかる）
+    const handHairs = [
+      [-0.22, 0.04, -0.15, 0.16], [-0.06, -0.02, 0.01, 0.12], [0.12, 0.02, 0.19, 0.14],
+      [-0.16, 0.18, -0.09, 0.30], [0.04, 0.16, 0.12, 0.28], [0.22, 0.16, 0.28, 0.28],
+      [-0.02, -0.14, 0.05, -0.04]
+    ];
+    for (let i = 0; i < handHairs.length; i++) {
+      const h = handHairs[i];
+      wobbleLine(ctx, h[0] * u, h[1] * u, h[2] * u, h[3] * u, {
+        boil: boil, id: 2730 + i, width: 1.7, amp: 0.55, color: COL.INK, alpha: 0.85
+      });
+    }
+
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 当てろモードHUD（時計・唇アイコン3つ・操作ヒント・電光掲示板）
+  // =========================================================================
+  function drawAteruHUD(ctx, viewW, viewH, boil, hud) {
+    const hudAlpha = hud.hudAlpha != null ? hud.hudAlpha : 1;
+
+    if (hudAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = hudAlpha;
+
+      // 1. 上部中央：駅の時計風
+      const clockW = 104;
+      const clockH = 38;
+      const clockX = viewW * 0.5 - clockW * 0.5;
+      const clockY = 14;
+      wobbleRect(ctx, clockX, clockY, clockW, clockH, {
+        fill: COL.INK, fillAlpha: 0.94, fillDx: 1, fillDy: 1,
+        boil: boil, id: 2760, width: 2.0, amp: 0.9, color: COL.INK
+      });
+      wobbleRect(ctx, clockX + 4, clockY + 4, clockW - 8, clockH - 8, {
+        boil: boil, id: 2765, width: 1.0, amp: 0.5, color: COL.PAPER, alpha: 0.55
+      });
+
+      ctx.save();
+      ctx.fillStyle = COL.PAPER;
+      ctx.font = '700 21px ' + FONT_UI;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(hud.clockText, clockX + clockW * 0.5, clockY + clockH * 0.5 + 1);
+      ctx.restore();
+
+      // 2. 時計の下：命中数（唇アイコン3つ、当たると赤く塗られる）
+      const indY = clockY + clockH + 16;
+      for (let i = 0; i < 3; i++) {
+        const ix = viewW * 0.5 + (i - 1) * 32;
+        drawMiniLipIcon(ctx, ix, indY, 8.5, i < (hud.landed || 0), boil, 2770 + i * 20);
+      }
+
+      // 3. 操作ヒント（最初の3.5秒）
+      if (hud.hintAlpha > 0.02) {
+        ctx.save();
+        ctx.globalAlpha = hudAlpha * hud.hintAlpha;
+        const isMobile = hud.isMobile !== false;
+        const txt = isMobile ? '長押しでためて 離して投げろ' : '長押し（スペース可）でためて離せ';
+        const fontSize = Math.min(15, Math.max(12.5, Math.round(viewW * 0.036)));
+        ctx.font = '700 ' + fontSize + 'px ' + FONT_UI;
+        const textW = ctx.measureText(txt).width;
+        const boxW = Math.min(viewW - 24, textW + 30);
+        const boxH = 38;
+        const bx = viewW * 0.5 - boxW * 0.5;
+        const by = clockY + clockH + 34;
+
+        wobbleRect(ctx, bx, by, boxW, boxH, {
+          fill: COL.PAPER, fillAlpha: 0.93, fillDx: 2, fillDy: 2,
+          boil: boil, id: 2840, width: 2.0, amp: 1.0, stepLen: 16
+        });
+        ctx.fillStyle = COL.INK;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(txt, viewW * 0.5, by + boxH * 0.52);
+        ctx.restore();
+      }
+
+      // 4. 画面下：電光掲示板アナウンス帯
+      const barH = 38;
+      const barY = viewH - barH - 8;
+      const barX = 10;
+      const barW = viewW - 20;
+      wobbleRect(ctx, barX, barY, barW, barH, {
+        fill: COL.INK, fillAlpha: 0.95, fillDx: 1, fillDy: 1,
+        boil: boil, id: 2850, width: 2.2, amp: 1.0, color: COL.INK, stepLen: 22
+      });
+      wobbleRect(ctx, barX + 4, barY + 4, barW - 8, barH - 8, {
+        boil: boil, id: 2855, width: 1.0, amp: 0.5, color: COL.PAPER, alpha: 0.4, stepLen: 26
+      });
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(barX + 8, barY + 2, barW - 16, barH - 4);
+      ctx.clip();
+
+      const urgent = hud.urgentAnnounce;
+      const blink = urgent ? (Math.sin(hud.time * 12) > -0.35 ? 1 : 0.35) : 1;
+      ctx.globalAlpha = hudAlpha * blink;
+      ctx.fillStyle = urgent ? COL.LIP : COL.PAPER;
+      ctx.font = '700 15px ' + FONT_UI;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(hud.tickerText, barX + barW - hud.tickerOffset, barY + barH * 0.5 + 1);
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    drawSpeakerButton(ctx, hud.muteBtn, hud.muted, boil);
+  }
+
+  // =========================================================================
+  // 当てろ負け演出の電車（青年が乗りこみ、窓の向こうでほっとした顔）
+  // =========================================================================
+  function drawAteruTrain(ctx, viewW, viewH, trainLeftX, boil, opts) {
+    const o = opts || {};
+    const m = getTailWindowRect(viewW, viewH, trainLeftX);
+    const carH = m.carH;
+    const topY = m.topY;
+    const carW = m.carW;
+    const carCount = m.carCount;
+    const gap = m.gap;
+    const doorOpen = Math.max(0, Math.min(1, o.doorOpen || 0));
+    const showYouthInWindow = !!o.showYouthInWindow;
+    const youthHits = o.youthHits || 0;
+
+    for (let c = 0; c < carCount; c++) {
+      const x = trainLeftX + c * (carW + gap);
+      if (x > viewW + 60 || x + carW < -60) continue;
+
+      const bodyPts = [
+        [x, topY],
+        [x + carW, topY],
+        [x + carW, topY + carH],
+        [x, topY + carH]
+      ];
+      offsetFillPoly(ctx, bodyPts, COL.PAPER, 1, 0, 0, 2900 + c, boil);
+
+      const underPts = [
+        [x, topY + carH * 0.84],
+        [x + carW, topY + carH * 0.84],
+        [x + carW, topY + carH],
+        [x, topY + carH]
+      ];
+      hatchPoly(ctx, underPts, { spacing: 7, angle: Math.PI * 0.25, alpha: 0.35, width: 1.4, boil: boil, id: 2905 + c });
+
+      const bandY = topY + carH * 0.58;
+      const bandH = carH * 0.09;
+      wobbleRect(ctx, x + 2, bandY, carW - 4, bandH, {
+        fill: COL.SKIN, fillAlpha: 0.72, fillDx: 0, fillDy: 2,
+        boil: boil, id: 2910 + c * 5, width: 2.2, amp: 1.2, stepLen: 26
+      });
+
+      const slotCount = 4;
+      const pad = 22;
+      const slotW = (carW - pad * 2) / slotCount;
+      for (let s = 0; s < slotCount; s++) {
+        const sx = x + pad + s * slotW;
+        if (s === 1 || s === 3) {
+          const dW = slotW * 0.76;
+          const dX = sx + slotW * 0.12;
+          const dY = topY + carH * 0.12;
+          const dH = carH * 0.72;
+          // 開いたドアの暗い車内
+          if (doorOpen > 0.02) {
+            const gapW = dW * 0.72 * doorOpen;
+            wobbleRect(ctx, dX + (dW - gapW) * 0.5, dY, gapW, dH, {
+              fill: COL.INK, fillAlpha: 0.38, fillDx: 0, fillDy: 0, boil: boil, id: 2920 + s, width: 1.2
+            });
+          }
+          wobbleRect(ctx, dX, dY, dW, dH, { boil: boil, id: 2925 + c * 20 + s * 4, width: 2.2, amp: 1.0, stepLen: 22 });
+          const slide = dW * 0.34 * doorOpen;
+          wobbleLine(ctx, dX + dW * 0.5 - slide, dY, dX + dW * 0.5 - slide, dY + dH, { boil: boil, id: 2927 + c * 20 + s * 4, width: 1.8, amp: 0.9 });
+          if (slide > 2) {
+            wobbleLine(ctx, dX + dW * 0.5 + slide, dY, dX + dW * 0.5 + slide, dY + dH, { boil: boil, id: 2928 + c * 20 + s * 4, width: 1.8, amp: 0.9 });
+          }
+          // ドア窓
+          const dwH = carH * 0.28;
+          if (doorOpen < 0.5) {
+            wobbleRect(ctx, dX + 8, dY + 14, dW * 0.5 - 12, dwH, { fill: COL.INK, fillAlpha: 0.16, fillDx: 0, fillDy: 0, boil: boil, id: 2935 + s, width: 1.8, amp: 0.8 });
+            wobbleRect(ctx, dX + dW * 0.5 + 4, dY + 14, dW * 0.5 - 12, dwH, { fill: COL.INK, fillAlpha: 0.16, fillDx: 0, fillDy: 0, boil: boil, id: 2940 + s, width: 1.8, amp: 0.8 });
+          }
+        } else {
+          const wX = sx + 6;
+          const wY = topY + carH * 0.16;
+          const wW = slotW - 12;
+          const wH = carH * 0.34;
+          const wPts = [[wX, wY], [wX + wW, wY], [wX + wW, wY + wH], [wX, wY + wH]];
+          const isYouthWin = (c === 1 && s === 2 && showYouthInWindow);
+          offsetFillPoly(ctx, wPts, COL.INK, isYouthWin ? 0.10 : 0.15, 0, 0, 2945 + s, boil);
+
+          if (isYouthWin) {
+            // 窓の向こうでほっとした顔の青年
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(wX + 2, wY + 2, wW - 4, wH - 4);
+            ctx.clip();
+            const u = Math.min(wW * 0.44, wH * 0.42, 54);
+            const yx = wX + wW * 0.5;
+            const yy = wY + wH * 0.58;
+            // スーツ肩
+            const shPts = [[yx - u * 0.95, yy + u * 0.55], [yx + u * 0.95, yy + u * 0.55], [yx + u * 1.1, yy + u * 1.6], [yx - u * 1.1, yy + u * 1.6]];
+            offsetFillPoly(ctx, shPts, COL.INK, 0.22, 1, 1, 2950, boil);
+            hatchPoly(ctx, shPts, { spacing: 5, angle: Math.PI * 0.25, alpha: 0.5, width: 1.0, boil: boil, id: 2951 });
+            wobblePoly(ctx, shPts, { closed: true, boil: boil, id: 2952, width: 2.0, amp: 0.8 });
+            // 顔
+            const fPts = makeOrganicEllipsePts(yx, yy - u * 0.06, u * 0.54, u * 0.64, 14, 2955, 0.05);
+            offsetFillPoly(ctx, fPts, COL.PAPER, 1, 0, 0, 2956, boil);
+            offsetFillPoly(ctx, fPts, COL.SKIN, youthHits >= 2 ? 0.45 : (youthHits === 1 ? 0.72 : 1), 1.8, 1.5, 2957, boil);
+            wobblePoly(ctx, fPts, { closed: true, boil: boil, id: 2958, width: 2.1, amp: 0.9 });
+            // 短髪
+            const hPts = [
+              [yx - u * 0.56, yy - u * 0.16], [yx - u * 0.52, yy - u * 0.66],
+              [yx, yy - u * 0.78], [yx + u * 0.52, yy - u * 0.64],
+              [yx + u * 0.56, yy - u * 0.14], [yx + u * 0.26, yy - u * 0.36],
+              [yx - u * 0.18, yy - u * 0.38]
+            ];
+            offsetFillPoly(ctx, hPts, COL.INK, 0.72, 1, 1, 2962, boil);
+            wobblePoly(ctx, hPts, { closed: true, boil: boil, id: 2963, width: 1.9, amp: 0.7 });
+            // ほっとした閉じ目（弧線）と安堵の口
+            wobblePoly(ctx, [[yx - u * 0.30, yy - u * 0.08], [yx - u * 0.20, yy - u * 0.14], [yx - u * 0.10, yy - u * 0.08]], { boil: boil, id: 2968, width: 1.8, amp: 0.4 });
+            wobblePoly(ctx, [[yx + u * 0.10, yy - u * 0.08], [yx + u * 0.20, yy - u * 0.14], [yx + u * 0.30, yy - u * 0.08]], { boil: boil, id: 2971, width: 1.8, amp: 0.4 });
+            wobblePoly(ctx, [[yx - u * 0.14, yy + u * 0.22], [yx, yy + u * 0.29], [yx + u * 0.14, yy + u * 0.22]], { boil: boil, id: 2974, width: 1.7, amp: 0.4 });
+            // 窓ガラスの斜め反射線
+            wobbleLine(ctx, wX + wW * 0.14, wY + wH * 0.20, wX + wW * 0.36, wY + wH * 0.82, { boil: boil, id: 2977, width: 1.4, color: COL.PAPER, alpha: 0.55 });
+            ctx.restore();
+          } else {
+            hatchPoly(ctx, wPts, { spacing: 11, angle: Math.PI * 0.25, alpha: 0.18, width: 1.0, boil: boil, id: 2980 + s });
+          }
+          wobblePoly(ctx, wPts, { closed: true, boil: boil, id: 2985 + c * 15 + s * 3, width: 2.4, amp: 1.1, stepLen: 18 });
+        }
+      }
+
+      wobblePoly(ctx, bodyPts, { closed: true, boil: boil, id: 2995 + c * 5, width: 3.4, amp: 1.6, stepLen: 26 });
+      wobbleLine(ctx, x, topY + 14, x + carW, topY + 14, { boil: boil, id: 3000 + c, width: 2.0, amp: 1.2, stepLen: 28 });
+
+      if (c < carCount - 1) {
+        wobbleRect(ctx, x + carW, topY + carH * 0.14, gap, carH * 0.68, {
+          fill: COL.INK, fillAlpha: 0.72, fillDx: 0, fillDy: 0, boil: boil, id: 3005 + c, width: 1.8
+        });
+      }
+    }
+
+    const speedA = o.speedAlpha != null ? o.speedAlpha : 0;
+    if (speedA > 0.02) {
+      for (let i = 0; i < 6; i++) {
+        const ly = topY + carH * (0.12 + i * 0.16);
+        const span = viewW + 260;
+        const lx = (((trainLeftX * 1.4 + i * 190) % span) + span) % span - 130;
+        wobbleLine(ctx, lx, ly, lx + 110, ly, { boil: boil, id: 3010 + i, width: 1.6, amp: 0.8, alpha: speedA });
+      }
+    }
+  }
+
+  // =========================================================================
+  // 結果画面「投げキッス命中証明書」（診断書と同じ書類風・命中部位図・判子・発行者）
+  // =========================================================================
+  function drawYouthHitChart(ctx, boxX, boxY, boxW, boxH, faceMarks, boil) {
+    wobbleRect(ctx, boxX, boxY, boxW, boxH, {
+      boil: boil, id: 3110, width: 1.1, amp: 0.5, alpha: 0.42, stepLen: 22
+    });
+
+    const marks = faceMarks || [];
+    const noHits = marks.length === 0;
+    const fcx = noHits ? (boxX + boxW * 0.36) : (boxX + boxW * 0.5);
+    const fcy = boxY + boxH * 0.54;
+    const faceRy = Math.min(boxH * 0.39, boxW * (noHits ? 0.21 : 0.27), 62);
+    const faceRx = faceRy * 0.78;
+
+    // 襟とネクタイの輪郭（青年だとわかる目印）
+    const neckY = fcy + faceRy * 0.92;
+    wobblePoly(ctx, [
+      [fcx - faceRx * 0.72, neckY + faceRy * 0.24],
+      [fcx - faceRx * 0.28, neckY],
+      [fcx, neckY + faceRy * 0.24],
+      [fcx + faceRx * 0.28, neckY],
+      [fcx + faceRx * 0.72, neckY + faceRy * 0.24]
+    ], { closed: false, boil: boil, id: 3112, width: 1.3, amp: 0.45, alpha: 0.65 });
+
+    // 青年の顔正面図（短髪＋ゆるい点の目＋鼻＋口）
+    const facePts = makeOrganicEllipsePts(fcx, fcy, faceRx, faceRy, 18, 3115, 0.045);
+    wobblePoly(ctx, facePts, { closed: true, boil: boil, id: 3116, width: 1.8, amp: 0.75, alpha: 0.85, stepLen: 12 });
+
+    // 短髪輪郭
+    const hairPts = [
+      [fcx - faceRx * 1.02, fcy - faceRy * 0.08],
+      [fcx - faceRx * 0.94, fcy - faceRy * 0.72],
+      [fcx - faceRx * 0.32, fcy - faceRy * 1.12],
+      [fcx + faceRx * 0.36, fcy - faceRy * 1.08],
+      [fcx + faceRx * 0.94, fcy - faceRy * 0.68],
+      [fcx + faceRx * 1.00, fcy - faceRy * 0.08],
+      [fcx + faceRx * 0.56, fcy - faceRy * 0.44],
+      [fcx + faceRx * 0.14, fcy - faceRy * 0.34],
+      [fcx - faceRx * 0.22, fcy - faceRy * 0.48],
+      [fcx - faceRx * 0.68, fcy - faceRy * 0.32]
+    ];
+    hatchPoly(ctx, hairPts, { spacing: 4.5, angle: Math.PI * 0.25, alpha: 0.32, width: 1.0, boil: boil, id: 3118 });
+    wobblePoly(ctx, hairPts, { closed: true, boil: boil, id: 3119, width: 1.6, amp: 0.6, alpha: 0.82, stepLen: 10 });
+
+    // 点の目
+    const eyeSpan = faceRx * 0.36;
+    const eyeY = fcy - faceRy * 0.08;
+    ctx.save();
+    ctx.fillStyle = COL.INK;
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.arc(fcx - eyeSpan, eyeY, Math.max(2, faceRx * 0.06), 0, Math.PI * 2);
+    ctx.arc(fcx + eyeSpan, eyeY, Math.max(2, faceRx * 0.06), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 鼻・口
+    wobbleLine(ctx, fcx, fcy - faceRy * 0.02, fcx + faceRx * 0.05, fcy + faceRy * 0.16, { boil: boil, id: 3130, width: 1.3, amp: 0.4, alpha: 0.72 });
+    const mouthY = fcy + faceRy * 0.44;
+    wobbleLine(ctx, fcx - faceRx * 0.20, mouthY, fcx + faceRx * 0.20, mouthY + 1, { boil: boil, id: 3134, width: 1.4, amp: 0.45, alpha: 0.76 });
+
+    if (noHits) {
+      ctx.save();
+      ctx.translate(boxX + boxW * 0.74, fcy);
+      ctx.rotate(-0.09);
+      const fontSz = Math.max(17, Math.min(22, Math.round(faceRy * 0.38)));
+      ctx.font = '900 ' + fontSz + 'px ' + FONT_MINCHO;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = COL.INK;
+      ctx.globalAlpha = 0.85;
+      ctx.fillText('無傷', 0, 0);
+      wobbleLine(ctx, -fontSz * 1.2, fontSz * 0.62, fontSz * 1.2, fontSz * 0.56, {
+        boil: boil, id: 3140, width: 1.7, amp: 0.7, alpha: 0.72
+      });
+      ctx.restore();
+      return;
+    }
+
+    const markSize = Math.max(11, Math.min(20, faceRx * 0.36));
+    for (let i = 0; i < marks.length; i++) {
+      const m = marks[i];
+      const mx = fcx + Math.max(-0.78, Math.min(0.78, m.nx)) * faceRx;
+      const my = fcy + Math.max(-0.76, Math.min(0.78, m.ny)) * faceRy;
+      drawKissMark(ctx, {
+        id: m.id || (7500 + i * 37),
+        x: mx,
+        y: my,
+        size: markSize,
+        rot: m.rot || (-0.20 + i * 0.22),
+        alpha: 0.88
+      }, boil);
+    }
+  }
+
+  function drawAteruResultCert(ctx, viewW, viewH, boil, res, ui) {
+    const padX = Math.max(16, (viewW - Math.min(viewW - 28, 420)) * 0.5);
+    const cardW = viewW - padX * 2;
+    const btnAreaH = 82;
+    const topMargin = Math.max(50, viewH * 0.055);
+    const cardH = Math.min(viewH - topMargin - btnAreaH - 12, 666);
+    const cardX = padX;
+    const cardY = topMargin;
+
+    wobbleRect(ctx, cardX, cardY, cardW, cardH, {
+      fill: COL.PAPER, fillAlpha: 0.98, fillDx: 0, fillDy: 0,
+      boil: boil, id: 3210, width: 2.8, amp: 1.2, stepLen: 20
+    });
+    wobbleRect(ctx, cardX + 6, cardY + 6, cardW - 12, cardH - 12, {
+      boil: boil, id: 3215, width: 1.2, amp: 0.7, alpha: 0.7, stepLen: 22
+    });
+
+    const innerX = cardX + 18;
+    const innerW = cardW - 36;
+    let y = cardY + 28;
+
+    ctx.save();
+    ctx.fillStyle = COL.INK;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const titleF = Math.min(23, Math.round(cardW * 0.064));
+    ctx.font = '900 ' + titleF + 'px ' + FONT_MINCHO;
+    ctx.fillText('投げキッス命中証明書', cardX + cardW * 0.5, y);
+
+    y += 16;
+    wobbleLine(ctx, innerX, y, innerX + innerW, y, { boil: boil, id: 3220, width: 2.2, amp: 0.8, stepLen: 18 });
+    wobbleLine(ctx, innerX, y + 4, innerX + innerW, y + 4, { boil: boil, id: 3221, width: 1.1, amp: 0.6, stepLen: 18 });
+
+    y += 15;
+    ctx.font = '400 11.5px ' + FONT_UI;
+    ctx.textAlign = 'right';
+    ctx.fillText('発行日：' + res.dateStr, innerX + innerW, y);
+    if (res.winTimeStr) {
+      ctx.textAlign = 'left';
+      ctx.fillText('達成時間：' + res.winTimeStr, innerX + 2, y);
+    }
+
+    // 項目行（6行）
+    y += 12;
+    const rowH = Math.min(29, Math.max(23, (cardH - 340) / 6));
+    const rows = [
+      ['投げた数', res.thrown + '発'],
+      ['命中数', res.landed + '発'],
+      ['命中率', res.accuracyStr],
+      ['平均ため時間', res.avgChargeStr],
+      ['いちばん長いため', res.maxChargeStr],
+      ['青年の顔色', res.complexion]
+    ];
+
+    const labelW = Math.min(130, innerW * 0.43);
+    for (let i = 0; i < rows.length; i++) {
+      wobbleLine(ctx, innerX, y, innerX + innerW, y, { boil: boil, id: 3230 + i, width: 1.1, amp: 0.55, alpha: 0.65, stepLen: 20 });
+      const midY = y + rowH * 0.52;
+      ctx.textAlign = 'left';
+      ctx.font = '700 12.5px ' + FONT_MINCHO;
+      ctx.fillStyle = COL.INK;
+      ctx.fillText(rows[i][0], innerX + 4, midY);
+
+      wobbleLine(ctx, innerX + labelW, y + 3, innerX + labelW, y + rowH - 3, {
+        boil: boil, id: 3240 + i, width: 1.0, amp: 0.4, alpha: 0.45
+      });
+
+      const valX = innerX + labelW + 10;
+      const valMaxW = innerW - labelW - 14;
+      const highlight = (i === 5 && rows[i][1] === '真っ白') || (i === 1 && res.landed >= 3);
+      ctx.fillStyle = highlight ? COL.LIP : COL.INK;
+      ctx.font = '700 13.5px ' + FONT_UI;
+      ctx.fillText(rows[i][1], valX, midY, valMaxW);
+
+      // 自己ベスト更新マーク（最速勝ちタイム）
+      if (i === 1 && res.isNewBest) {
+        const tw = Math.min(ctx.measureText(rows[i][1]).width, valMaxW - 60);
+        const rx = 24;
+        const ry = Math.min(11.5, rowH * 0.44);
+        const bCx = Math.min(innerX + innerW - rx - 4, valX + tw + rx + 12);
+        const bCy = midY - 0.5;
+        ctx.save();
+        ctx.translate(bCx, bCy);
+        ctx.rotate(-0.07);
+        const ringPts = makeOrganicEllipsePts(0, 0, rx, ry, 16, 3252, 0.06);
+        wobblePoly(ctx, ringPts, { closed: true, boil: boil, id: 3253, width: 1.9, amp: 0.6, color: COL.LIP, alpha: 0.92, stepLen: 10 });
+        ctx.fillStyle = COL.LIP;
+        ctx.font = '900 10.5px ' + FONT_MINCHO;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('最速', 0, 0.5);
+        ctx.restore();
+      }
+      y += rowH;
+    }
+    wobbleLine(ctx, innerX, y, innerX + innerW, y, { boil: boil, id: 3260, width: 1.6, amp: 0.7, stepLen: 20 });
+
+    // 所見欄
+    y += 14;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = COL.INK;
+    ctx.font = '700 12.5px ' + FONT_MINCHO;
+    ctx.fillText('【所見】', innerX + 2, y);
+
+    y += 18;
+    const remarkF = Math.min(13.5, Math.max(11.5, Math.round(cardW * 0.036)));
+    const remarkLineH = remarkF + 5;
+    ctx.font = '700 ' + remarkF + 'px ' + FONT_MINCHO;
+    const lines = wrapJapanese(ctx, res.remark, innerW - 10);
+    for (let i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i], innerX + 6, y + i * remarkLineH);
+    }
+    y += lines.length * remarkLineH + 4;
+
+    // 発行者＆判子の位置
+    const stampSize = Math.min(68, Math.max(54, cardW * 0.175));
+    const stampX = cardX + cardW - stampSize - 16;
+    const stampY = cardY + cardH - stampSize - 14;
+    const docY = cardY + cardH - 32;
+
+    // 命中部位図
+    const chartLabelY = y + 6;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = COL.INK;
+    ctx.font = '700 12.5px ' + FONT_MINCHO;
+    ctx.fillText('【命中部位図】', innerX + 2, chartLabelY);
+
+    const chartTop = chartLabelY + 13;
+    const chartBot = Math.min(docY - 20, stampY - 6);
+    const chartH = Math.max(70, chartBot - chartTop);
+    drawYouthHitChart(ctx, innerX + 2, chartTop, innerW - 4, chartH, res.faceMarks, boil);
+
+    // 発行者（左下）
+    wobbleLine(ctx, innerX, docY - 16, innerX + innerW - stampSize - 10, docY - 16, {
+      boil: boil, id: 3270, width: 1.0, amp: 0.5, alpha: 0.45
+    });
+    ctx.font = '400 12px ' + FONT_MINCHO;
+    ctx.fillStyle = COL.INK;
+    ctx.textAlign = 'left';
+    ctx.fillText('発行：向かいのホームの駅員', innerX + 4, docY);
+
+    // 右下判子（成就 / 片想い / 百発百中）
+    drawHankoStamp(ctx, stampX + stampSize * 0.5, stampY + stampSize * 0.5, stampSize, res.stampText, boil);
+
+    ctx.restore();
+
+    // 下部ボタン2つ：「もう一回当てる」「タイトルへ」
+    drawTicketButton(ctx, ui.retryBtn, 'もう一回当てる', boil, 3280, { accent: true, fontSize: 18 });
+    drawTicketButton(ctx, ui.homeBtn, 'タイトルへ', boil, 3295, { accent: false, fontSize: 17 });
+    drawSpeakerButton(ctx, ui.muteBtn, ui.muted, boil);
+  }
+
   global.YDraw = {
     COL: COL,
     FONT_MINCHO: FONT_MINCHO,
@@ -3128,6 +4686,8 @@
     offsetFillPoly: offsetFillPoly,
     hatchPoly: hatchPoly,
     drawBackground: drawBackground,
+    drawMainPillarOverlay: drawMainPillarOverlay,
+    drawBenchForegroundOverlay: drawBenchForegroundOverlay,
     drawOssan: drawOssan,
     drawDetailedLips: drawDetailedLips,
     drawFlyingKiss: drawFlyingKiss,
@@ -3144,6 +4704,15 @@
     drawTicketButton: drawTicketButton,
     drawTitleUI: drawTitleUI,
     drawGameHUD: drawGameHUD,
-    drawResultCert: drawResultCert
+    drawResultCert: drawResultCert,
+    // モード2「当てろ」追加描画API
+    drawMiniLipIcon: drawMiniLipIcon,
+    drawAteruBanner: drawAteruBanner,
+    drawAimReticle: drawAimReticle,
+    drawYouth: drawYouth,
+    drawOssanFirstPerson: drawOssanFirstPerson,
+    drawAteruHUD: drawAteruHUD,
+    drawAteruTrain: drawAteruTrain,
+    drawAteruResultCert: drawAteruResultCert
   };
 })(window);
