@@ -3979,13 +3979,1084 @@
   }
 
   // =========================================================================
-  // 画面下の自分（おっさん）の手（毛付き）＋タオルのはしっこ
+  // 画面下の自分（おっさん）の手（右手・5本指・毛付き）＋首から下がったタオルのはし
   // =========================================================================
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function lerpPt(p0, p1, t) {
+    return [lerp(p0[0], p1[0], t), lerp(p0[1], p1[1], t)];
+  }
+
+  // 4点スパイン（base -> pip -> dip -> tip）から1本の指ポリゴンを生成
+  function buildFingerPoly(spine, widths) {
+    const left = [];
+    const right = [];
+    const n = spine.length;
+    for (let i = 0; i < n; i++) {
+      const prev = spine[Math.max(0, i - 1)];
+      const next = spine[Math.min(n - 1, i + 1)];
+      const dx = next[0] - prev[0];
+      const dy = next[1] - prev[1];
+      const len = Math.hypot(dx, dy) || 1;
+      // 進行方向に対して左法線・右法線
+      const lx = dy / len;
+      const ly = -dx / len;
+      const hw = widths[i] * 0.5;
+      left.push([spine[i][0] + lx * hw, spine[i][1] + ly * hw]);
+      right.push([spine[i][0] - lx * hw, spine[i][1] - ly * hw]);
+    }
+    // 指先の丸みキャップ（tip の延長方向へ3点）
+    const pDip = spine[n - 2];
+    const pTip = spine[n - 1];
+    const tdx = pTip[0] - pDip[0];
+    const tdy = pTip[1] - pDip[1];
+    const tlen = Math.hypot(tdx, tdy) || 1;
+    const ux = tdx / tlen;
+    const uy = tdy / tlen;
+    const lx = uy;
+    const ly = -ux;
+    const tipR = widths[n - 1] * 0.48;
+    const cap = [
+      [pTip[0] + lx * tipR * 0.72 + ux * tipR * 0.62, pTip[1] + ly * tipR * 0.72 + uy * tipR * 0.62],
+      [pTip[0] + ux * tipR * 0.94, pTip[1] + uy * tipR * 0.94],
+      [pTip[0] - lx * tipR * 0.72 + ux * tipR * 0.62, pTip[1] - ly * tipR * 0.72 + uy * tipR * 0.62]
+    ];
+    return left.concat(cap, right.reverse());
+  }
+
+  // 1本の指を描画（版ずれ肌塗り＋影ハッチ＋ふるえ輪郭＋関節しわ2本＋紙色楕円の爪＋付け根の毛）
+  function drawOssanFinger(ctx, spine, widths, opts) {
+    const o = opts || {};
+    const boil = o.boil || 0;
+    const id = o.id || 2700;
+    const u = o.u || 100;
+    const poly = buildFingerPoly(spine, widths);
+
+    // 版ずれ肌塗り
+    offsetFillPoly(ctx, poly, COL.SKIN, 1, 2.3, 1.9, id, boil);
+
+    // 右側（尺側）にうっすら斜線ハッチ影
+    if (o.shade !== false) {
+      const n = spine.length;
+      const shadePts = [spine[0], spine[1], spine[2], spine[n - 1]];
+      for (let i = n - 1; i >= 0; i--) {
+        shadePts.push(poly[poly.length - 1 - i]);
+      }
+      hatchPoly(ctx, shadePts, {
+        spacing: Math.max(4.5, u * 0.055),
+        angle: Math.PI * 0.25,
+        alpha: 0.17,
+        width: 1.0,
+        boil: boil,
+        id: id + 1
+      });
+    }
+
+    // ふるえ輪郭線（付け根は手の甲と自然につながるよう開いたポリライン）
+    wobblePoly(ctx, poly, {
+      closed: false,
+      boil: boil,
+      id: id + 2,
+      width: o.strokeW || 2.3,
+      amp: 0.85,
+      stepLen: 10
+    });
+
+    // 関節のしわ（PIP関節に短い墨線2本ずつ＋DIPにうっすら1本）
+    function drawJointCreases(idx, count, widthRatio, alpha, cid) {
+      const pPrev = spine[Math.max(0, idx - 1)];
+      const pCur = spine[idx];
+      const pNext = spine[Math.min(spine.length - 1, idx + 1)];
+      const dx = pNext[0] - pPrev[0];
+      const dy = pNext[1] - pPrev[1];
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len;
+      const uy = dy / len;
+      const nx = uy;
+      const ny = -ux;
+      const halfSpan = widths[idx] * widthRatio;
+      const gap = Math.max(2.4, u * 0.032);
+      for (let k = 0; k < count; k++) {
+        const along = (k - (count - 1) * 0.5) * gap;
+        const cx = pCur[0] + ux * along;
+        const cy = pCur[1] + uy * along;
+        const span = halfSpan * (k === 0 ? 1.0 : 0.82);
+        wobbleLine(ctx, cx - nx * span, cy - ny * span, cx + nx * span, cy + ny * span, {
+          boil: boil,
+          id: cid + k * 3,
+          width: 1.35,
+          amp: 0.45,
+          color: COL.INK,
+          alpha: alpha,
+          stepLen: 8
+        });
+      }
+    }
+    drawJointCreases(1, 2, 0.30, 0.78, id + 20);
+    if (o.dipCrease !== false) {
+      drawJointCreases(2, 1, 0.23, 0.46, id + 28);
+    }
+
+    // 爪（紙色の小さな楕円＋墨線）
+    if (o.nail !== false) {
+      const pDip = spine[2];
+      const pTip = spine[3];
+      const dx = pTip[0] - pDip[0];
+      const dy = pTip[1] - pDip[1];
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len;
+      const uy = dy / len;
+      const nx = uy;
+      const ny = -ux;
+      const nailRx = widths[3] * (o.nailWidthMul || 0.31);
+      const nailRy = widths[3] * (o.nailLenMul || 0.38);
+      const nailShift = o.nailShift != null ? o.nailShift : 0.08;
+      const nailSide = o.nailSide != null ? o.nailSide : 0;
+      const ncx = pTip[0] + ux * widths[3] * nailShift + nx * widths[3] * nailSide;
+      const ncy = pTip[1] + uy * widths[3] * nailShift + ny * widths[3] * nailSide;
+      const nailPts = [];
+      const segs = 8;
+      for (let s = 0; s < segs; s++) {
+        const th = (s / segs) * Math.PI * 2;
+        const localA = Math.cos(th) * nailRx;
+        const localB = Math.sin(th) * nailRy;
+        nailPts.push([
+          ncx + nx * localA + ux * localB,
+          ncy + ny * localA + uy * localB
+        ]);
+      }
+      offsetFillPoly(ctx, nailPts, COL.PAPER, 0.96, 0.5, 0.4, id + 34, boil);
+      wobblePoly(ctx, nailPts, {
+        closed: true,
+        boil: boil,
+        id: id + 35,
+        width: 1.25,
+        amp: 0.35,
+        color: COL.INK,
+        alpha: 0.88,
+        stepLen: 8
+      });
+    }
+
+    // 指の付け根の毛（1〜2本の短い墨線：手の甲の毛と同じ向きにそろえて少し乱す）
+    if (o.baseHairs && o.baseHairs > 0) {
+      const p0 = spine[0];
+      const p1 = spine[1];
+      const mx = lerp(p0[0], p1[0], 0.36);
+      const my = lerp(p0[1], p1[1], 0.36);
+      const dx = p1[0] - p0[0];
+      const dy = p1[1] - p0[1];
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len;
+      const uy = dy / len;
+      const nx = uy;
+      const ny = -ux;
+      for (let h = 0; h < o.baseHairs; h++) {
+        const sideOff = (h - (o.baseHairs - 1) * 0.5) * widths[0] * 0.24;
+        const alongOff = (h % 2 === 0 ? -0.02 : 0.05) * u;
+        const hx1 = mx + nx * sideOff + ux * alongOff;
+        const hy1 = my + ny * sideOff + uy * alongOff;
+        // 手の甲の毛（右下向き約1.02rad）と同じ方向へそろえて少しだけ乱す
+        const hairLen = u * (0.072 + (h % 2) * 0.016);
+        const hAng = 1.02 + hash(id + 40, h, 0) * 0.22;
+        const hx2 = hx1 + Math.cos(hAng) * hairLen;
+        const hy2 = hy1 + Math.sin(hAng) * hairLen;
+        wobbleLine(ctx, hx1, hy1, hx2, hy2, {
+          boil: boil,
+          id: id + 45 + h * 3,
+          width: 1.4,
+          amp: 0.42,
+          color: COL.INK,
+          alpha: 0.84,
+          stepLen: 7
+        });
+      }
+    }
+  }
+
+  // 2次ベジェ点列サンプル（手首から肘へ滑らかに曲がる素肌の腕用）
+  function sampleQuadBezier(p0, pc, p1, steps) {
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const mt = 1 - t;
+      pts.push([
+        mt * mt * p0[0] + 2 * mt * t * pc[0] + t * t * p1[0],
+        mt * mt * p0[1] + 2 * mt * t * pc[1] + t * t * p1[1]
+      ]);
+    }
+    return pts;
+  }
+
+  // 素肌の腕（前腕）をワールド座標で手首から画面下右端へ自然につなぐ（ランニングなし・腕毛付き）
+  function drawSeamlessForearm(ctx, wL, wR, elbowL, elbowR, u, boil, idBase, opts) {
+    const o = opts || {};
+    // 手首からわずかに手の甲側へ重ねて塗り隙間を防ぐ
+    const wVecX = wR[0] - wL[0];
+    const wVecY = wR[1] - wL[1];
+    const wLen = Math.hypot(wVecX, wVecY) || 1;
+    // 手首から手の甲側へ向かう法線
+    const upX = wVecY / wLen;
+    const upY = -wVecX / wLen;
+    const overlap = u * 0.11;
+
+    const topL = [wL[0] + upX * overlap, wL[1] + upY * overlap];
+    const topR = [wR[0] + upX * overlap, wR[1] + upY * overlap];
+
+    // 制御点：指定があれば滑らかな手首カーブを使い、なければ自然な中点
+    const ctrlL = o.ctrlL || [lerp(wL[0], elbowL[0], 0.45), lerp(wL[1], elbowL[1], 0.45)];
+    const ctrlR = o.ctrlR || [lerp(wR[0], elbowR[0], 0.45), lerp(wR[1], elbowR[1], 0.45)];
+
+    const segs = 4;
+    const leftPts = sampleQuadBezier(wL, ctrlL, elbowL, segs);
+    const rightPts = sampleQuadBezier(wR, ctrlR, elbowR, segs);
+
+    const fillPoly = [topL, topR].concat(rightPts, leftPts.slice().reverse());
+    offsetFillPoly(ctx, fillPoly, COL.SKIN, 1, 2.8, 2.2, idBase, boil);
+
+    // 腕の右側（尺側）に斜線ハッチ影
+    const centerPts = [];
+    for (let i = 0; i <= segs; i++) {
+      centerPts.push(lerpPt(leftPts[i], rightPts[i], 0.56));
+    }
+    const shadePoly = centerPts.concat(rightPts.slice().reverse());
+    hatchPoly(ctx, shadePoly, {
+      spacing: Math.max(5.5, u * 0.065),
+      angle: Math.PI * 0.25,
+      alpha: 0.24,
+      width: 1.15,
+      boil: boil,
+      id: idBase + 1
+    });
+
+    // 左右の外郭線のみ（手首を横切る線を描かないことで手と自然につながる）
+    wobblePoly(ctx, leftPts, {
+      closed: false,
+      boil: boil,
+      id: idBase + 2,
+      width: 2.7,
+      amp: 1.1,
+      stepLen: 14
+    });
+    wobblePoly(ctx, rightPts, {
+      closed: false,
+      boil: boil,
+      id: idBase + 12,
+      width: 2.7,
+      amp: 1.1,
+      stepLen: 14
+    });
+
+    // 素肌の腕毛（向きをそろえて少し乱した短い墨線7本）
+    const armHairSpecs = [
+      [0.16, 0.34, 0.11, 0.16],
+      [0.24, 0.62, 0.12, 0.05],
+      [0.34, 0.44, 0.12, -0.10],
+      [0.44, 0.72, 0.11, 0.15],
+      [0.54, 0.32, 0.12, 0.20],
+      [0.64, 0.56, 0.12, -0.05],
+      [0.74, 0.44, 0.11, 0.12]
+    ];
+    for (let i = 0; i < armHairSpecs.length; i++) {
+      const sp = armHairSpecs[i];
+      const tAlong = sp[0];
+      const tAcross = sp[1];
+      const hLen = sp[2] * u;
+      const jitterAng = sp[3];
+      const mt = 1 - tAlong;
+      const edgeL = [
+        mt * mt * wL[0] + 2 * mt * tAlong * ctrlL[0] + tAlong * tAlong * elbowL[0],
+        mt * mt * wL[1] + 2 * mt * tAlong * ctrlL[1] + tAlong * tAlong * elbowL[1]
+      ];
+      const edgeR = [
+        mt * mt * wR[0] + 2 * mt * tAlong * ctrlR[0] + tAlong * tAlong * elbowR[0],
+        mt * mt * wR[1] + 2 * mt * tAlong * ctrlR[1] + tAlong * tAlong * elbowR[1]
+      ];
+      const pStart = lerpPt(edgeL, edgeR, tAcross);
+      // 曲線接線に沿って腕毛の向きをそろえる
+      const tanX = 2 * mt * (lerp(ctrlL[0], ctrlR[0], 0.5) - lerp(wL[0], wR[0], 0.5)) +
+                   2 * tAlong * (lerp(elbowL[0], elbowR[0], 0.5) - lerp(ctrlL[0], ctrlR[0], 0.5));
+      const tanY = 2 * mt * (lerp(ctrlL[1], ctrlR[1], 0.5) - lerp(wL[1], wR[1], 0.5)) +
+                   2 * tAlong * (lerp(elbowL[1], elbowR[1], 0.5) - lerp(ctrlL[1], ctrlR[1], 0.5));
+      const baseAng = Math.atan2(tanY, tanX) + 0.16 + jitterAng;
+      const pEnd = [pStart[0] + Math.cos(baseAng) * hLen, pStart[1] + Math.sin(baseAng) * hLen];
+      wobbleLine(ctx, pStart[0], pStart[1], pEnd[0], pEnd[1], {
+        boil: boil,
+        id: idBase + 24 + i * 3,
+        width: 1.5,
+        amp: 0.48,
+        color: COL.INK,
+        alpha: 0.78,
+        stepLen: 8
+      });
+    }
+  }
+
+  // 首から下がったタオルのはし（画面左下：ゆるく曲がった形＋ふち2本線＋ほつれ糸数本）
+  function drawHangingNeckTowel(ctx, viewW, viewH, u, boil, time, clipBottom) {
+    const baseY = clipBottom != null ? clipBottom : (viewH - 20);
+    const sway = Math.sin(time * 2.1 + 0.6) * 2.2;
+    const x0 = -u * 0.14;
+
+    // 首元（左端）から重力でゆるくS字に垂れ曲がる布の輪郭
+    const upperEdge = [
+      [x0, baseY - u * 1.12],
+      [u * 0.18, baseY - u * 1.00],
+      [u * 0.44, baseY - u * 0.84],
+      [u * 0.64, baseY - u * 0.60],
+      [u * 0.78 + sway * 0.6, baseY - u * 0.34 + sway * 0.4],
+      [u * 0.86 + sway, baseY - u * 0.16 + sway * 0.5]
+    ];
+    // ゆるく波打つタオルの端（ふち）
+    const hemEdge = [
+      [u * 0.86 + sway, baseY - u * 0.16 + sway * 0.5],
+      [u * 0.65 + sway * 0.8, baseY - u * 0.09 + sway * 0.6],
+      [u * 0.42 + sway * 0.6, baseY - u * 0.07 + sway * 0.5],
+      [u * 0.21 + sway * 0.4, baseY - u * 0.12 + sway * 0.3]
+    ];
+    const lowerEdge = [
+      [u * 0.21 + sway * 0.4, baseY - u * 0.12 + sway * 0.3],
+      [u * 0.14, baseY - u * 0.32],
+      [u * 0.02, baseY - u * 0.52],
+      [x0, baseY - u * 0.62]
+    ];
+
+    const towelPoly = upperEdge.concat(hemEdge.slice(1), lowerEdge.slice(1));
+
+    // 版ずれ塗り（紙色＋わずかに肌色の版ずれで布の厚み・昭和感）
+    offsetFillPoly(ctx, towelPoly, COL.PAPER, 0.98, 0, 0, 2640, boil);
+    offsetFillPoly(ctx, towelPoly, COL.SKIN, 0.18, 2.4, 2.0, 2641, boil);
+
+    // 垂れ下がりの内側にうっすら斜線ハッチ影
+    const foldShade = [
+      [x0, baseY - u * 0.82],
+      [u * 0.28, baseY - u * 0.62],
+      [u * 0.42 + sway * 0.5, baseY - u * 0.16 + sway * 0.3],
+      [u * 0.21 + sway * 0.4, baseY - u * 0.12 + sway * 0.3],
+      [u * 0.14, baseY - u * 0.32],
+      [u * 0.02, baseY - u * 0.52],
+      [x0, baseY - u * 0.62]
+    ];
+    hatchPoly(ctx, foldShade, {
+      spacing: Math.max(5.5, u * 0.062),
+      angle: Math.PI * 0.25,
+      alpha: 0.22,
+      width: 1.05,
+      boil: boil,
+      id: 2642
+    });
+
+    // 布のゆるい縦じわ（S字ドレープ線2本）
+    wobblePoly(ctx, [
+      [u * 0.04, baseY - u * 0.90],
+      [u * 0.30, baseY - u * 0.68],
+      [u * 0.44 + sway * 0.5, baseY - u * 0.38]
+    ], { closed: false, boil: boil, id: 2643, width: 1.3, amp: 0.6, alpha: 0.45, stepLen: 12 });
+    wobblePoly(ctx, [
+      [u * 0.20, baseY - u * 0.86],
+      [u * 0.46, baseY - u * 0.62],
+      [u * 0.62 + sway * 0.7, baseY - u * 0.36]
+    ], { closed: false, boil: boil, id: 2645, width: 1.15, amp: 0.55, alpha: 0.36, stepLen: 12 });
+
+    // ふち2本線（タオルの曲がりに沿った2本の帯ライン）
+    function drawHemStripe(offsetUp, width, alpha, sid) {
+      const pts = [
+        [u * 0.21 + sway * 0.35 - offsetUp * 0.16, baseY - u * 0.12 - offsetUp + sway * 0.3],
+        [u * 0.42 + sway * 0.55 - offsetUp * 0.18, baseY - u * 0.07 - offsetUp + sway * 0.45],
+        [u * 0.65 + sway * 0.75 - offsetUp * 0.20, baseY - u * 0.09 - offsetUp + sway * 0.55],
+        [u * 0.84 + sway * 0.90 - offsetUp * 0.24, baseY - u * 0.17 - offsetUp + sway * 0.5]
+      ];
+      wobblePoly(ctx, pts, {
+        closed: false,
+        boil: boil,
+        id: sid,
+        width: width,
+        amp: 0.6,
+        color: COL.INK,
+        alpha: alpha,
+        stepLen: 10
+      });
+    }
+    drawHemStripe(u * 0.11, 2.0, 0.85, 2648);
+    drawHemStripe(u * 0.19, 1.45, 0.72, 2651);
+
+    // ほつれ糸（タオルの端から出る細い糸6本、長さ・向きに揺らぎ）
+    const frays = [
+      [0.25, -0.11, -0.02, 0.09],
+      [0.37, -0.08, 0.01, 0.10],
+      [0.49, -0.07, 0.03, 0.08],
+      [0.61, -0.08, 0.02, 0.10],
+      [0.72, -0.11, 0.05, 0.09],
+      [0.82, -0.15, 0.07, 0.07]
+    ];
+    for (let i = 0; i < frays.length; i++) {
+      const f = frays[i];
+      const fx1 = u * f[0] + sway * (0.4 + i * 0.1);
+      const fy1 = baseY + u * f[1] + sway * 0.4;
+      const fx2 = fx1 + u * f[2];
+      const fy2 = Math.min(baseY - 1, fy1 + u * f[3]);
+      wobbleLine(ctx, fx1, fy1, fx2, fy2, {
+        boil: boil,
+        id: 2655 + i * 2,
+        width: 1.15,
+        amp: 0.55,
+        color: COL.INK,
+        alpha: 0.82,
+        stepLen: 6
+      });
+    }
+
+    // タオル本体のふるえ輪郭
+    wobblePoly(ctx, towelPoly, {
+      closed: true,
+      boil: boil,
+      id: 2668,
+      width: 2.5,
+      amp: 1.1,
+      stepLen: 14
+    });
+  }
+
+  // 右手（手の甲がこちら側・5本指：すぼめた投げキッス前の形 <-> パッと開いた5本指）
+  function drawOssanRightBackHand(ctx, u, boil, spread, opts) {
+    const o = opts || {};
+    const s = Math.max(0, Math.min(1, spread));
+
+    // 手の甲ベースポリゴン（手首は下、ナックルは中央が高く小指側へ下がる自然なアーチ）
+    const palmPts = [
+      [-u * 0.24, u * 0.39],
+      [-u * 0.36, u * 0.16],
+      [-u * 0.34, -u * 0.11],
+      [-u * 0.15, -u * 0.20],
+      [u * 0.07, -u * 0.19],
+      [u * 0.27, -u * 0.12],
+      [u * 0.36, u * 0.08],
+      [u * 0.25, u * 0.37]
+    ];
+
+    // 5本の指のスパイン（おっさんらしいやや肉厚な指・spread=0で1点にすぼめ / spread=1でパッと5本指を開く）
+    const thumbSpine = [
+      lerpPt([-u * 0.30, u * 0.14], [-u * 0.32, u * 0.12], s),
+      lerpPt([-u * 0.49, -u * 0.06], [-u * 0.53, -u * 0.03], s),
+      lerpPt([-u * 0.42, -u * 0.30], [-u * 0.67, -u * 0.19], s),
+      lerpPt([-u * 0.22, -u * 0.48], [-u * 0.77, -u * 0.34], s)
+    ];
+    const thumbW = [u * 0.215, u * 0.18, u * 0.155, u * 0.128];
+
+    const indexSpine = [
+      [-u * 0.25, -u * 0.12],
+      lerpPt([-u * 0.27, -u * 0.38], [-u * 0.35, -u * 0.40], s),
+      lerpPt([-u * 0.19, -u * 0.58], [-u * 0.44, -u * 0.62], s),
+      lerpPt([-u * 0.10, -u * 0.72], [-u * 0.51, -u * 0.80], s)
+    ];
+    const indexW = [u * 0.188, u * 0.162, u * 0.140, u * 0.112];
+
+    const middleSpine = [
+      [-u * 0.07, -u * 0.17],
+      lerpPt([-u * 0.07, -u * 0.46], [-u * 0.08, -u * 0.49], s),
+      lerpPt([-u * 0.04, -u * 0.67], [-u * 0.09, -u * 0.72], s),
+      lerpPt([-u * 0.02, -u * 0.81], [-u * 0.10, -u * 0.91], s)
+    ];
+    const middleW = [u * 0.192, u * 0.166, u * 0.144, u * 0.116];
+
+    const ringSpine = [
+      [u * 0.11, -u * 0.14],
+      lerpPt([u * 0.14, -u * 0.41], [u * 0.20, -u * 0.43], s),
+      lerpPt([u * 0.10, -u * 0.60], [u * 0.27, -u * 0.65], s),
+      lerpPt([u * 0.05, -u * 0.73], [u * 0.33, -u * 0.82], s)
+    ];
+    const ringW = [u * 0.180, u * 0.155, u * 0.135, u * 0.108];
+
+    const pinkySpine = [
+      [u * 0.27, -u * 0.06],
+      lerpPt([u * 0.31, -u * 0.30], [u * 0.40, -u * 0.27], s),
+      lerpPt([u * 0.24, -u * 0.48], [u * 0.52, -u * 0.43], s),
+      lerpPt([u * 0.15, -u * 0.61], [u * 0.62, -u * 0.57], s)
+    ];
+    const pinkyW = [u * 0.158, u * 0.136, u * 0.118, u * 0.095];
+
+    // 1. 親指（奥側に位置するので先に描く）
+    drawOssanFinger(ctx, thumbSpine, thumbW, {
+      boil: boil,
+      id: 2700,
+      u: u,
+      strokeW: 2.4,
+      nailWidthMul: 0.34,
+      nailLenMul: 0.36,
+      nailSide: -0.06,
+      dipCrease: false,
+      baseHairs: 0
+    });
+
+    // 2. 手の甲の肌塗り＋右側ハッチング影
+    offsetFillPoly(ctx, palmPts, COL.SKIN, 1, 2.8, 2.2, 2760, boil);
+    const palmShade = [
+      [u * 0.04, -u * 0.18],
+      [u * 0.26, -u * 0.12],
+      [u * 0.35, u * 0.08],
+      [u * 0.25, u * 0.37],
+      [u * 0.04, u * 0.38]
+    ];
+    hatchPoly(ctx, palmShade, {
+      spacing: Math.max(5.5, u * 0.062),
+      angle: Math.PI * 0.25,
+      alpha: 0.24,
+      width: 1.15,
+      boil: boil,
+      id: 2761
+    });
+
+    // 3. 残り4本の指を重なり順（小指→薬指→人差し指→中指）に描き分け
+    const nailLen = lerp(0.32, 0.42, s);
+    drawOssanFinger(ctx, pinkySpine, pinkyW, {
+      boil: boil, id: 2770, u: u, strokeW: 2.2, nailLenMul: nailLen, baseHairs: 1
+    });
+    drawOssanFinger(ctx, ringSpine, ringW, {
+      boil: boil, id: 2820, u: u, strokeW: 2.25, nailLenMul: nailLen, baseHairs: 1
+    });
+    drawOssanFinger(ctx, indexSpine, indexW, {
+      boil: boil, id: 2870, u: u, strokeW: 2.3, nailLenMul: nailLen, baseHairs: 1
+    });
+    drawOssanFinger(ctx, middleSpine, middleW, {
+      boil: boil, id: 2920, u: u, strokeW: 2.35, nailLenMul: nailLen, baseHairs: 1
+    });
+
+    // 4. 手の甲の左右輪郭（手首から親指付け根／小指付け根へ自然につなぐ）
+    wobblePoly(ctx, [
+      [-u * 0.23, u * 0.39],
+      [-u * 0.32, u * 0.22],
+      [-u * 0.34, u * 0.12]
+    ], { closed: false, boil: boil, id: 2970, width: 2.6, amp: 1.0, stepLen: 12 });
+    wobblePoly(ctx, [
+      [u * 0.25, u * 0.37],
+      [u * 0.35, u * 0.12],
+      [u * 0.32, -u * 0.04]
+    ], { closed: false, boil: boil, id: 2975, width: 2.6, amp: 1.0, stepLen: 12 });
+
+    // 親指の水かきしわ・手首と甲のうっすら腱線
+    wobbleLine(ctx, -u * 0.31, -u * 0.08, -u * 0.24, u * 0.06, {
+      boil: boil, id: 2980, width: 1.6, amp: 0.5, alpha: 0.72
+    });
+    wobbleLine(ctx, -u * 0.12, u * 0.28, -u * 0.08, u * 0.02, {
+      boil: boil, id: 2982, width: 1.15, amp: 0.45, alpha: 0.32
+    });
+    wobbleLine(ctx, u * 0.08, u * 0.28, u * 0.11, u * 0.02, {
+      boil: boil, id: 2983, width: 1.15, amp: 0.45, alpha: 0.32
+    });
+
+    // 5. 手の甲の毛（10本＋指の付け根4本＝計14本、向きをそろえて少し乱す）
+    const dorsumHairs = [
+      [-0.20, 0.05, 0.09, 0.96],
+      [-0.08, -0.02, 0.10, 1.08],
+      [0.05, -0.04, 0.11, 0.92],
+      [0.18, -0.01, 0.10, 1.14],
+      [-0.14, 0.15, 0.10, 1.12],
+      [-0.02, 0.10, 0.11, 0.98],
+      [0.11, 0.09, 0.11, 1.06],
+      [0.23, 0.10, 0.09, 1.18],
+      [0.03, 0.22, 0.10, 1.02],
+      [0.17, 0.21, 0.10, 0.90]
+    ];
+    for (let i = 0; i < dorsumHairs.length; i++) {
+      const h = dorsumHairs[i];
+      const x1 = h[0] * u;
+      const y1 = h[1] * u;
+      const len = h[2] * u;
+      const ang = h[3]; // ほぼ右下方向（約55〜67度）にそろえて微乱し
+      wobbleLine(ctx, x1, y1, x1 + Math.cos(ang) * len, y1 + Math.sin(ang) * len, {
+        boil: boil,
+        id: 2990 + i * 2,
+        width: 1.55,
+        amp: 0.45,
+        color: COL.INK,
+        alpha: 0.84,
+        stepLen: 7
+      });
+    }
+
+    // 6. 発射時のパッと開く勢い線（投げた瞬間0.25秒）
+    if (o.burstAlpha && o.burstAlpha > 0.02) {
+      const ba = o.burstAlpha;
+      wobbleLine(ctx, -u * 0.90, -u * 0.48, -u * 1.12, -u * 0.62, {
+        boil: boil, id: 3020, width: 2.0, amp: 0.7, alpha: 0.78 * ba
+      });
+      wobbleLine(ctx, -u * 0.56, -u * 0.98, -u * 0.70, -u * 1.22, {
+        boil: boil, id: 3021, width: 2.0, amp: 0.7, alpha: 0.80 * ba
+      });
+      wobbleLine(ctx, u * 0.40, -u * 1.00, u * 0.54, -u * 1.24, {
+        boil: boil, id: 3022, width: 2.0, amp: 0.7, alpha: 0.80 * ba
+      });
+      wobbleLine(ctx, u * 0.76, -u * 0.68, u * 0.98, -u * 0.82, {
+        boil: boil, id: 3023, width: 1.9, amp: 0.7, alpha: 0.74 * ba
+      });
+    }
+  }
+
+  // 右手のガッツポーズ（握りこぶし：4本の丸めた指＋正面を横切る親指がはっきり見える）
+  function drawOssanRightFist(ctx, u, boil, poseP) {
+    // 手のひら・こぶし土台（手首から滑らかにつながる）
+    const fistBase = [
+      [-u * 0.25, u * 0.40],
+      [-u * 0.40, u * 0.14],
+      [-u * 0.42, -u * 0.22],
+      [-u * 0.18, -u * 0.44],
+      [u * 0.22, -u * 0.42],
+      [u * 0.44, -u * 0.16],
+      [u * 0.42, u * 0.20],
+      [u * 0.24, u * 0.40]
+    ];
+    offsetFillPoly(ctx, fistBase, COL.SKIN, 1, 2.8, 2.2, 3030, boil);
+
+    // こぶし下側〜右側のハッチング影
+    const baseShade = [
+      [-u * 0.36, u * 0.08],
+      [u * 0.42, u * 0.06],
+      [u * 0.40, u * 0.24],
+      [u * 0.24, u * 0.40],
+      [-u * 0.25, u * 0.40]
+    ];
+    hatchPoly(ctx, baseShade, {
+      spacing: Math.max(5.5, u * 0.062),
+      angle: Math.PI * 0.25,
+      alpha: 0.24,
+      width: 1.15,
+      boil: boil,
+      id: 3031
+    });
+
+    // 握りこんだ4本指（右手の手のひら少しこちら向き：左から小指・薬指・中指・人差し指）
+    const curledFingers = [
+      // [xLeft, xRight, yTop, yBot, id]
+      [-0.41, -0.21, -0.34, 0.02, 3034], // 小指
+      [-0.22, -0.01, -0.43, 0.00, 3044], // 薬指
+      [-0.02, 0.20, -0.46, -0.01, 3054], // 中指
+      [0.19, 0.42, -0.41, -0.02, 3064]   // 人差し指
+    ];
+    for (let i = 0; i < curledFingers.length; i++) {
+      const f = curledFingers[i];
+      const x1 = f[0] * u;
+      const x2 = f[1] * u;
+      const xm = (x1 + x2) * 0.5;
+      const y1 = f[2] * u;
+      const y2 = f[3] * u;
+      const ym = (y1 + y2) * 0.5;
+      const fPts = [
+        [x1, y2 - u * 0.04],
+        [x1 - u * 0.01, ym],
+        [x1 + u * 0.03, y1 + u * 0.03],
+        [xm, y1],
+        [x2 - u * 0.03, y1 + u * 0.03],
+        [x2 + u * 0.01, ym],
+        [x2, y2 - u * 0.03],
+        [xm, y2 + u * 0.02]
+      ];
+      offsetFillPoly(ctx, fPts, COL.SKIN, 1, 2.0, 1.8, f[4], boil);
+      // 指下側の影ハッチ
+      const fShade = [
+        [x1 + u * 0.02, ym + u * 0.04],
+        [x2 - u * 0.01, ym + u * 0.04],
+        [x2, y2],
+        [x1, y2]
+      ];
+      hatchPoly(ctx, fShade, {
+        spacing: Math.max(4.5, u * 0.052),
+        angle: Math.PI * 0.25,
+        alpha: 0.20,
+        width: 1.0,
+        boil: boil,
+        id: f[4] + 1
+      });
+      wobblePoly(ctx, fPts, {
+        closed: true,
+        boil: boil,
+        id: f[4] + 2,
+        width: 2.35,
+        amp: 0.85,
+        stepLen: 10
+      });
+      // 各指の関節しわ（短い墨線2本ずつ）
+      const crW = (x2 - x1) * 0.30;
+      const crY = lerp(y1, y2, 0.38);
+      wobbleLine(ctx, xm - crW, crY - u * 0.018, xm + crW, crY - u * 0.018, {
+        boil: boil, id: f[4] + 7, width: 1.3, amp: 0.4, alpha: 0.72
+      });
+      wobbleLine(ctx, xm - crW * 0.8, crY + u * 0.020, xm + crW * 0.8, crY + u * 0.020, {
+        boil: boil, id: f[4] + 8, width: 1.2, amp: 0.4, alpha: 0.65
+      });
+    }
+
+    // こぶし下部の外郭線（手首と滑らかにつながる）
+    wobblePoly(ctx, [
+      [-u * 0.25, u * 0.40],
+      [-u * 0.40, u * 0.14],
+      [-u * 0.41, -u * 0.02]
+    ], { closed: false, boil: boil, id: 3080, width: 2.6, amp: 1.0, stepLen: 12 });
+    wobblePoly(ctx, [
+      [u * 0.24, u * 0.40],
+      [u * 0.42, u * 0.18],
+      [u * 0.42, -u * 0.04]
+    ], { closed: false, boil: boil, id: 3084, width: 2.6, amp: 1.0, stepLen: 12 });
+
+    // 手のひら中央の食い込み影線（小指・薬指の下）
+    wobbleLine(ctx, -u * 0.32, u * 0.08, -u * 0.08, u * 0.10, {
+      boil: boil, id: 3088, width: 1.8, amp: 0.55, alpha: 0.72
+    });
+
+    // 親指（右側から出て、握った人差し指・中指の正面を左へしっかり押さえる）
+    const thumbPoly = [
+      [u * 0.36, u * 0.24],
+      [u * 0.45, u * 0.05],
+      [u * 0.40, -u * 0.11],
+      [u * 0.16, -u * 0.15],
+      [-u * 0.12, -u * 0.10],
+      [-u * 0.21, -u * 0.01],
+      [-u * 0.18, u * 0.10],
+      [-u * 0.02, u * 0.12],
+      [u * 0.18, u * 0.12],
+      [u * 0.22, u * 0.26]
+    ];
+    offsetFillPoly(ctx, thumbPoly, COL.SKIN, 1, 2.4, 2.0, 3090, boil);
+    const thumbShade = [
+      [-u * 0.18, u * 0.03],
+      [u * 0.36, u * 0.06],
+      [u * 0.34, u * 0.22],
+      [u * 0.18, u * 0.12],
+      [-u * 0.18, u * 0.10]
+    ];
+    hatchPoly(ctx, thumbShade, {
+      spacing: Math.max(4.5, u * 0.052),
+      angle: Math.PI * 0.25,
+      alpha: 0.20,
+      width: 1.0,
+      boil: boil,
+      id: 3091
+    });
+    wobblePoly(ctx, thumbPoly, {
+      closed: false,
+      boil: boil,
+      id: 3092,
+      width: 2.5,
+      amp: 0.85,
+      stepLen: 10
+    });
+
+    // 親指の関節しわ（短い墨線2本）
+    wobbleLine(ctx, u * 0.11, -u * 0.10, u * 0.09, u * 0.06, {
+      boil: boil, id: 3102, width: 1.4, amp: 0.45, alpha: 0.78
+    });
+    wobbleLine(ctx, u * 0.16, -u * 0.09, u * 0.14, u * 0.05, {
+      boil: boil, id: 3103, width: 1.3, amp: 0.45, alpha: 0.68
+    });
+
+    // 親指の爪（紙色の小さな楕円＋墨線）
+    const thumbNail = makeOrganicEllipsePts(-u * 0.12, -u * 0.01, u * 0.058, u * 0.044, 8, 3105, 0.05);
+    offsetFillPoly(ctx, thumbNail, COL.PAPER, 0.96, 0.5, 0.4, 3106, boil);
+    wobblePoly(ctx, thumbNail, {
+      closed: true, boil: boil, id: 3107, width: 1.3, amp: 0.35, alpha: 0.88, stepLen: 6
+    });
+
+    // こぶし外縁・親指付け根〜手首の毛（短い墨線10本）
+    const fistHairs = [
+      [0.28, -0.04, 0.07, 1.15],
+      [0.34, 0.04, 0.08, 1.08],
+      [0.31, 0.16, 0.08, 1.22],
+      [0.24, 0.25, 0.09, 1.10],
+      [0.14, 0.28, 0.08, 1.02],
+      [0.02, 0.25, 0.08, 1.14],
+      [-0.12, 0.22, 0.08, 1.06],
+      [-0.24, 0.18, 0.07, 1.18],
+      [-0.31, 0.08, 0.07, 1.00],
+      [0.18, -0.32, 0.06, 0.96]
+    ];
+    for (let i = 0; i < fistHairs.length; i++) {
+      const h = fistHairs[i];
+      const x1 = h[0] * u;
+      const y1 = h[1] * u;
+      const len = h[2] * u;
+      const ang = h[3];
+      wobbleLine(ctx, x1, y1, x1 + Math.cos(ang) * len, y1 + Math.sin(ang) * len, {
+        boil: boil, id: 3112 + i * 2, width: 1.45, amp: 0.42, alpha: 0.80, stepLen: 6
+      });
+    }
+
+    // ガッツポーズの喜び強調線
+    if (poseP > 0.35) {
+      wobbleLine(ctx, -u * 0.54, -u * 0.50, -u * 0.74, -u * 0.68, { boil: boil, id: 3134, width: 2.2, amp: 0.7 });
+      wobbleLine(ctx, 0, -u * 0.60, 0, -u * 0.84, { boil: boil, id: 3135, width: 2.2, amp: 0.7 });
+      wobbleLine(ctx, u * 0.52, -u * 0.48, u * 0.72, -u * 0.66, { boil: boil, id: 3136, width: 2.2, amp: 0.7 });
+    }
+  }
+
+  // 負け演出：首から下がったタオルを持ち上げて額の汗をふく（タオルと右手が一体）
+  function drawOssanLoseWipe(ctx, viewW, viewH, u, boil, time, poseP) {
+    const p = Math.max(0, Math.min(1, poseP));
+    // 0..0.24でサッと持ち上げ、0.24..0.88で額を左右にそっとふく、最後は少し落ち着いて静止
+    const liftIn = 1 - Math.pow(1 - Math.min(1, p / 0.24), 3);
+    const settle = p > 0.85 ? ((p - 0.85) / 0.15) * 0.14 : 0;
+    const lift = Math.max(0, liftIn - settle);
+    const wipePhase = Math.max(0, (p - 0.16) / 0.74);
+    const wipeOsc = Math.sin(Math.min(1, wipePhase) * Math.PI * 2.5) * (p > 0.86 ? (1 - (p - 0.86) / 0.14) : 1);
+
+    // 額の高さ（手前の視界上部寄り・バナー「また、明日。」を隠さない位置）へ近づける
+    const hx = viewW * 0.50 + wipeOsc * u * 0.42;
+    const hy = viewH - u * 0.45 - lift * u * 1.48 + Math.abs(wipeOsc) * u * 0.08;
+    const hRot = -0.34 + wipeOsc * 0.16;
+    const hScale = 1.0 + lift * 0.14;
+
+    const cos = Math.cos(hRot);
+    const sin = Math.sin(hRot);
+    function toWorld(lx, ly) {
+      return [
+        hx + (lx * cos - ly * sin) * hScale,
+        hy + (lx * sin + ly * cos) * hScale
+      ];
+    }
+
+    // 1. 首元（画面左下）から持ち上げた手の中へ伸びるタオルの布帯
+    const neckTop = [-u * 0.14, viewH - u * 0.92];
+    const neckBot = [-u * 0.14, viewH - u * 0.34];
+    const gripTop = toWorld(-u * 0.34, -u * 0.36);
+    const gripBot = toWorld(-u * 0.16, u * 0.22);
+    const midTop = [lerp(neckTop[0], gripTop[0], 0.48) - u * 0.08, lerp(neckTop[1], gripTop[1], 0.48) - u * 0.10];
+    const midBot = [lerp(neckBot[0], gripBot[0], 0.48) + u * 0.06, lerp(neckBot[1], gripBot[1], 0.48) + u * 0.08];
+
+    const strapPoly = [neckTop, midTop, gripTop, gripBot, midBot, neckBot];
+    offsetFillPoly(ctx, strapPoly, COL.PAPER, 0.98, 0, 0, 3140, boil);
+    offsetFillPoly(ctx, strapPoly, COL.SKIN, 0.17, 2.4, 2.0, 3141, boil);
+    const strapShade = [
+      lerpPt(neckTop, neckBot, 0.52),
+      lerpPt(midTop, midBot, 0.52),
+      lerpPt(gripTop, gripBot, 0.55),
+      gripBot,
+      midBot,
+      neckBot
+    ];
+    hatchPoly(ctx, strapShade, {
+      spacing: Math.max(5.5, u * 0.064),
+      angle: Math.PI * 0.25,
+      alpha: 0.20,
+      width: 1.05,
+      boil: boil,
+      id: 3142
+    });
+    wobblePoly(ctx, [neckTop, midTop, gripTop], { closed: false, boil: boil, id: 3143, width: 2.5, amp: 1.1, stepLen: 14 });
+    wobblePoly(ctx, [neckBot, midBot, gripBot], { closed: false, boil: boil, id: 3147, width: 2.5, amp: 1.1, stepLen: 14 });
+    // 布のたるみしわ線
+    wobblePoly(ctx, [
+      lerpPt(neckTop, neckBot, 0.38),
+      lerpPt(midTop, midBot, 0.42),
+      lerpPt(gripTop, gripBot, 0.40)
+    ], { closed: false, boil: boil, id: 3151, width: 1.25, amp: 0.6, alpha: 0.42, stepLen: 14 });
+
+    // 2. 手の上〜左側に丸めたタオルのかたまり（額に当てる部分）＋垂れたタオルのはし（2本線＋ほつれ糸）
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.rotate(hRot);
+    ctx.scale(hScale, hScale);
+
+    // 額に押し当てる丸まったタオル布
+    const bunchedPoly = [
+      [-u * 0.66, -u * 0.14],
+      [-u * 0.60, -u * 0.52],
+      [-u * 0.28, -u * 0.72],
+      [u * 0.14, -u * 0.74],
+      [u * 0.44, -u * 0.56],
+      [u * 0.46, -u * 0.24],
+      [u * 0.22, -u * 0.06],
+      [-u * 0.36, -u * 0.02]
+    ];
+    offsetFillPoly(ctx, bunchedPoly, COL.PAPER, 0.99, 0, 0, 3156, boil);
+    offsetFillPoly(ctx, bunchedPoly, COL.SKIN, 0.18, 2.4, 2.0, 3157, boil);
+    const bunchedShade = [
+      [-u * 0.58, -u * 0.24],
+      [u * 0.42, -u * 0.32],
+      [u * 0.44, -u * 0.20],
+      [-u * 0.36, -u * 0.02],
+      [-u * 0.66, -u * 0.14]
+    ];
+    hatchPoly(ctx, bunchedShade, {
+      spacing: Math.max(5.0, u * 0.058),
+      angle: Math.PI * 0.25,
+      alpha: 0.20,
+      width: 1.0,
+      boil: boil,
+      id: 3158
+    });
+    wobblePoly(ctx, bunchedPoly, { closed: true, boil: boil, id: 3159, width: 2.5, amp: 1.05, stepLen: 12 });
+    // タオルのくしゃっとしたしわ線
+    wobblePoly(ctx, [[-u * 0.42, -u * 0.44], [-u * 0.10, -u * 0.52], [u * 0.24, -u * 0.46]], {
+      closed: false, boil: boil, id: 3168, width: 1.35, amp: 0.55, alpha: 0.50
+    });
+    wobblePoly(ctx, [[-u * 0.32, -u * 0.26], [u * 0.04, -u * 0.32], [u * 0.30, -u * 0.28]], {
+      closed: false, boil: boil, id: 3171, width: 1.25, amp: 0.5, alpha: 0.42
+    });
+
+    // 手の左側から垂れるタオルの端（ふち2本線＋ほつれ糸5本）
+    const flapSway = -wipeOsc * u * 0.10;
+    const flapPoly = [
+      [-u * 0.62, -u * 0.20],
+      [-u * 0.32, -u * 0.12],
+      [-u * 0.36 + flapSway * 0.5, u * 0.24],
+      [-u * 0.46 + flapSway, u * 0.46],
+      [-u * 0.72 + flapSway, u * 0.42],
+      [-u * 0.78 + flapSway * 0.5, u * 0.14]
+    ];
+    offsetFillPoly(ctx, flapPoly, COL.PAPER, 0.98, 0, 0, 3174, boil);
+    offsetFillPoly(ctx, flapPoly, COL.SKIN, 0.18, 2.0, 1.8, 3175, boil);
+    const flapShade = [
+      [-u * 0.50, -u * 0.14],
+      [-u * 0.32, -u * 0.12],
+      [-u * 0.36 + flapSway * 0.5, u * 0.24],
+      [-u * 0.46 + flapSway, u * 0.46],
+      [-u * 0.56 + flapSway * 0.8, u * 0.44]
+    ];
+    hatchPoly(ctx, flapShade, {
+      spacing: Math.max(4.8, u * 0.056),
+      angle: Math.PI * 0.25,
+      alpha: 0.18,
+      width: 1.0,
+      boil: boil,
+      id: 3173
+    });
+    wobblePoly(ctx, flapPoly, { closed: false, boil: boil, id: 3176, width: 2.3, amp: 0.95, stepLen: 11 });
+    // 垂れ端の2本線
+    wobbleLine(ctx, -u * 0.72 + flapSway * 0.85, u * 0.28, -u * 0.43 + flapSway * 0.85, u * 0.32, {
+      boil: boil, id: 3183, width: 1.8, amp: 0.5, alpha: 0.84
+    });
+    wobbleLine(ctx, -u * 0.73 + flapSway * 0.8, u * 0.20, -u * 0.42 + flapSway * 0.8, u * 0.24, {
+      boil: boil, id: 3184, width: 1.35, amp: 0.5, alpha: 0.72
+    });
+    // ほつれ糸5本
+    for (let i = 0; i < 5; i++) {
+      const t = i / 4;
+      const fx = lerp(-u * 0.70, -u * 0.47, t) + flapSway;
+      const fy = lerp(u * 0.42, u * 0.46, t);
+      wobbleLine(ctx, fx, fy, fx + flapSway * 0.25 + (i - 2) * 1.4, fy + u * (0.08 + (i % 2) * 0.03), {
+        boil: boil, id: 3186 + i * 2, width: 1.1, amp: 0.45, alpha: 0.80, stepLen: 6
+      });
+    }
+    ctx.restore();
+
+    // 3. 素肌の右前腕（画面右下から手首へ）
+    const wristL = toWorld(-u * 0.23, u * 0.38);
+    const wristR = toWorld(u * 0.24, u * 0.36);
+    const elbowL = [Math.min(viewW + u * 0.2, hx + u * 0.62), viewH + u * 0.65];
+    const elbowR = [Math.min(viewW + u * 0.95, hx + u * 1.32), viewH + u * 0.45];
+    drawSeamlessForearm(ctx, wristL, wristR, elbowL, elbowR, u, boil, 3198);
+
+    // 4. タオルをつかむ右手（手の甲こちら側・丸まった5本指＋関節しわ＋爪＋手の甲の毛）
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.rotate(hRot);
+    ctx.scale(hScale, hScale);
+
+    const gripPalm = [
+      [-u * 0.23, u * 0.38],
+      [-u * 0.36, u * 0.14],
+      [-u * 0.34, -u * 0.14],
+      [-u * 0.04, -u * 0.22],
+      [u * 0.32, -u * 0.12],
+      [u * 0.36, u * 0.14],
+      [u * 0.24, u * 0.36]
+    ];
+    offsetFillPoly(ctx, gripPalm, COL.SKIN, 1, 2.6, 2.0, 3230, boil);
+    const gpShade = [
+      [u * 0.06, -u * 0.18],
+      [u * 0.32, -u * 0.12],
+      [u * 0.36, u * 0.14],
+      [u * 0.24, u * 0.36],
+      [u * 0.06, u * 0.37]
+    ];
+    hatchPoly(ctx, gpShade, {
+      spacing: Math.max(5.5, u * 0.062),
+      angle: Math.PI * 0.25,
+      alpha: 0.23,
+      width: 1.1,
+      boil: boil,
+      id: 3231
+    });
+
+    // タオルを軽く押さえる5本の指（少し曲げてタオルを包む）
+    const wipeFingers = [
+      { // 親指（左横からタオルを押さえる）
+        spine: [[-u * 0.30, u * 0.12], [-u * 0.44, -u * 0.04], [-u * 0.44, -u * 0.22], [-u * 0.34, -u * 0.35]],
+        w: [u * 0.195, u * 0.165, u * 0.14, u * 0.115], id: 3234, baseHairs: 0, dipCrease: false
+      },
+      { // 小指
+        spine: [[u * 0.25, -u * 0.06], [u * 0.29, -u * 0.24], [u * 0.26, -u * 0.38], [u * 0.20, -u * 0.46]],
+        w: [u * 0.15, u * 0.128, u * 0.108, u * 0.09], id: 3284, baseHairs: 1
+      },
+      { // 薬指
+        spine: [[u * 0.10, -u * 0.13], [u * 0.12, -u * 0.34], [u * 0.10, -u * 0.48], [u * 0.06, -u * 0.56]],
+        w: [u * 0.172, u * 0.148, u * 0.126, u * 0.102], id: 3334, baseHairs: 1
+      },
+      { // 人差し指
+        spine: [[-u * 0.24, -u * 0.11], [-u * 0.26, -u * 0.33], [-u * 0.23, -u * 0.47], [-u * 0.18, -u * 0.55]],
+        w: [u * 0.178, u * 0.152, u * 0.132, u * 0.105], id: 3384, baseHairs: 1
+      },
+      { // 中指
+        spine: [[-u * 0.07, -u * 0.16], [-u * 0.07, -u * 0.38], [-u * 0.06, -u * 0.53], [-u * 0.05, -u * 0.61]],
+        w: [u * 0.184, u * 0.158, u * 0.135, u * 0.108], id: 3434, baseHairs: 1
+      }
+    ];
+    for (let i = 0; i < wipeFingers.length; i++) {
+      const wf = wipeFingers[i];
+      drawOssanFinger(ctx, wf.spine, wf.w, {
+        boil: boil,
+        id: wf.id,
+        u: u,
+        strokeW: 2.25,
+        nailLenMul: 0.30,
+        dipCrease: wf.dipCrease,
+        baseHairs: wf.baseHairs
+      });
+    }
+
+    // 手の甲の左右輪郭
+    wobblePoly(ctx, [[-u * 0.23, u * 0.38], [-u * 0.34, u * 0.14]], {
+      closed: false, boil: boil, id: 3485, width: 2.5, amp: 0.95
+    });
+    wobblePoly(ctx, [[u * 0.24, u * 0.36], [u * 0.35, u * 0.12], [u * 0.32, -u * 0.04]], {
+      closed: false, boil: boil, id: 3488, width: 2.5, amp: 0.95
+    });
+
+    // 手の甲の毛（9本＋指付け根4本＝計13本）
+    const wipeHairs = [
+      [-0.18, 0.06, 0.09, 0.98], [-0.06, 0.00, 0.10, 1.06], [0.08, -0.02, 0.10, 0.94],
+      [0.20, 0.02, 0.09, 1.12], [-0.12, 0.18, 0.09, 1.10], [0.02, 0.14, 0.10, 1.00],
+      [0.16, 0.14, 0.10, 1.08], [0.08, 0.24, 0.09, 0.96], [0.22, 0.22, 0.09, 1.14]
+    ];
+    for (let i = 0; i < wipeHairs.length; i++) {
+      const h = wipeHairs[i];
+      const x1 = h[0] * u;
+      const y1 = h[1] * u;
+      wobbleLine(ctx, x1, y1, x1 + Math.cos(h[3]) * h[2] * u, y1 + Math.sin(h[3]) * h[2] * u, {
+        boil: boil, id: 3492 + i * 2, width: 1.5, amp: 0.42, alpha: 0.84, stepLen: 7
+      });
+    }
+
+    // 額をふく動きの弧線＋汗しずく
+    if (lift > 0.45) {
+      wobblePoly(ctx, [[-u * 0.34, -u * 0.84], [-u * 0.04, -u * 0.90], [u * 0.24, -u * 0.84]], {
+        closed: false, boil: boil, id: 3512, width: 1.6, amp: 0.55, alpha: 0.65
+      });
+      wobblePoly(ctx, [[-u * 0.22, -u * 0.96], [u * 0.04, -u * 1.00], [u * 0.28, -u * 0.95]], {
+        closed: false, boil: boil, id: 3516, width: 1.35, amp: 0.5, alpha: 0.48
+      });
+      drawSweatDrop(ctx, -u * 0.54, -u * 0.82, u * 0.072, boil, 3520);
+      drawSweatDrop(ctx, u * 0.34, -u * 0.84, u * 0.060, boil, 3524);
+    }
+
+    ctx.restore();
+  }
+
   function drawOssanFirstPerson(ctx, viewW, viewH, boil, st) {
     const time = st.time || 0;
     const pose = st.pose || 'idle'; // 'idle' | 'charge' | 'throw' | 'winFistPump' | 'loseWipe'
     const chargeT = st.chargeTime || 0;
-    const throwP = st.throwProgress || 0; // 0..1
+    const throwP = st.throwProgress || 0; // 0..1 (約0.45秒。うち最初の0.25秒=0..0.556でパッと5本指を開く)
     const aimX = st.aimX != null ? st.aimX : viewW * 0.5;
     const poseP = st.poseProgress || 0;   // 0..1 (win/lose演出用)
     const u = Math.min(viewW * 0.27, viewH * 0.165, 128);
@@ -3998,188 +5069,137 @@
       ctx.clip();
     }
 
-    // 1. 画面下の左端に、自分のタオルのはしっこがちらっと見える
-    const wipeLift = pose === 'loseWipe' ? Math.sin(Math.min(1, poseP) * Math.PI) * u * 1.15 : 0;
-    const wipeShiftX = pose === 'loseWipe' ? Math.sin(Math.min(1, poseP) * Math.PI) * u * 0.55 : 0;
-    const towelX = viewW * 0.14 + wipeShiftX;
-    const towelY = viewH - 44 - wipeLift;
-    const towelPts = [
-      [towelX - u * 0.72, towelY - u * 0.16],
-      [towelX + u * 0.42, towelY - u * 0.24],
-      [towelX + u * 0.56, towelY + u * 0.85],
-      [towelX - u * 0.66, towelY + u * 0.90]
-    ];
-    offsetFillPoly(ctx, towelPts, COL.PAPER, 0.98, 0, 0, 2640, boil);
-    offsetFillPoly(ctx, towelPts, COL.SKIN, 0.20, 2.5, 2.0, 2641, boil);
-    wobblePoly(ctx, towelPts, { closed: true, boil: boil, id: 2642, width: 2.6, amp: 1.2, stepLen: 16 });
-    // タオル端の2本線
-    wobbleLine(ctx, towelX - u * 0.56, towelY + u * 0.08, towelX + u * 0.36, towelY + u * 0.02, {
-      boil: boil, id: 2648, width: 2.0, amp: 0.8
-    });
-    wobbleLine(ctx, towelX - u * 0.54, towelY + u * 0.19, towelX + u * 0.38, towelY + u * 0.13, {
-      boil: boil, id: 2649, width: 1.5, amp: 0.7
-    });
-
-    // 2. 自分（おっさん）の右手（手の甲に毛・指先をすぼめる／前へ振り出す／ガッツポーズ／汗拭き）
-    let hx = viewW * 0.68;
-    let hy = viewH - 52 + u * 0.16;
-    let hRot = -0.18;
-    let hScale = 1.0;
-    let openPalm = false;
-    let fist = false;
-
-    const aimNorm = Math.max(-1, Math.min(1, (aimX - viewW * 0.5) / (viewW * 0.5)));
-
-    if (pose === 'idle') {
-      hy += Math.sin(time * 2.4) * 3.5;
-      hx += aimNorm * u * 0.22;
-    } else if (pose === 'charge') {
-      // ためるとき手は画面下から口元（画面下中央）へ上がり、指先をすぼめる
-      const rise = Math.min(1, chargeT / 0.28);
-      const ease = 1 - Math.pow(1 - rise, 2);
-      const vib = Math.min(4.2, 0.8 + chargeT * 2.2);
-      hx = viewW * 0.52 + aimNorm * u * 0.26 + Math.sin(time * 42) * vib;
-      hy = viewH - 56 - ease * u * 0.54 + Math.cos(time * 47) * vib * 0.7;
-      hRot = -0.28 + aimNorm * 0.16;
-      hScale = 1.0 + Math.min(0.14, chargeT * 0.08);
-    } else if (pose === 'throw') {
-      // 投げると前へ大きく振り出す
-      const tp = Math.max(0, Math.min(1, throwP));
-      const swing = Math.sin(tp * Math.PI);
-      hx = viewW * 0.54 + aimNorm * u * 0.65;
-      hy = viewH - 64 - swing * u * 1.15;
-      hRot = -0.08 + aimNorm * 0.36;
-      hScale = 1.05 - swing * 0.16;
-      openPalm = true;
-    } else if (pose === 'winFistPump') {
-      // 勝ち：ゆっくりガッツポーズ
-      const p = Math.max(0, Math.min(1, poseP));
-      const lift = 1 - Math.pow(1 - Math.min(1, p * 1.5), 3);
-      const bob = p > 0.65 ? Math.sin((p - 0.65) * 14) * 6 : 0;
-      hx = viewW * 0.62;
-      hy = viewH - 42 - lift * u * 1.18 + bob;
-      hRot = -0.14 - lift * 0.12;
-      fist = true;
-    } else if (pose === 'loseWipe') {
-      // 負け：タオルを持って汗をそっとふく
-      const p = Math.max(0, Math.min(1, poseP));
-      const sweep = Math.sin(p * Math.PI);
-      hx = towelX + u * 0.25 + Math.sin(p * Math.PI * 3) * u * 0.14;
-      hy = viewH - 52 - sweep * u * 0.88;
-      hRot = -0.42;
-      fist = true;
+    // 負け演出：首から下がったタオルを持ち上げて額をふく（タオルと右手を一体描画）
+    if (pose === 'loseWipe') {
+      drawOssanLoseWipe(ctx, viewW, viewH, u, boil, time, poseP);
+      ctx.restore();
+      return;
     }
 
+    // 1. 画面左下：首から下がったタオルのはし（ふち2本線＋ほつれ糸数本・ゆるく曲がった形）
+    drawHangingNeckTowel(ctx, viewW, viewH, u, boil, time, st.clipBottom);
+
+    // 2. 自分（おっさん）の右手：姿勢計算
+    const aimNorm = Math.max(-1, Math.min(1, (aimX - viewW * 0.5) / (viewW * 0.5)));
+    const idleX = viewW * 0.5 + u * 0.62 + aimNorm * u * 0.18;
+    const idleY = viewH - 58 - u * 0.08 + Math.sin(time * 2.4) * 3.2;
+    const idleRot = -0.18 + aimNorm * 0.08;
+
+    let hx = idleX;
+    let hy = idleY;
+    let hRot = idleRot;
+    let hScale = 1.0;
+    let spread = 0.06; // 0: すぼめて1点に集める, 1: 5本指パッと開く
+    let burstAlpha = 0;
+    let wristBend = 0;
+    let isFist = false;
+    let elbowL = [idleX + u * 0.24, viewH + u * 0.85];
+    let elbowR = [idleX + u * 0.92, viewH + u * 0.72];
+
+    if (pose === 'idle') {
+      // 待機中：画面右下に右手の甲・すぼめ気味の投げキッス前の形
+      hx = idleX;
+      hy = idleY;
+      hRot = idleRot;
+      spread = 0.06;
+    } else if (pose === 'charge') {
+      // ため中：手が口元（画面下中央寄り）へ上がり、5本の指先が画面中央下へ向く
+      const rise = Math.min(1, chargeT / 0.26);
+      const ease = 1 - Math.pow(1 - rise, 2);
+      const vib = Math.min(3.8, 0.7 + chargeT * 2.0) * ease;
+      const targetX = viewW * 0.5 + u * 0.46 + aimNorm * u * 0.12;
+      const targetY = viewH - 54 - u * 0.90;
+      const targetRot = -1.76 + aimNorm * 0.08; // 指先が画面中央下（口元）を向く
+      hx = lerp(idleX, targetX, ease) + Math.sin(time * 42) * vib;
+      hy = lerp(idleY, targetY, ease) + Math.cos(time * 47) * vib * 0.7;
+      hRot = lerp(idleRot, targetRot, ease);
+      hScale = 1.0 + ease * 0.04 + Math.min(0.08, chargeT * 0.05);
+      spread = lerp(0.06, 0.0, ease);
+      wristBend = ease;
+      // 前腕は画面右下から自然な斜め角度で滑らかに手首へつながる
+      elbowL = [lerp(idleX + u * 0.24, targetX + u * 1.38, ease), lerp(viewH + u * 0.85, viewH + u * 0.38, ease)];
+      elbowR = [lerp(idleX + u * 0.92, targetX + u * 1.98, ease), lerp(viewH + u * 0.72, viewH - u * 0.04, ease)];
+    } else if (pose === 'throw') {
+      // 発射：投げた瞬間0.25秒（throwP 0..0.556）で手がパッと開いて5本指が広がる → 戻る
+      const tp = Math.max(0, Math.min(1, throwP));
+      const tSec = tp * 0.45;
+      const openDur = 0.25;
+      let thrust = 0;
+      if (tSec < 0.055) {
+        // 瞬時にパッと振り出して開く
+        const q = tSec / 0.055;
+        thrust = 1 - Math.pow(1 - q, 3);
+        spread = thrust;
+        burstAlpha = thrust;
+      } else if (tSec < openDur) {
+        // 0.25秒まで5本指を大きく開いたまま保持
+        const q = (tSec - 0.055) / (openDur - 0.055);
+        thrust = 1.0 - q * 0.08;
+        spread = 1.0;
+        burstAlpha = Math.max(0, 1.0 - q * 0.55);
+      } else {
+        // 0.25秒以降：すぼめ姿勢＆待機位置へ滑らかに戻る
+        const q = Math.min(1, (tSec - openDur) / (0.45 - openDur));
+        const easeBack = q * q * (3 - 2 * q);
+        thrust = (1 - easeBack) * 0.92;
+        spread = lerp(1.0, 0.06, easeBack);
+        burstAlpha = 0;
+      }
+      const peakX = viewW * 0.5 + u * 0.22 + aimNorm * u * 0.58;
+      const peakY = viewH - 64 - u * 1.18;
+      const peakRot = -0.06 + aimNorm * 0.34;
+      hx = lerp(idleX, peakX, thrust);
+      hy = lerp(idleY, peakY, thrust);
+      hRot = lerp(idleRot, peakRot, thrust);
+      hScale = lerp(1.0, 0.95, thrust);
+      elbowL = [hx + u * 0.16 - aimNorm * u * 0.12, viewH + u * 0.72];
+      elbowR = [hx + u * 0.86 - aimNorm * u * 0.12, viewH + u * 0.58];
+    } else if (pose === 'winFistPump') {
+      // 勝ち：ゆっくりガッツポーズ（握りこぶし、親指が見える）
+      const p = Math.max(0, Math.min(1, poseP));
+      const lift = 1 - Math.pow(1 - Math.min(1, p * 1.15), 3);
+      const bob = p > 0.70 ? Math.sin((p - 0.70) * 11) * 4.5 : 0;
+      hx = viewW * 0.5 + u * 0.44;
+      hy = viewH - 36 - lift * u * 1.24 + bob;
+      hRot = -0.10 - lift * 0.12;
+      hScale = 1.0 + lift * 0.05;
+      isFist = true;
+      elbowL = [hx + u * 0.26, viewH + u * 0.78];
+      elbowR = [hx + u * 0.96, viewH + u * 0.62];
+    }
+
+    // 手首のワールド座標とベジェ制御点を計算し、素肌の腕（前腕）を継ぎ目なくつなぐ
+    const cos = Math.cos(hRot);
+    const sin = Math.sin(hRot);
+    function handToWorld(lx, ly) {
+      return [
+        hx + (lx * cos - ly * sin) * hScale,
+        hy + (lx * sin + ly * cos) * hScale
+      ];
+    }
+    const wristL = handToWorld(-u * 0.24, u * 0.38);
+    const wristR = handToWorld(u * 0.24, u * 0.36);
+    const tanX = -sin;
+    const tanY = cos;
+    const straightCtrlL = lerpPt(wristL, elbowL, 0.45);
+    const straightCtrlR = lerpPt(wristR, elbowR, 0.45);
+    const bentCtrlL = [wristL[0] + tanX * u * 0.34, wristL[1] + u * 0.16];
+    const bentCtrlR = [wristR[0] + tanX * u * 0.64, wristR[1] + tanY * u * 0.16 + u * 0.12];
+    drawSeamlessForearm(ctx, wristL, wristR, elbowL, elbowR, u, boil, 2678, {
+      ctrlL: lerpPt(straightCtrlL, bentCtrlL, wristBend),
+      ctrlR: lerpPt(straightCtrlR, bentCtrlR, wristBend)
+    });
+
+    // 3. 右手本体を描画
     ctx.save();
     ctx.translate(hx, hy);
     ctx.rotate(hRot);
     ctx.scale(hScale, hScale);
 
-    // 前腕（画面下端へ伸びる）
-    const armPts = [
-      [-u * 0.28, u * 0.32],
-      [u * 0.32, u * 0.26],
-      [u * 0.54, u * 1.65],
-      [-u * 0.22, u * 1.65]
-    ];
-    offsetFillPoly(ctx, armPts, COL.SKIN, 1, 3.0, 2.5, 2655, boil);
-    wobblePoly(ctx, armPts, { closed: true, boil: boil, id: 2656, width: 2.8, amp: 1.3, stepLen: 16 });
-    // 腕毛（短い墨線）
-    const armHairs = [
-      [-0.12, 0.56, -0.06, 0.72], [0.06, 0.62, 0.13, 0.78], [0.22, 0.54, 0.28, 0.70],
-      [-0.04, 0.84, 0.04, 0.98], [0.16, 0.88, 0.22, 1.04], [-0.14, 0.96, -0.07, 1.10]
-    ];
-    for (let i = 0; i < armHairs.length; i++) {
-      const h = armHairs[i];
-      wobbleLine(ctx, h[0] * u, h[1] * u, h[2] * u, h[3] * u, {
-        boil: boil, id: 2662 + i, width: 1.6, amp: 0.6, alpha: 0.82
-      });
-    }
-
-    if (fist) {
-      // ガッツポーズ / タオル持ちの握りこぶし
-      const fistPts = [
-        [-u * 0.42, -u * 0.28],
-        [-u * 0.22, -u * 0.48],
-        [u * 0.28, -u * 0.46],
-        [u * 0.48, -u * 0.18],
-        [u * 0.42, u * 0.32],
-        [-u * 0.36, u * 0.36]
-      ];
-      offsetFillPoly(ctx, fistPts, COL.SKIN, 1, 2.8, 2.2, 2670, boil);
-      wobblePoly(ctx, fistPts, { closed: true, boil: boil, id: 2671, width: 2.8, amp: 1.2, stepLen: 14 });
-      // 握った指の節線
-      wobbleLine(ctx, -u * 0.16, -u * 0.42, -u * 0.14, -u * 0.06, { boil: boil, id: 2678, width: 2.0, amp: 0.6 });
-      wobbleLine(ctx, u * 0.06, -u * 0.43, u * 0.08, -u * 0.05, { boil: boil, id: 2679, width: 2.0, amp: 0.6 });
-      wobbleLine(ctx, u * 0.26, -u * 0.38, u * 0.26, -u * 0.04, { boil: boil, id: 2680, width: 2.0, amp: 0.6 });
-      // 親指の折り返し
-      wobblePoly(ctx, [[-u * 0.38, -u * 0.02], [u * 0.04, -u * 0.08], [u * 0.02, u * 0.16], [-u * 0.34, u * 0.18]], {
-        closed: false, boil: boil, id: 2682, width: 2.2, amp: 0.7
-      });
-      // ガッツポーズ時の喜び線
-      if (pose === 'winFistPump' && poseP > 0.35) {
-        wobbleLine(ctx, -u * 0.62, -u * 0.56, -u * 0.82, -u * 0.74, { boil: boil, id: 2686, width: 2.2, amp: 0.7 });
-        wobbleLine(ctx, 0, -u * 0.64, 0, -u * 0.88, { boil: boil, id: 2687, width: 2.2, amp: 0.7 });
-        wobbleLine(ctx, u * 0.58, -u * 0.54, u * 0.78, -u * 0.72, { boil: boil, id: 2688, width: 2.2, amp: 0.7 });
-      }
-    } else if (openPalm) {
-      // 投げキッス振り出し：大きく開いた手
-      const handPts = [
-        [-u * 0.38, u * 0.34],
-        [-u * 0.56, -u * 0.18],
-        [-u * 0.34, -u * 0.68],
-        [-u * 0.12, -u * 0.34],
-        [-u * 0.06, -u * 0.84],
-        [u * 0.14, -u * 0.82],
-        [u * 0.16, -u * 0.32],
-        [u * 0.34, -u * 0.70],
-        [u * 0.48, -u * 0.58],
-        [u * 0.44, u * 0.28]
-      ];
-      offsetFillPoly(ctx, handPts, COL.SKIN, 1, 2.8, 2.2, 2690, boil);
-      wobblePoly(ctx, handPts, { closed: true, boil: boil, id: 2691, width: 2.8, amp: 1.2, stepLen: 14 });
-      // 振り出し運動線
-      wobbleLine(ctx, -u * 0.68, -u * 0.46, -u * 0.88, -u * 0.82, { boil: boil, id: 2704, width: 2.0, amp: 0.8, alpha: 0.75 });
-      wobbleLine(ctx, u * 0.60, -u * 0.42, u * 0.82, -u * 0.78, { boil: boil, id: 2705, width: 2.0, amp: 0.8, alpha: 0.75 });
+    if (isFist) {
+      drawOssanRightFist(ctx, u, boil, poseP);
     } else {
-      // 通常・ため中：指先をすぼめて口元へ運ぶ形（手の甲がこちら向き・毛付き）
-      const backHandPts = [
-        [-u * 0.36, u * 0.36],
-        [-u * 0.44, -u * 0.12],
-        [-u * 0.26, -u * 0.58],
-        [-u * 0.02, -u * 0.72],
-        [u * 0.24, -u * 0.62],
-        [u * 0.44, -u * 0.14],
-        [u * 0.38, u * 0.34]
-      ];
-      offsetFillPoly(ctx, backHandPts, COL.SKIN, 1, 3.0, 2.4, 2710, boil);
-      // 手の甲の影ハッチ（右側）
-      const hShade = [
-        [u * 0.12, -u * 0.54],
-        [u * 0.44, -u * 0.14],
-        [u * 0.38, u * 0.34],
-        [u * 0.14, u * 0.34]
-      ];
-      hatchPoly(ctx, hShade, { spacing: 7, angle: Math.PI * 0.25, alpha: 0.24, width: 1.1, boil: boil, id: 2711 });
-      wobblePoly(ctx, backHandPts, { closed: true, boil: boil, id: 2712, width: 2.8, amp: 1.2, stepLen: 14 });
-
-      // すぼめた指の境目線（3本）
-      wobbleLine(ctx, -u * 0.14, -u * 0.56, -u * 0.18, -u * 0.16, { boil: boil, id: 2722, width: 1.9, amp: 0.6 });
-      wobbleLine(ctx, u * 0.04, -u * 0.66, u * 0.02, -u * 0.18, { boil: boil, id: 2723, width: 1.9, amp: 0.6 });
-      wobbleLine(ctx, u * 0.22, -u * 0.54, u * 0.20, -u * 0.14, { boil: boil, id: 2724, width: 1.8, amp: 0.6 });
-    }
-
-    // 手の甲の毛（短い墨線：どのポーズでもおっさんの手だと一目でわかる）
-    const handHairs = [
-      [-0.22, 0.04, -0.15, 0.16], [-0.06, -0.02, 0.01, 0.12], [0.12, 0.02, 0.19, 0.14],
-      [-0.16, 0.18, -0.09, 0.30], [0.04, 0.16, 0.12, 0.28], [0.22, 0.16, 0.28, 0.28],
-      [-0.02, -0.14, 0.05, -0.04]
-    ];
-    for (let i = 0; i < handHairs.length; i++) {
-      const h = handHairs[i];
-      wobbleLine(ctx, h[0] * u, h[1] * u, h[2] * u, h[3] * u, {
-        boil: boil, id: 2730 + i, width: 1.7, amp: 0.55, color: COL.INK, alpha: 0.85
-      });
+      drawOssanRightBackHand(ctx, u, boil, spread, { burstAlpha: burstAlpha });
     }
 
     ctx.restore();
