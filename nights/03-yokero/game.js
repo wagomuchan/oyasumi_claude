@@ -13,6 +13,7 @@
   const MAX_X = 1.6;
   const MAX_Y = 1.0;
   const MAX_TILT = (4 * Math.PI) / 180; // 首かしげ最大 ±4°
+  const OSSAN_BASE_Y = -0.36; // 顔の中心が画面高さ38〜42%に来るワールドY基準
 
   // 駅アナウンス文言
   const ANNOUNCE_LIST = [
@@ -90,7 +91,7 @@
   // おっさん状態
   let ossan = {
     x: 0,
-    y: 0.08,
+    y: OSSAN_BASE_Y,
     z: 10,
     pose: 'idle', // idle | charge | throw | fistPump | coverFace | lunge | roll
     poseTimer: 0,
@@ -138,6 +139,7 @@
   let ossanGone = false;
   let towelOnBench = false;
   let finalKiss = null;
+  let finalKissSpawned = false;
   let finalKissWhooshed = false;
   let finalKissHitPlayed = false;
   let tunkuShown = false;
@@ -227,6 +229,20 @@
   // =========================================================================
   // リサイズ・UI配置
   // =========================================================================
+  function isLandscapeTitle() {
+    return viewW > viewH * 1.05;
+  }
+
+  function getTitleCamX() {
+    return isLandscapeTitle() ? -1.65 : 0;
+  }
+
+  function getKissMarkSize(isFinal) {
+    // キスマーク幅を画面幅の35〜45%に収める（PC横長では高さ比でも過大にならないよう調整）
+    const targetW = Math.min(viewW * (isFinal ? 0.44 : 0.39), viewH * 0.56);
+    return targetW * 0.5;
+  }
+
   function resize() {
     viewW = window.innerWidth || 390;
     viewH = window.innerHeight || 844;
@@ -236,26 +252,43 @@
     canvas.style.width = viewW + 'px';
     canvas.style.height = viewH + 'px';
 
-    // スマホ縦（390x844）基準＋PC横長でも中央に美しく収まる焦点距離
+    // スマホ縦(390x844)：おっさんの胴幅が画面幅の60〜65%
+    // PC横長(1280x800)：顔の直径が画面高さの22%程度
+    const scale10 = Math.min(viewW * 0.285, viewH * 0.158);
+    F = scale10 * 10;
     baseUnit = Math.min(viewW, viewH * 0.56);
-    F = baseUnit * 2.24;
 
     paperCanvas = D.createPaperTexture(viewW, viewH);
     updateUIRects();
+    if (scene === 'title') {
+      camX = getTitleCamX();
+    }
   }
 
   function updateUIRects() {
     uiRects.muteBtn = { x: viewW - 54, y: 12, w: 42, h: 42 };
     uiRects.backLink = { x: 10, y: 14, w: 128, h: 34 };
 
-    const startW = Math.min(230, viewW * 0.62);
-    const startH = 62;
-    uiRects.startBtn = {
-      x: viewW * 0.5 - startW * 0.5,
-      y: Math.min(viewH - 96, viewH * 0.84),
-      w: startW,
-      h: startH
-    };
+    if (isLandscapeTitle()) {
+      const leftCx = viewW * 0.27;
+      const startW = Math.min(230, viewW * 0.28);
+      const startH = 62;
+      uiRects.startBtn = {
+        x: leftCx - startW * 0.5,
+        y: Math.min(viewH - 86, Math.max(viewH * 0.77, 560)),
+        w: startW,
+        h: startH
+      };
+    } else {
+      const startW = Math.min(230, viewW * 0.62);
+      const startH = 62;
+      uiRects.startBtn = {
+        x: viewW * 0.5 - startW * 0.5,
+        y: Math.min(viewH - 86, viewH * 0.85),
+        w: startW,
+        h: startH
+      };
+    }
 
     const totalBtnW = Math.min(viewW - 32, 400);
     const gap = 12;
@@ -309,7 +342,7 @@
     missTexts = [];
 
     ossan.x = 0;
-    ossan.y = 0.08;
+    ossan.y = OSSAN_BASE_Y;
     ossan.z = 10;
     ossan.pose = 'idle';
     ossan.poseTimer = 0;
@@ -363,7 +396,7 @@
     ossan.puckered = false;
     ossan.bubbleText = '';
     ossan.x = 0;
-    ossan.y = 0.08;
+    ossan.y = OSSAN_BASE_Y;
     ossan.z = 10;
     ossan.rollAngle = 0;
 
@@ -373,6 +406,7 @@
     ossanGone = false;
     towelOnBench = false;
     finalKiss = null;
+    finalKissSpawned = false;
     finalKissWhooshed = false;
     finalKissHitPlayed = false;
     tunkuShown = false;
@@ -460,6 +494,7 @@
       dodged: dodgedCount,
       hits: hits,
       partsStr: partsStr,
+      hitParts: hitParts.slice(),
       intensityStr: intensityStr,
       remark: remark,
       stampText: stampText,
@@ -540,8 +575,9 @@
   }
 
   function fireKiss(type, rapidIdx) {
+    // drawOssan の口の中心は (ossan.x, ossan.y) と一致
     const mouthX = ossan.x;
-    const mouthY = ossan.y - 0.02;
+    const mouthY = ossan.y;
 
     if (type === 'final') {
       // 最終形態：本人ごと飛んでくる！
@@ -578,7 +614,7 @@
         sx: mouthX, sy: mouthY,
         tx: px, ty: py,
         dur: 1.4,
-        hitR: 0.42,
+        hitR: 0.38,
         sizeMul: 1.0
       });
     } else if (type === 'wink') {
@@ -587,7 +623,7 @@
         sx: mouthX, sy: mouthY,
         tx: px, ty: py,
         dur: 2.0,
-        hitR: 0.42,
+        hitR: 0.38,
         sizeMul: 1.04,
         curveRate: 0.72
       });
@@ -597,27 +633,27 @@
         sx: mouthX, sy: mouthY,
         tx: px, ty: py,
         dur: 2.6,
-        hitR: 0.84, // 当たり半径 2倍
-        sizeMul: 1.48
+        hitR: 0.76, // 当たり半径 2倍
+        sizeMul: 1.45
       });
     } else if (type === 'both') {
       // 扇形に5発（自分の位置中心に左右上下へ散らす）
       const offsets = [
         [0, 0],
-        [-1.08, 0.04],
-        [1.08, -0.04],
-        [0.05, -0.82],
-        [-0.05, 0.82]
+        [-0.96, 0.04],
+        [0.96, -0.04],
+        [0.05, -0.74],
+        [-0.05, 0.74]
       ];
       for (let i = 0; i < offsets.length; i++) {
         spawnProjectile({
           type: 'both',
           sx: mouthX + (i % 2 === 0 ? 0.14 : -0.14),
           sy: mouthY,
-          tx: clamp(px + offsets[i][0], -2.1, 2.1),
-          ty: clamp(py + offsets[i][1], -1.45, 1.45),
+          tx: clamp(px + offsets[i][0], -2.0, 2.0),
+          ty: clamp(py + offsets[i][1], -1.35, 1.35),
           dur: 1.72,
-          hitR: 0.36,
+          hitR: 0.34,
           sizeMul: 0.92
         });
       }
@@ -628,11 +664,11 @@
         type: 'boomerang',
         sx: mouthX, sy: mouthY,
         tx: px, ty: py,
-        wayX: dir * 2.75,
-        wayY: -0.65 + (Math.random() - 0.5) * 0.5,
+        wayX: dir * 2.35,
+        wayY: -0.65 + (Math.random() - 0.5) * 0.45,
         dur: 2.42,
-        hitR: 0.44,
-        sizeMul: 1.05
+        hitR: 0.40,
+        sizeMul: 1.04
       });
     } else if (type === 'rapid') {
       // 移動先を少しずつ予測して狙う
@@ -643,7 +679,7 @@
         tx: clamp(px + playerVx * lead, -1.55, 1.55),
         ty: clamp(py + playerVy * lead * 0.8, -0.95, 0.95),
         dur: 1.32,
-        hitR: 0.40,
+        hitR: 0.36,
         sizeMul: 0.96
       });
     }
@@ -690,6 +726,65 @@
     return nx < 0 ? '左頬' : '右頬';
   }
 
+  function placePeripheralKissMark(part, dx, dy, isFinal) {
+    const size = getKissMarkSize(isFinal);
+    const padX = Math.min(viewW * 0.16, size * 0.72);
+    const slots = [
+      { key: '左頬', x: Math.max(padX, viewW * 0.17), y: viewH * 0.72, rot: -0.26 },
+      { key: '右頬', x: Math.min(viewW - padX, viewW * 0.83), y: viewH * 0.72, rot: 0.26 },
+      { key: 'あご', x: viewW * 0.50, y: viewH * 0.84, rot: dx >= 0 ? 0.18 : -0.18 },
+      { key: 'おでこ', x: viewW * (0.50 + clamp(dx, -0.8, 0.8) * 0.18), y: Math.max(82, viewH * 0.13), rot: dx >= 0 ? -0.20 : 0.20 },
+      { key: '左上', x: Math.max(padX, viewW * 0.18), y: Math.max(96, viewH * 0.17), rot: 0.24 },
+      { key: '右上', x: Math.min(viewW - padX, viewW * 0.82), y: Math.max(96, viewH * 0.17), rot: -0.24 }
+    ];
+
+    // 当たった部位に応じた周辺位置を選択（おっさんの顔とため動作は常に隠さない）
+    let primaryIdx = 0;
+    if (part === '左頬') primaryIdx = 0;
+    else if (part === '右頬') primaryIdx = 1;
+    else if (part === 'あご') primaryIdx = 2;
+    else if (part === 'おでこ') primaryIdx = 3;
+    else {
+      // 鼻・くちびる等の中央命中も、自分の頬・あご側の周辺部に貼って視界中央を塞がない
+      if (dy > 0.08) primaryIdx = 2;
+      else primaryIdx = dx < 0 ? 0 : 1;
+    }
+
+    let chosen = slots[primaryIdx];
+    // すでに近くにマークがあれば空いている周辺スロットを優先
+    function isCrowded(sx, sy) {
+      for (let i = 0; i < kissMarks.length; i++) {
+        if (Math.hypot(kissMarks[i].x - sx, kissMarks[i].y - sy) < size * 0.85) {
+          return true;
+        }
+      }
+      return false;
+    }
+    if (isCrowded(chosen.x, chosen.y)) {
+      for (let i = 0; i < slots.length; i++) {
+        const idx = (primaryIdx + i) % slots.length;
+        if (!isCrowded(slots[idx].x, slots[idx].y)) {
+          chosen = slots[idx];
+          break;
+        }
+      }
+    }
+
+    const jitterX = (Math.random() - 0.5) * Math.min(22, viewW * 0.045);
+    const jitterY = (Math.random() - 0.5) * Math.min(18, viewH * 0.025);
+    let rot = chosen.rot + (Math.random() - 0.5) * 0.16;
+    if (Math.abs(rot) < 0.14) rot = (rot >= 0 ? 1 : -1) * 0.18;
+
+    return {
+      id: nextEntityId++,
+      x: clamp(chosen.x + jitterX, size * 0.55, viewW - size * 0.55),
+      y: clamp(chosen.y + jitterY, size * 0.45, viewH - 54 - size * 0.35),
+      size: size,
+      rot: rot,
+      alpha: 0.75
+    };
+  }
+
   function registerHit(kx, ky, hitR, isFinal) {
     hits++;
     const dx = kx - px;
@@ -705,17 +800,8 @@
     shakeMag = isFinal ? 18 : 11;
     invincibleTimer = 1.0;
 
-    // 画面の中央〜頬あたりに口紅のキスマークをペタッと残す
-    const markOffsetX = clamp((dx / hitR) * viewW * 0.2, -viewW * 0.24, viewW * 0.24);
-    const markOffsetY = clamp((dy / hitR) * viewH * 0.14, -viewH * 0.18, viewH * 0.18);
-    kissMarks.push({
-      id: nextEntityId++,
-      x: viewW * 0.5 + markOffsetX + (Math.random() - 0.5) * 18,
-      y: viewH * 0.48 + markOffsetY + (Math.random() - 0.5) * 18,
-      size: baseUnit * (isFinal ? 0.27 : 0.205),
-      rot: (Math.random() - 0.5) * 0.55,
-      alpha: 0.85
-    });
+    // 自分の頬・あご・おでこに相当する画面の周辺部に口紅のキスマークを残す（おっさんの顔は隠さない）
+    kissMarks.push(placePeripheralKissMark(part, dx, dy, isFinal));
 
     // おっさんが嬉しそうに小さくガッツポーズ（すぐ真顔に戻る）
     if (!isFinal) {
@@ -783,8 +869,9 @@
   }
 
   function updateTitle(dt) {
-    // ゆっくりカメラを戻す
-    camX += (0 - camX) * Math.min(1, dt * 6);
+    // PC横長では右におっさん、スマホ縦では中央へゆっくりカメラを戻す
+    const targetCamX = getTitleCamX();
+    camX += (targetCamX - camX) * Math.min(1, dt * 6);
     camY += (0 - camY) * Math.min(1, dt * 6);
     camTilt += (0 - camTilt) * Math.min(1, dt * 6);
 
@@ -1035,8 +1122,8 @@
       if (!ossan.lungeJudged && ossan.z < 0.35) {
         ossan.lungeJudged = true;
         const dist = Math.hypot(ossan.x - px, ossan.y - py);
-        if (dist < 0.92 && invincibleTimer <= 0) {
-          registerHit(ossan.x, ossan.y, 0.92, true);
+        if (dist < 0.85 && invincibleTimer <= 0) {
+          registerHit(ossan.x, ossan.y, 0.85, true);
         } else {
           registerDodge(ossan.x, ossan.y);
         }
@@ -1046,9 +1133,9 @@
         // 避けられたらホームの向こうへ転がって戻っていく（で、また立つ）
         ossan.pose = 'roll';
         ossan.poseTimer = 1.45;
-        ossan.rollStartX = ossan.x >= 0 ? 3.2 : -3.2;
+        ossan.rollStartX = ossan.x >= 0 ? 2.6 : -2.6;
         ossan.x = ossan.rollStartX;
-        ossan.y = 0.65;
+        ossan.y = OSSAN_BASE_Y + 0.56;
         ossan.z = 10;
         ossan.puckered = false;
         ossan.bubbleText = 'おわっ';
@@ -1060,21 +1147,22 @@
     if (ossan.pose === 'roll') {
       ossan.poseTimer -= dt;
       const p = clamp(1 - ossan.poseTimer / 1.45, 0, 1);
+      const rollBaseY = OSSAN_BASE_Y + 0.56;
       if (p < 0.72) {
         const rp = p / 0.72;
         ossan.x = ossan.rollStartX * (1 - rp);
-        ossan.y = 0.65 - Math.abs(Math.sin(rp * Math.PI * 3)) * 0.32;
+        ossan.y = rollBaseY - Math.abs(Math.sin(rp * Math.PI * 3)) * 0.32;
         ossan.rollAngle = (ossan.rollStartX > 0 ? -1 : 1) * rp * Math.PI * 4;
       } else {
         // 立ち上がる
         const sp = (p - 0.72) / 0.28;
         ossan.x = 0;
-        ossan.y = 0.65 * (1 - sp) + 0.08 * sp;
+        ossan.y = rollBaseY * (1 - sp) + OSSAN_BASE_Y * sp;
         ossan.rollAngle = 0;
       }
       if (ossan.poseTimer <= 0) {
         ossan.x = 0;
-        ossan.y = 0.08;
+        ossan.y = OSSAN_BASE_Y;
         ossan.rollAngle = 0;
         ossan.pose = 'idle';
         ossan.nextAttackTimer = 0.22; // 残りは連投ラッシュ
@@ -1166,13 +1254,14 @@
       overStampTimer -= dt;
       if (overStampTimer <= 0) {
         overStampTimer = 0.095;
+        const baseSz = getKissMarkSize(false);
         kissMarks.push({
           id: nextEntityId++,
           x: viewW * (0.08 + Math.random() * 0.84),
           y: viewH * (0.08 + Math.random() * 0.84),
-          size: baseUnit * (0.16 + Math.random() * 0.14),
+          size: baseSz * (0.72 + Math.random() * 0.55),
           rot: (Math.random() - 0.5) * 1.1,
-          alpha: 0.86
+          alpha: 0.78
         });
         S.playHit((Math.random() - 0.5) * 1.4);
         shakeTime = 0.1;
@@ -1195,6 +1284,11 @@
     camY += (0 - camY) * Math.min(1, dt * 4);
     camTilt += (0 - camTilt) * Math.min(1, dt * 4);
 
+    // 電光掲示板のスクロールも継続
+    tickerOffset += dt * 78;
+    const estWidth = tickerText.length * 16 + viewW + 40;
+    if (tickerOffset > estWidth) tickerOffset = 0;
+
     // 0.45s〜3.35s: 電車が横切る
     if (clearTimer >= 0.45 && !trainStarted) {
       trainStarted = true;
@@ -1214,12 +1308,17 @@
     }
 
     // 4.35s: 遠ざかる電車の窓から最後の投げキッスが1発ひょろひょろ飛んでくる
-    if (clearTimer >= 4.35 && !finalKiss) {
+    if (clearTimer >= 4.35 && !finalKissSpawned) {
+      finalKissSpawned = true;
+      const edgeWorldX = (viewW * 0.5) / (F / 9.2);
+      const startX = -(edgeWorldX + 0.35);
       finalKiss = {
         id: nextEntityId++,
         type: 'straight',
-        x: -2.4,
-        y: -0.15,
+        startX: startX,
+        targetX: 1.05,
+        x: startX,
+        y: OSSAN_BASE_Y,
         z: 9.2,
         age: 0,
         tilt: 0.12,
@@ -1230,17 +1329,18 @@
     if (finalKiss) {
       finalKiss.age += dt;
       const p = finalKiss.age / 1.75;
-      finalKiss.z = Math.max(0.1, 9.2 * (1 - p) + 0.12 * p);
+      finalKiss.z = Math.max(0.28, 9.2 * (1 - p) + 0.28 * p);
       // ひょろひょろ揺れながら自分の横（右側）を通り抜けて画面外（後ろ）へ
-      finalKiss.x = -2.4 + p * 3.85 + Math.sin(finalKiss.age * 7.5) * 0.24;
-      finalKiss.y = -0.15 + Math.sin(finalKiss.age * 5.2) * 0.2 + p * 0.18;
+      const extraOut = p > 0.78 ? (p - 0.78) * 4.5 : 0;
+      finalKiss.x = finalKiss.startX + (finalKiss.targetX - finalKiss.startX) * p + extraOut + Math.sin(finalKiss.age * 7.5) * 0.22;
+      finalKiss.y = OSSAN_BASE_Y + Math.sin(finalKiss.age * 5.2) * 0.18 + p * 0.22;
       finalKiss.tilt = Math.sin(finalKiss.age * 8) * 0.32;
 
-      if (finalKiss.z < 0.7 && !finalKissWhooshed) {
+      if (finalKiss.z < 0.75 && !finalKissWhooshed) {
         finalKissWhooshed = true;
         S.playWhoosh(0.8);
       }
-      if (p >= 1.12) {
+      if (p >= 0.96) {
         finalKiss = null;
       }
     }
@@ -1297,8 +1397,10 @@
     });
 
     // おっさん（クリアで電車に隠れて去った後と、結果画面は薄く／非表示）
+    let ossanProj = null;
     if (!ossanGone && scene !== 'result') {
       const op = project(ossan.x, ossan.y, ossan.z);
+      ossanProj = op;
       const stage = scene === 'title' ? 0 : getStage(elapsed);
       D.drawOssan(ctx, op.x, op.y, op.scale, boil, {
         stage: stage,
@@ -1314,18 +1416,6 @@
         lickPhase: ossan.lickPhase,
         rollAngle: ossan.rollAngle
       });
-
-      // おっさんの吹き出し（「ん〜〜〜」「まっ♡」「？」「ぺろっ」など）
-      if (ossan.bubbleText && ossan.z > 2.2) {
-        const bx = clamp(op.x + op.scale * 1.15, 76, viewW - 76);
-        const by = clamp(op.y - op.scale * 0.95, 72, viewH - 120);
-        D.drawSpeechBubble(ctx, bx, by, ossan.bubbleText, boil, {
-          fontSize: ossan.kissType === 'final' ? 24 : 20,
-          color: ossan.bubbleText.indexOf('♡') >= 0 ? D.COL.LIP : D.COL.INK,
-          tailRight: false,
-          id: 840
-        });
-      }
     }
 
     // 飛んでくる投げキッス（奥から手前の順にソート）
@@ -1352,6 +1442,29 @@
 
     ctx.restore(); // ワールド回転・シェイク解除
 
+    // 2.5. おっさんの吹き出し（画面内に必ず収める・はみ出すなら左側へ自動切替）
+    if (ossanProj && ossan.bubbleText && ossan.z > 2.2) {
+      const dx = ossanProj.x - viewW * 0.5;
+      const dy = ossanProj.y - viewH * 0.5;
+      const cosT = Math.cos(camTilt);
+      const sinT = Math.sin(camTilt);
+      const sx = viewW * 0.5 + shX + dx * cosT - dy * sinT;
+      const sy = viewH * 0.5 + shY + dx * sinT + dy * cosT;
+      const bubbleY = sy - ossanProj.scale * 1.10;
+      D.drawSpeechBubble(ctx, sx, bubbleY, ossan.bubbleText, boil, {
+        fontSize: ossan.kissType === 'final' ? 23 : 20,
+        color: ossan.bubbleText.indexOf('♡') >= 0 ? D.COL.LIP : D.COL.INK,
+        anchorX: sx,
+        offsetX: ossanProj.scale * 0.78,
+        clampW: viewW,
+        clampH: viewH,
+        edgeMargin: 14,
+        topMargin: 66,
+        botMargin: 96,
+        id: 840
+      });
+    }
+
     // 3. 画面に残るキスマーク（常に視界の手前に張り付く）
     if (scene === 'play' || scene === 'over' || scene === 'clear') {
       for (let i = 0; i < kissMarks.length; i++) {
@@ -1366,19 +1479,23 @@
       }
     }
 
-    // 5. クリア演出の「……トゥンク」吹き出し（画面の外から）
+    // 5. クリア演出の「……トゥンク」吹き出し（画面の外から・右端で切れないようクランプ）
     if (scene === 'clear' && tunkuShown) {
-      const bx = viewW - Math.min(138, viewW * 0.36);
+      const bx = viewW - Math.min(148, viewW * 0.36);
       const by = viewH * 0.68;
-      D.drawSpeechBubble(ctx, bx, by, '……トゥンク', boil, {
+      const b = D.drawSpeechBubble(ctx, bx, by, '……トゥンク', boil, {
         fontSize: 22,
         color: D.COL.LIP,
         tailRight: true,
+        clampW: viewW,
+        clampH: viewH,
+        edgeMargin: 14,
+        rightEdgeMargin: 32,
         id: 870
       });
       // 画面端の小さな鼓動線
-      D.wobbleLine(ctx, bx + 78, by - 26, bx + 92, by - 36, { boil: boil, id: 878, width: 2.0, color: D.COL.LIP });
-      D.wobbleLine(ctx, bx + 84, by - 8, bx + 100, by - 10, { boil: boil, id: 879, width: 2.0, color: D.COL.LIP });
+      D.wobbleLine(ctx, b.x + b.rx + 4, b.y - 20, b.x + b.rx + 18, b.y - 30, { boil: boil, id: 878, width: 2.0, color: D.COL.LIP });
+      D.wobbleLine(ctx, b.x + b.rx + 8, b.y - 4, b.x + b.rx + 24, b.y - 6, { boil: boil, id: 879, width: 2.0, color: D.COL.LIP });
     }
 
     // 6. ゲームオーバー暗転
@@ -1393,11 +1510,14 @@
     // 7. シーン別UI
     if (scene === 'title') {
       const bestText = bestTime > 0 ? ('自己ベスト ' + formatTimeDecimal(bestTime)) : '';
+      const headTopY = ossanProj ? (ossanProj.y - ossanProj.scale * 1.12) : viewH * 0.30;
       D.drawTitleUI(ctx, viewW, viewH, boil, {
         startBtn: uiRects.startBtn,
         backLink: uiRects.backLink,
         muteBtn: uiRects.muteBtn,
-        muted: S.isMuted()
+        muted: S.isMuted(),
+        isLandscape: isLandscapeTitle(),
+        ossanHeadTopY: headTopY
       }, bestText);
     } else if (scene === 'play' || scene === 'clear') {
       D.drawGameHUD(ctx, viewW, viewH, boil, {
@@ -1598,11 +1718,10 @@
       hits = 3;
       hitParts = ['左頬', 'おでこ', '右頬'];
       totalMoveDist = 12.2;
-      kissMarks = [
-        { id: 1, x: viewW * 0.36, y: viewH * 0.48, size: baseUnit * 0.21, rot: -0.22, alpha: 0.85 },
-        { id: 2, x: viewW * 0.52, y: viewH * 0.34, size: baseUnit * 0.20, rot: 0.14, alpha: 0.85 },
-        { id: 3, x: viewW * 0.64, y: viewH * 0.52, size: baseUnit * 0.22, rot: 0.28, alpha: 0.85 }
-      ];
+      kissMarks = [];
+      kissMarks.push(placePeripheralKissMark('左頬', -0.4, 0.1, false));
+      kissMarks.push(placePeripheralKissMark('おでこ', 0.1, -0.5, false));
+      kissMarks.push(placePeripheralKissMark('右頬', 0.4, 0.1, false));
       enterGameOver();
       return;
     }
@@ -1611,6 +1730,7 @@
       const hParam = params.get('hits');
       const sampleHits = hParam !== null ? clamp(parseInt(hParam, 10) || 0, 0, 3) : 2;
       resetPlayState(sampleHits >= 3 ? 42.3 : GOAL_TIME);
+      if (sampleHits < 3) elapsed = GOAL_TIME;
       dodgedCount = 17;
       hits = sampleHits;
       clearedRun = sampleHits < 3;
@@ -1649,4 +1769,6 @@
   resize();
   applyDevParams();
   requestAnimationFrame(loop);
+  // 動作確認用（テストから状態をのぞく）
+  window.__yokero = function () { return { scene: scene, elapsed: elapsed, hits: hits, dodged: dodgedCount, px: px, py: py, ks: projectiles.filter(function (k) { return !k.passed; }).map(function (k) { return { tx: k.tx, ty: k.ty, x: k.x, y: k.y, z: k.z, r: k.hitR, type: k.type }; }), lunge: ossan.pose === 'lunge' ? { tx: ossan.lungeTx, ty: ossan.lungeTy, z: ossan.z } : null }; };
 })();
