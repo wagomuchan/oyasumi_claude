@@ -399,33 +399,37 @@ void main() {
     vec2 lxz = vLocalPos.xz;
     float topFaceMask = smoothstep(0.18, 0.55, N.y) * smoothstep(0.03, 0.12, h);
 
-    // Accumulate up to 3 organic melted butter puddles
+    // Accumulate up to 3 organic melted butter stains (transparent golden melted butter soaking into crust!)
     for (int bi = 0; bi < 3; bi++) {
       vec4 bp = bi == 0 ? uButter0 : (bi == 1 ? uButter1 : uButter2);
       if (bp.w > 0.005 && bp.z > 0.005) {
         vec2 bd = lxz - bp.xy;
-        float bWarp = (fbm3(lxz * 9.5 + vec2(float(bi) * 4.1, uSeed * 0.07)) - 0.5) * 0.065;
+        float bWarp = (fbm3(lxz * 9.5 + vec2(float(bi) * 4.1, uSeed * 0.07)) - 0.5) * 0.095
+                    + (fbm3(lxz * 19.0 + vec2(1.7, float(bi) * 3.3)) - 0.5) * 0.030;
         float dist = length(bd) + bWarp;
-        float m = (1.0 - smoothstep(bp.z * 0.32, bp.z, dist)) * bp.w;
+        float m = (1.0 - smoothstep(bp.z * 0.16, bp.z * 1.10, dist)) * bp.w;
         butterPool = max(butterPool, m);
       }
     }
     butterPool *= topFaceMask;
 
     if (butterPool > 0.005) {
-      // Rich translucent melted golden butter sheen around butter pat (unmistakable glossy golden yellow)
-      vec3 butterGold = srgbToLin(vec3(0.98, 0.80, 0.14));
-      vec3 soaked = albedo * mix(vec3(1.0), vec3(0.94, 0.78, 0.30), butterPool * 0.85);
-      albedo = mix(soaked, mix(soaked, butterGold, 0.76), butterPool * 0.94);
+      // Softly feathered transparent melted yellow butter stain soaking organically into warm brown crust:
+      float innerFillet = smoothstep(0.32, 0.96, butterPool);
+      float outerSoak = smoothstep(0.02, 0.72, butterPool);
+      // Warm oil-soaked golden sheen that lets the browned crust show right through
+      vec3 oilSoaked = albedo * mix(vec3(1.0), vec3(0.98, 0.80, 0.36), outerSoak * 0.65);
+      vec3 clearYellow = srgbToLin(vec3(0.96, 0.81, 0.25));
+      albedo = mix(oilSoaked, mix(oilSoaked * vec3(1.10, 1.02, 0.65), clearYellow, 0.34), innerFillet * 0.74);
     }
 
-    // Amber maple syrup puddle (#8a4a12 deep amber -> #c98a3a golden honey edges)
+    // Amber maple syrup puddle (#a45816 clear amber -> #d49238 golden honey edges)
     if (uSyrupAmt > 0.005 && uSyrupR > 0.01) {
       vec2 sd = lxz - uSyrupCenter;
       float sAng = atan(sd.y, sd.x);
       // Organic wavy puddle lobes reaching outward toward side drip channels
-      float lobe = sin(sAng * 5.0 + uSeed * 0.2) * 0.038 + cos(sAng * 3.0 - uSeed * 0.1) * 0.032;
-      float sWarp1 = (fbm3(lxz * 5.6 + vec2(2.3, uSeed * 0.11)) - 0.5) * 0.10;
+      float lobe = sin(sAng * 5.0 + uSeed * 0.2) * 0.036 + cos(sAng * 3.0 - uSeed * 0.1) * 0.030;
+      float sWarp1 = (fbm3(lxz * 5.6 + vec2(2.3, uSeed * 0.11)) - 0.5) * 0.095;
       float sDist = length(sd) + sWarp1 - lobe;
       float edgeSoft = 0.022;
       syrupPool = (1.0 - smoothstep(uSyrupR - edgeSoft, uSyrupR + edgeSoft * 0.25, sDist)) * smoothstep(0.0, 0.08, uSyrupAmt);
@@ -434,21 +438,21 @@ void main() {
       if (syrupPool > 0.004) {
         // Thick amber liquid thickness peaks inside the pool and forms a rounded glossy meniscus at the edge
         float innerDepth = clamp((uSyrupR - sDist) / max(0.06, uSyrupR * 0.55), 0.0, 1.0);
-        syrupThickness = syrupPool * (0.42 + 0.58 * sqrt(innerDepth)) * (0.58 + 0.42 * uSyrupAmt);
+        syrupThickness = syrupPool * (0.36 + 0.64 * sqrt(innerDepth)) * (0.55 + 0.45 * uSyrupAmt);
 
-        // Deep rich jewel-like amber (#8a4a12 core -> #c98a3a translucent edge), zero milky haze!
-        vec3 amberDeep = srgbToLin(vec3(0.46, 0.21, 0.035)); // Deep rich maple amber
-        vec3 amberEdge = srgbToLin(vec3(0.76, 0.48, 0.155)); // Warm golden amber rim
-        vec3 syrupTint = mix(amberEdge, amberDeep, smoothstep(0.10, 0.78, syrupThickness));
-        vec3 absorbed = albedo * mix(vec3(1.0), vec3(0.42, 0.21, 0.06), syrupThickness * 0.88);
-        // Let golden melted butter right around the butter pat gleam visibly through translucent syrup!
-        float syrupBlend = (0.52 + 0.26 * syrupThickness) * (1.0 - butterPool * 0.78);
-        albedo = mix(albedo, mix(absorbed, syrupTint, syrupBlend), syrupPool * (1.0 - butterPool * 0.55));
+        // Luminous translucent maple amber (let translucent melted butter halo show gently near the pat!)
+        vec3 amberDeep = srgbToLin(vec3(0.58, 0.28, 0.055));
+        vec3 amberEdge = srgbToLin(vec3(0.84, 0.55, 0.19));
+        vec3 syrupTint = mix(amberEdge, amberDeep, smoothstep(0.12, 0.82, syrupThickness));
+        vec3 absorbed = albedo * mix(vec3(1.0), vec3(0.58, 0.32, 0.10), syrupThickness * 0.72);
+        float butterProtect = smoothstep(0.28, 0.85, butterPool);
+        float syrupBlend = (0.38 + 0.22 * syrupThickness) * (1.0 - butterProtect * 0.70);
+        albedo = mix(albedo, mix(absorbed, syrupTint, syrupBlend), syrupPool * (1.0 - butterProtect * 0.45));
 
         // Raised liquid meniscus normal right at puddle perimeter so it catches crisp specular rim glints
         float menBand = smoothstep(uSyrupR - 0.055, uSyrupR - 0.012, sDist) * (1.0 - smoothstep(uSyrupR - 0.012, uSyrupR + 0.012, sDist));
         vec2 outDir = length(sd) > 0.001 ? normalize(sd) : vec2(1.0, 0.0);
-        syrupMeniscusN = vec3(outDir.x, 0.0, outDir.y) * menBand * 0.34 * syrupPool;
+        syrupMeniscusN = vec3(outDir.x, 0.0, outDir.y) * menBand * 0.32 * syrupPool;
         // Liquid smooths out fine cake texture underneath
         N = normalize(mix(N, normalize(vec3(0.0, 1.0, 0.0) + syrupMeniscusN), syrupPool * 0.68));
       }
@@ -470,7 +474,9 @@ void main() {
   float craterAO = 1.0 - holeMask * 0.36;
   float domeAO   = 1.0 - domeCastShadow * 0.28;
   float panContactAO = mix(1.0, mix(0.42, 1.0, smoothstep(0.0, 0.044, vWorldPos.y)), (1.0 - uIsAirborne) * (1.0 - uOnPlate));
-  float ao = craterAO * domeAO * panContactAO;
+  // Soft contact shadow tucked under the lower belly of stacked pancakes so crevices look natural & grounded
+  float stackCreviceAO = mix(1.0, mix(0.44, 1.0, smoothstep(-0.62, 0.12, N.y)), uOnPlate);
+  float ao = craterAO * domeAO * panContactAO * stackCreviceAO;
 
   vec3 diffuse = albedo * (C1 * wrap1 + C2 * wrap2 + C3 * wrap3 + hemiAmb) * ao;
 
@@ -557,7 +563,8 @@ void main() {
   float bevelLit = pow(max(0.0, dot(N, L1)), 1.5);
   spec += C1 * bevelZone * bevelLit * mix(0.06, 0.16, wetMask) * (1.0 - smoothstep(0.75, 0.95, effCook));
 
-  float edgeAlpha = smoothstep(0.017, 0.036, h);
+  // Plated pancakes use crisp opaque discard (zero gray alpha-fringe halo between stacked layers!)
+  float edgeAlpha = uOnPlate > 0.5 ? 1.0 : smoothstep(0.017, 0.036, h);
   vec3 color = diffuse + spec;
 
   gl_FragColor = vec4(color, edgeAlpha);
@@ -968,7 +975,7 @@ void main() {
 `;
 
 // ============================================================
-// 8. DARK WOODEN TABLE SHADER (こげ茶の木目、カフェのテーブル)
+// 8. WARM OAK-WALNUT WOODEN TABLE SHADER (やわらかい木目、#6b4428前後)
 // ============================================================
 export const TABLE_WOOD_VERT = /* glsl */ `
 varying vec3 vWorldPos;
@@ -993,75 +1000,106 @@ ${GLSL_NOISE}
 void main() {
   vec2 p = vWorldPos.xz;
   vec3 V = normalize(cameraPosition - vWorldPos);
+  float r = length(p);
 
-  // Subtle wide-plank dark walnut table boards running along X
-  float plankIdx = floor((p.y + 12.0) / 1.45);
-  float plankFrac = fract((p.y + 12.0) / 1.45);
+  // Distance blur/attenuation so distant table softens smoothly like shallow-DOF cafe photo
+  float distSoft = smoothstep(2.6, 11.5, r);
+  float detailFade = 1.0 - distSoft * 0.85;
+
+  // Wide warm oak-walnut planks (~2.05 units wide -> 2-3 subtle plank joints across the table)
+  float plankW = 2.05;
+  float plankCoord = (p.y + 7.2) / plankW;
+  float plankIdx = floor(plankCoord);
+  float plankFrac = fract(plankCoord);
   float plankSeed = hash12(vec2(plankIdx * 7.3, 19.1));
-  float seam = smoothstep(0.0, 0.012, plankFrac) * smoothstep(0.0, 0.012, 1.0 - plankFrac);
 
-  // Flowing dark espresso-walnut wood grain with gentle cathedral rings & fine fibers
-  vec2 gp = vec2(p.x * 0.42 + plankSeed * 11.0, p.y * 2.8 + plankSeed * 4.3);
-  float warp = fbm4(gp * vec2(0.9, 1.4)) * 2.4;
-  float rings = sin((gp.y * 4.2 + warp * 3.1) + fbm3(gp * 2.5) * 1.4) * 0.5 + 0.5;
-  rings = pow(rings, 1.35);
-  float longGrain = fbm3(vec2(p.x * 1.4 + plankSeed * 5.0, p.y * 18.0 + warp * 0.6));
-  float finePores = vnoise(vec2(p.x * 14.0, p.y * 120.0));
+  // Delicate subtle plank seam (blurred gently with distance, never harsh black cuts)
+  float seamW = mix(0.009, 0.024, distSoft);
+  float seamEdge = smoothstep(0.0, seamW, plankFrac) * smoothstep(0.0, seamW, 1.0 - plankFrac);
+  float seamShade = mix(1.0, mix(0.76, 1.0, seamEdge), detailFade);
+  // Subtle micro-bevel glint on one edge of each plank
+  float seamBevel = (1.0 - smoothstep(0.008, 0.028, plankFrac)) * smoothstep(0.003, 0.010, plankFrac) * detailFade;
 
-  vec3 darkWalnut = srgbToLin(vec3(0.145, 0.082, 0.046));
-  vec3 midWalnut  = srgbToLin(vec3(0.292, 0.172, 0.095));
-  vec3 warmStreak = srgbToLin(vec3(0.375, 0.228, 0.128));
+  // Soft, low-contrast organic wood grain running gently along X (NO harsh zebra sin stripes!)
+  vec2 gp = vec2(p.x * 0.36 + plankSeed * 13.7, p.y * 1.65 + plankSeed * 5.9);
+  float warp = (fbm3(gp * vec2(0.55, 0.95)) - 0.5) * 1.15;
+  float grainBroad = fbm4(vec2(gp.x * 0.55, gp.y * 2.1 + warp));
+  float grainFine  = fbm3(vec2(p.x * 1.15 + plankSeed * 7.0, p.y * 10.5 + warp * 1.35));
+  float microPores = vnoise(vec2(p.x * 9.0, p.y * 68.0));
 
-  vec3 albedo = mix(darkWalnut, midWalnut, smoothstep(0.18, 0.82, rings * 0.65 + longGrain * 0.35));
-  albedo = mix(albedo, warmStreak, smoothstep(0.68, 0.94, longGrain) * 0.42);
-  albedo *= (0.88 + 0.22 * finePores);
-  albedo *= mix(0.84, 1.08, plankSeed); // Gentle per-plank tone shift
-  albedo *= mix(0.38, 1.0, seam);       // Crisp subtle plank groove
+  // Warm oak-to-walnut midpoint calibrated right around #6b4428 with gentle, natural tonal variation
+  vec3 woodDark = srgbToLin(vec3(0.365, 0.224, 0.130)); // soft warm walnut
+  vec3 woodMid  = srgbToLin(vec3(0.435, 0.278, 0.165)); // #6f472a warm oak-walnut
+  vec3 woodLite = srgbToLin(vec3(0.495, 0.326, 0.198)); // soft honey-oak highlight
 
-  // Micro-normal along grain & plank seam
-  float grainGrad = (vnoise(vec2(p.x * 8.0, p.y * 95.0 + 0.15)) - finePores) * 0.08;
+  float grainMix = mix(0.5, grainBroad * 0.62 + grainFine * 0.38, detailFade);
+  vec3 albedo = mix(woodDark, woodMid, smoothstep(0.24, 0.72, grainMix));
+  albedo = mix(albedo, woodLite, smoothstep(0.58, 0.88, grainFine) * 0.36 * detailFade);
+  albedo *= mix(1.0, 0.96 + 0.08 * microPores, detailFade);
+  albedo *= mix(0.95, 1.05, plankSeed); // Gentle per-plank tone shift
+  albedo *= seamShade;
+  albedo *= (1.0 + seamBevel * 0.06);
+
+  // Very subtle satin grain normal
+  float grainGrad = (vnoise(vec2(p.x * 7.0, p.y * 55.0 + 0.12)) - microPores) * 0.032 * detailFade;
   vec3 N = normalize(vec3(0.0, 1.0, grainGrad));
 
-  vec3 L1 = normalize(vec3(-0.56, 0.70, -0.44));
-  vec3 C1 = vec3(1.16, 1.05, 0.92);
-  vec3 L2 = normalize(vec3(0.66, 0.48, 0.58));
-  vec3 C2 = vec3(0.22, 0.28, 0.38);
+  vec3 L1 = normalize(vec3(-0.46, 0.78, -0.42));
+  vec3 C1 = vec3(1.12, 1.03, 0.90);
+  vec3 L2 = normalize(vec3(0.62, 0.52, 0.58));
+  vec3 C2 = vec3(0.24, 0.28, 0.35);
 
   float NdotL1 = max(0.0, dot(N, L1));
   float NdotL2 = max(0.0, dot(N, L2));
 
   // Soft plate contact AO + directional cast shadow onto wooden table
-  float r = length(p);
-  float plateContact = mix(0.16, 1.0, smoothstep(uPlateRadius * 0.68, uPlateRadius * 1.10, r));
-  vec2 castCenter = vec2(0.28 + uStackHeight * 0.12, 0.20 + uStackHeight * 0.09);
+  float plateContact = mix(0.24, 1.0, smoothstep(uPlateRadius * 0.74, uPlateRadius * 1.12, r));
+  vec2 castCenter = vec2(0.18 + uStackHeight * 0.09, 0.14 + uStackHeight * 0.07);
   float castDist = length(p - castCenter);
-  float castShadow = mix(0.42, 1.0, smoothstep(uPlateRadius * 0.78, uPlateRadius * 1.38 + uStackHeight * 0.16, castDist));
-  float shadow = plateContact * mix(1.0, castShadow, 0.75);
+  float castShadow = mix(0.52, 1.0, smoothstep(uPlateRadius * 0.78, uPlateRadius * 1.32 + uStackHeight * 0.14, castDist));
+  float shadow = plateContact * mix(1.0, castShadow, 0.72);
 
-  // Fork soft contact shadow when fork is present (beside plate at +X ~ 1.55)
+  // Fork soft contact shadow when fork is present
   if (uShowFork > 0.5) {
-    vec2 fp = p - vec2(1.56, 0.14);
-    float fDist = length(vec2(fp.x * 3.4, fp.y * 0.62));
-    float fShad = mix(0.45, 1.0, smoothstep(0.14, 0.56, fDist));
+    vec2 fp = p - vec2(uPlateRadius + 0.24, 0.10);
+    float fDist = length(vec2(fp.x * 3.8, fp.y * 0.72));
+    float fShad = mix(0.54, 1.0, smoothstep(0.12, 0.48, fDist));
     shadow *= fShad;
   }
 
-  // Warm overhead pool of midnight lamp light fading smoothly into cozy darkness
-  float lampPool = exp(-r * r * 0.055);
-  float rough = mix(0.32, 0.46, finePores);
-  float F0 = 0.042;
+  // Warm overhead cafe lamp pool + soft satin ceiling light reflection across tabletop
+  float lampPool = exp(-r * r * 0.045);
+  float rough = mix(0.30, 0.42, microPores * detailFade);
+  float F0 = 0.044;
   vec3 H1 = normalize(L1 + V);
   vec3 H2 = normalize(L2 + V);
-  float spec1 = ggxDist(max(0.0, dot(N, H1)), rough) * schlickFresnel(max(0.0, dot(H1, V)), F0) * NdotL1 * 0.36;
-  float spec2 = ggxDist(max(0.0, dot(N, H2)), rough) * schlickFresnel(max(0.0, dot(H2, V)), F0) * NdotL2 * 0.22;
+  float NdotV = max(0.001, dot(N, V));
 
-  vec3 amb = vec3(0.075, 0.068, 0.064);
-  vec3 col = albedo * ((C1 * NdotL1 + C2 * NdotL2) * (0.28 + 0.72 * lampPool) + amb) * shadow
-           + (C1 * spec1 + C2 * spec2) * (0.30 + 0.70 * lampPool) * shadow;
+  float spec1 = ggxDist(max(0.0, dot(N, H1)), rough) * schlickFresnel(max(0.0, dot(H1, V)), F0) * NdotL1 * 0.34;
+  float spec2 = ggxDist(max(0.0, dot(N, H2)), rough) * schlickFresnel(max(0.0, dot(H2, V)), F0) * NdotL2 * 0.18;
+
+  // Soft broad overhead ceiling pendant reflection sheen on the varnished wood
+  vec3 R = reflect(-V, N);
+  vec3 ceilLampDir = normalize(vec3(-0.18, 0.88, -0.44));
+  float lampRefl = pow(max(0.0, dot(R, ceilLampDir)), 7.0);
+  float lampGlaze = pow(max(0.0, dot(R, ceilLampDir)), 24.0);
+  vec3 ceilSheen = vec3(1.05, 0.90, 0.70) * (lampRefl * 0.12 + lampGlaze * 0.14) * schlickFresnel(NdotV, 0.06) * (1.0 - distSoft * 0.55);
+
+  vec3 amb = vec3(0.095, 0.082, 0.072);
+  vec3 col = albedo * ((C1 * NdotL1 + C2 * NdotL2) * (0.34 + 0.66 * lampPool) + amb) * shadow
+           + (C1 * spec1 + C2 * spec2 + ceilSheen) * (0.36 + 0.64 * lampPool) * shadow;
 
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+
+  // Seamless post-tonemap fade directly into exact scene background sRGB (#120d0a) -> ZERO cut line in tower!
+  float radialFade = smoothstep(5.0, 15.5, r);
+  float backFade = smoothstep(-2.0, -9.8, p.y);
+  float horizonFade = clamp(max(radialFade, backFade * 0.96), 0.0, 1.0);
+  float hf = horizonFade * horizonFade * (3.0 - 2.0 * horizonFade);
+  vec3 bgSrgb = vec3(0.0706, 0.0510, 0.0392); // Exact #120d0a
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, bgSrgb, hf);
 }
 `;
 
@@ -1085,8 +1123,9 @@ export const PLATE_FRAG = /* glsl */ `
 precision highp float;
 
 uniform float uStackRadius;
-uniform float uSyrupPool;   // 0..1 small amber syrup pool on plate floor when heavy drips reach bottom
+uniform float uSyrupPool;   // 0..1 translucent amber syrup pool on plate floor
 uniform vec2 uStackOffset;
+uniform float uRimLineR;
 
 varying vec3 vLocalPos;
 varying vec3 vWorldPos;
@@ -1100,73 +1139,114 @@ void main() {
   float r = length(vLocalPos.xz);
 
   // Subtle kiln-glazed ivory porcelain variation
-  float glaze = fbm3(vLocalPos.xz * 4.5);
-  vec3 ceramic = srgbToLin(vec3(0.952, 0.938, 0.908)) * (0.985 + 0.025 * glaze);
+  float glaze = fbm3(vLocalPos.xz * 5.2);
+  vec3 ceramic = srgbToLin(vec3(0.955, 0.942, 0.916)) * (0.985 + 0.024 * glaze);
 
-  // Single refined thin painted rim line (ふちに細い線一本), fwidth-antialiased for razor-clean rendering at all distances
-  float lineDist = abs(r - 1.155);
-  float fw = max(0.004, fwidth(r) * 1.15);
+  // Single refined thin painted rim line (ふちに細い線一本), fwidth-antialiased
+  float rimR = uRimLineR > 0.1 ? uRimLineR : 0.815;
+  float lineDist = abs(r - rimR);
+  float fw = max(0.003, fwidth(r) * 1.15);
   float topMask = smoothstep(0.15, 0.55, N.y);
-  float rimLine = (1.0 - smoothstep(0.009 - fw * 0.3, 0.012 + fw, lineDist)) * topMask;
-  // Classic kissaten understated slate-navy / warm sepia hairline
+  float rimLine = (1.0 - smoothstep(0.0065 - fw * 0.3, 0.0095 + fw, lineDist)) * topMask;
   vec3 lineColor = srgbToLin(vec3(0.24, 0.29, 0.36));
   vec3 albedo = mix(ceramic, lineColor, rimLine * 0.88);
 
-  // Rich translucent golden-amber maple syrup pool on white ceramic plate
-  float plateSyrup = 0.0;
-  float plateSyrupEdge = 0.0;
-  if (uSyrupPool > 0.01 && r < 0.96 && N.y > 0.5) {
-    vec2 sp = vLocalPos.xz - uStackOffset;
-    float sWarp = (fbm3(sp * 5.8 + vec2(3.1, 1.7)) - 0.5) * 0.13;
-    float poolR = uStackRadius + 0.01 + uSyrupPool * 0.21;
-    float dPool = length(sp) + sWarp;
-    plateSyrup = (1.0 - smoothstep(poolR - 0.018, poolR + 0.006, dPool)) * smoothstep(0.0, 0.25, uSyrupPool);
-    plateSyrupEdge = smoothstep(poolR - 0.045, poolR - 0.008, dPool) * plateSyrup;
-    // Deep saturated translucent amber (#8a4a12 -> #c98a3a) glowing over white porcelain
-    vec3 amberCenter = srgbToLin(vec3(0.49, 0.22, 0.036));
-    vec3 amberRim    = srgbToLin(vec3(0.78, 0.46, 0.115));
-    vec3 amberCol = mix(amberCenter, amberRim, 0.28 + 0.56 * plateSyrupEdge);
-    albedo = mix(albedo, amberCol, plateSyrup * 0.92);
-  }
-
-  // Contact AO & cast shadow from hotcake stack onto plate well
+  // Contact AO & cast shadow from hotcake stack onto plate well (only when stack is present!)
   vec2 sp = vLocalPos.xz - uStackOffset;
-  float dStack = length(sp);
-  float stackAO = mix(0.26, 1.0, smoothstep(uStackRadius * 0.82, uStackRadius + 0.16, dStack));
-  vec2 castDir = vec2(0.09, 0.07);
-  float dCast = length(sp - castDir);
-  float stackCast = mix(0.56, 1.0, smoothstep(uStackRadius * 0.78, uStackRadius + 0.22, dCast));
-  float shadow = mix(1.0, stackAO * mix(1.0, stackCast, 0.65), topMask);
-
-  // Subtle darkening under plate lip
+  float shadow = 1.0;
+  if (uStackRadius > 0.05) {
+    float dStack = length(sp);
+    float stackAO = mix(0.36, 1.0, smoothstep(uStackRadius * 0.86, uStackRadius + 0.13, dStack));
+    vec2 castDir = vec2(0.065, 0.052);
+    float dCast = length(sp - castDir);
+    float stackCast = mix(0.68, 1.0, smoothstep(uStackRadius * 0.82, uStackRadius + 0.17, dCast));
+    shadow = mix(1.0, stackAO * mix(1.0, stackCast, 0.58), topMask);
+  }
   float underAO = mix(0.58, 1.0, smoothstep(-0.3, 0.35, N.y));
 
-  vec3 L1 = normalize(vec3(-0.56, 0.70, -0.44));
-  vec3 C1 = vec3(1.12, 1.05, 0.96);
+  // Translucent glowing amber maple syrup pool on white ceramic plate (Beer-Lambert transmission!)
+  float plateSyrup = 0.0;
+  float syrupDepth = 0.0;
+  vec3 syrupN = N;
+  if (uSyrupPool > 0.01 && r < rimR - 0.06 && N.y > 0.5) {
+    float sAng = atan(sp.y, sp.x);
+    float lobes = sin(sAng * 4.0 + 0.8) * 0.028 + cos(sAng * 3.0 - 1.2) * 0.024;
+    float sWarp = (fbm3(sp * 6.5 + vec2(3.1, 1.7)) - 0.5) * 0.095;
+    float poolR = uStackRadius + 0.02 + uSyrupPool * 0.175;
+    float dPool = length(sp) + sWarp - lobes;
+    plateSyrup = (1.0 - smoothstep(poolR - 0.014, poolR + 0.005, dPool)) * smoothstep(0.0, 0.22, uSyrupPool);
+
+    if (plateSyrup > 0.004) {
+      // Smooth thickness profile: thin golden rim -> gently deeper warm amber toward the stack
+      float distFromEdge = clamp((poolR - dPool) / max(0.04, poolR * 0.42), 0.0, 1.0);
+      syrupDepth = plateSyrup * (0.25 + 0.75 * pow(distFromEdge, 0.72));
+
+      // Raised glossy liquid meniscus normal around puddle rim for crisp light-catching rim glint
+      float meniscusBand = smoothstep(poolR - 0.042, poolR - 0.009, dPool)
+                         * (1.0 - smoothstep(poolR - 0.009, poolR + 0.006, dPool));
+      vec2 outDir = length(sp) > 0.001 ? normalize(sp) : vec2(1.0, 0.0);
+      syrupN = normalize(N + vec3(outDir.x, 0.0, outDir.y) * meniscusBand * 0.42 * plateSyrup);
+    }
+  }
+
+  vec3 L1 = normalize(vec3(-0.52, 0.74, -0.42));
+  vec3 C1 = vec3(1.12, 1.06, 0.98);
   vec3 L2 = normalize(vec3(0.66, 0.48, 0.58));
-  vec3 C2 = vec3(0.26, 0.31, 0.40);
+  vec3 C2 = vec3(0.28, 0.32, 0.40);
 
-  float NdotL1 = max(0.0, dot(N, L1));
-  float NdotL2 = max(0.0, dot(N, L2));
+  float NdotL1 = max(0.0, dot(syrupN, L1));
+  float NdotL2 = max(0.0, dot(syrupN, L2));
 
-  // Glossy porcelain glaze specular + clear window reflection
-  float rough = mix(0.14, 0.045, plateSyrup);
-  float F0 = mix(0.058, 0.11, plateSyrup);
+  vec3 amb = mix(vec3(0.10, 0.095, 0.092), vec3(0.26, 0.255, 0.25), N.y * 0.5 + 0.5);
+  vec3 litPorcelain = albedo * (C1 * max(0.0, dot(N, L1)) + C2 * max(0.0, dot(N, L2)) + amb) * underAO;
+
+  // Apply optical amber absorption over the bright white porcelain so white plate shines through!
+  // Outer bright zone renders right around #c98a3a (golden amber), inner deeper zone rich clear chestnut amber
+  vec3 colDiff = litPorcelain * shadow;
+  if (plateSyrup > 0.004) {
+    // Soften shadow slightly inside transparent syrup where light scatters laterally through the liquid
+    float syrupShadow = mix(shadow, 0.62 + 0.38 * shadow, 0.52);
+    vec3 transThin = srgbToLin(vec3(0.84, 0.59, 0.25)); // Luminous #d69640 -> ~#c98a3a under lighting
+    vec3 transDeep = srgbToLin(vec3(0.66, 0.35, 0.085)); // Rich clear maple amber, NEVER murky black-brown
+    vec3 transmittance = mix(transThin, transDeep, smoothstep(0.18, 0.92, syrupDepth));
+    // Internal golden scattering bounce from white ceramic beneath
+    vec3 syrupLit = litPorcelain * transmittance * syrupShadow
+                  + srgbToLin(vec3(0.88, 0.54, 0.14)) * (0.045 + 0.055 * (1.0 - syrupDepth)) * syrupShadow;
+    colDiff = mix(colDiff, syrupLit, plateSyrup);
+  }
+
+  // Glossy porcelain glaze + mirror-bright liquid syrup specular & window reflection
+  float rough = mix(0.14, 0.026, plateSyrup);
+  float F0 = mix(0.055, 0.135, plateSyrup);
   vec3 H1 = normalize(L1 + V);
   vec3 H2 = normalize(L2 + V);
-  float NdotV = max(0.001, dot(N, V));
+  float NdotV = max(0.001, dot(syrupN, V));
 
-  float spec1 = ggxDist(max(0.0, dot(N, H1)), rough) * schlickFresnel(max(0.0, dot(H1, V)), F0) * NdotL1 * 0.34;
-  float spec2 = ggxDist(max(0.0, dot(N, H2)), rough) * schlickFresnel(max(0.0, dot(H2, V)), F0) * NdotL2 * 0.20;
+  float specGain = mix(0.34, 0.78, plateSyrup);
+  float spec1 = ggxDist(max(0.0, dot(syrupN, H1)), rough) * schlickFresnel(max(0.0, dot(H1, V)), F0) * NdotL1 * specGain;
+  float spec2 = ggxDist(max(0.0, dot(syrupN, H2)), rough) * schlickFresnel(max(0.0, dot(H2, V)), F0) * NdotL2 * mix(0.18, 0.36, plateSyrup);
 
-  vec3 R = reflect(-V, N);
+  // Crisp soft-window reflection gleaming across the glossy maple syrup pool!
+  vec3 R = reflect(-V, syrupN);
+  vec3 winDir = normalize(vec3(-0.30, 0.80, -0.52));
+  vec3 winRight = normalize(cross(vec3(0.0, 0.0, 1.0), winDir));
+  vec3 winUp = normalize(cross(winDir, winRight));
+  float rDotW = dot(R, winDir);
+  float winRefl = 0.0;
+  if (rDotW > 0.2) {
+    vec2 winCoord = vec2(dot(R, winRight), dot(R, winUp)) / max(0.3, rDotW);
+    vec2 boxD = abs(winCoord) - vec2(0.24, 0.30);
+    float sdf = length(max(boxD, vec2(0.0))) + min(max(boxD.x, boxD.y), 0.0);
+    winRefl = 1.0 - smoothstep(-0.04, mix(0.04, 0.22, rough), sdf);
+  }
+
   float envSky = smoothstep(-0.1, 0.85, R.y);
-  vec3 envCol = mix(vec3(0.06, 0.055, 0.05), vec3(0.36, 0.38, 0.42), envSky);
-  float envWeight = schlickFresnel(NdotV, F0) * pow(1.0 - rough, 1.4) * 0.65;
+  vec3 envCol = mix(vec3(0.05, 0.048, 0.045), vec3(0.32, 0.34, 0.38), envSky)
+              + vec3(1.65, 1.60, 1.48) * winRefl * mix(0.18, 1.25, plateSyrup);
+  float envWeight = schlickFresnel(NdotV, F0) * pow(1.0 - rough, 1.5) * mix(0.55, 1.35, plateSyrup);
 
-  vec3 amb = mix(vec3(0.08, 0.075, 0.072), vec3(0.24, 0.235, 0.23), N.y * 0.5 + 0.5);
-  vec3 col = albedo * (C1 * NdotL1 + C2 * NdotL2 + amb) * shadow * underAO
-           + (C1 * spec1 + C2 * spec2 + envCol * envWeight) * shadow;
+  float specShadow = mix(shadow, 0.72 + 0.28 * shadow, plateSyrup);
+  vec3 col = colDiff + (C1 * spec1 + C2 * spec2 + envCol * envWeight) * specShadow;
 
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -1175,28 +1255,59 @@ void main() {
 `;
 
 // ============================================================
-// 10. MELTING BUTTER PAT SHADER (角切り・淡い黄色・溶けてツヤ増)
+// 10. MELTING BUTTER PAT SHADER (上が溶けてツヤ・角が丸く・柔らかい溶けかけ感)
 // ============================================================
 export const BUTTER_VERT = /* glsl */ `
 uniform float uMelt;
 varying vec3 vLocalPos;
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
+varying float vMeltSkirt;
 
 void main() {
-  // As butter melts, corners soften/round out slightly and bottom spreads gently
   vec3 p = position;
-  float rLen = length(p);
-  vec3 sphereP = rLen > 0.0001 ? normalize(p) * 0.56 : p;
-  p = mix(p, sphereP, uMelt * 0.55);
-  // Subtle slump toward bottom as heat softens it
-  float bottomFactor = smoothstep(0.35, -0.45, p.y);
-  p.xz *= 1.0 + bottomFactor * uMelt * 0.28;
+  float ang = atan(p.z, p.x);
+  float wobble = 1.0 + 0.065 * sin(ang * 3.0 + 0.7) + 0.045 * cos(ang * 2.0 - 0.5);
+
+  // Normalize position within bounding box (~0.24 x 0.115 x 0.24)
+  vec3 nBox = vec3(p.x / 0.12, p.y / 0.0575, p.z / 0.12);
+  float rHoriz = length(nBox.xz);
+
+  // As butter melts, corners round smoothly into a soft pillowy cushion & top shoulders slump gently
+  float cornerRound = smoothstep(0.55, 1.35, length(nBox));
+  float m = clamp(uMelt, 0.0, 1.0);
+
+  // Soft pillowy rounding of top edges & warm melting slump
+  float topMask = smoothstep(-0.15, 0.85, nBox.y);
+  float shoulderDroop = smoothstep(0.42, 1.22, rHoriz) * topMask;
+  p.y -= shoulderDroop * 0.028 * (0.45 + 0.55 * m);
+  // Subtle asymmetric melt sag on one corner (like real butter sliding gently on a hotcake)
+  p.y -= smoothstep(0.2, 1.0, nBox.x * 0.6 + nBox.z * 0.5) * topMask * 0.010 * m;
+  // Soft inward rounding of top shoulders
+  p.xz *= 1.0 - shoulderDroop * (0.12 + 0.16 * m);
+
+  // Warm melted skirt flaring smoothly outward at the base so butter visibly melts into the hotcake!
+  float bottomMask = smoothstep(0.20, -0.95, nBox.y);
+  float skirt = pow(bottomMask, 1.55) * (0.18 + 0.62 * m);
+  p.xz *= 1.0 + skirt * wobble;
+  // Slightly flatten lower rim into the pancake surface
+  p.y -= bottomMask * 0.010 * m;
+
+  // Overall organic softness
+  vec3 sphereDir = normalize(nBox + vec3(0.0001));
+  vec3 softP = vec3(sphereDir.x * 0.128, sphereDir.y * 0.052, sphereDir.z * 0.128);
+  p = mix(p, softP, cornerRound * (0.18 + m * 0.42));
 
   vLocalPos = p;
+  vMeltSkirt = clamp(bottomMask * 0.85 + shoulderDroop * 0.62, 0.0, 1.0);
+
+  vec3 softN = normalize(mix(normal, normalize(vec3(nBox.x, nBox.y * 1.55, nBox.z)), 0.36 + 0.44 * m));
+  // Flare bottom skirt normal smoothly upward so it gleams like a liquid melted butter fillet
+  softN = normalize(mix(softN, vec3(0.0, 1.0, 0.0), bottomMask * (0.25 + m * 0.52)));
+
   vec4 wp = modelMatrix * vec4(p, 1.0);
   vWorldPos = wp.xyz;
-  vWorldNormal = normalize(mat3(modelMatrix) * normalize(mix(normal, normalize(p + vec3(0.0001)), uMelt * 0.45)));
+  vWorldNormal = normalize(mat3(modelMatrix) * softN);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
 `;
@@ -1209,47 +1320,75 @@ uniform float uMelt;
 varying vec3 vLocalPos;
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
+varying float vMeltSkirt;
 
 ${GLSL_NOISE}
 
 void main() {
   vec3 N = normalize(vWorldNormal);
   vec3 V = normalize(cameraPosition - vWorldPos);
+  float m = clamp(uMelt, 0.0, 1.0);
 
-  vec3 L1 = normalize(vec3(-0.56, 0.70, -0.44));
-  vec3 C1 = vec3(1.12, 1.05, 0.94);
+  vec3 L1 = normalize(vec3(-0.52, 0.74, -0.42));
+  vec3 C1 = vec3(1.14, 1.06, 0.94);
   vec3 L2 = normalize(vec3(0.66, 0.48, 0.58));
   vec3 C2 = vec3(0.24, 0.29, 0.38);
 
-  // Pale creamy butter yellow -> slightly richer translucent golden yellow as it melts
-  vec3 solidButter  = srgbToLin(vec3(0.975, 0.905, 0.615));
-  vec3 warmButter   = srgbToLin(vec3(0.968, 0.842, 0.365));
-  float micro = fbm3(vLocalPos.xz * 18.0 + vLocalPos.y * 12.0);
-  vec3 albedo = mix(solidButter, warmButter, smoothstep(0.0, 0.85, uMelt) * 0.62) * (0.97 + 0.05 * micro);
+  // Subtle organic buttery surface micro-unevenness (soft knife-cut & warm melt ripples)
+  float micro = fbm3(vLocalPos.xz * 26.0 + vLocalPos.y * 18.0);
+  float ripple = fbm3(vLocalPos.xz * 42.0 + vec2(3.7, 1.2));
+  vec3 nPerturb = vec3((micro - 0.5) * 0.06, 0.0, (ripple - 0.5) * 0.06) * (1.0 - m * 0.45);
+  N = normalize(N + nPerturb);
 
-  // Soft buttery subsurface wrap lighting
-  float wrap = 0.34;
+  // Pale creamy butter core -> warm translucent golden-yellow along melted top shoulders & base skirt
+  vec3 solidButter  = srgbToLin(vec3(0.985, 0.922, 0.655));
+  vec3 meltedGold   = srgbToLin(vec3(0.978, 0.818, 0.290));
+  vec3 edgeWarmth   = srgbToLin(vec3(0.990, 0.780, 0.180));
+
+  float topGlossMask = smoothstep(0.35, 0.92, N.y);
+  float meltZone = clamp(m * 0.55 + vMeltSkirt * (0.25 + 0.55 * m) + topGlossMask * m * 0.35, 0.0, 1.0);
+  vec3 albedo = mix(solidButter, meltedGold, meltZone * 0.68) * (0.97 + 0.05 * micro);
+
+  // Strong creamy waxy subsurface scattering (eliminates hard plastic look!)
+  float wrap = 0.46;
+  float NdotL1 = max(0.0, dot(N, L1));
   float wrap1 = clamp((dot(N, L1) + wrap) / (1.0 + wrap), 0.0, 1.0);
   float wrap2 = clamp((dot(N, L2) + wrap * 0.8) / (1.0 + wrap * 0.8), 0.0, 1.0);
-
-  // Surface starts satin-creamy and becomes gleaming wet as it melts
-  float rough = mix(0.28, 0.085, smoothstep(0.05, 0.85, uMelt));
-  float F0 = mix(0.042, 0.078, uMelt);
-  vec3 H1 = normalize(L1 + V);
-  vec3 H2 = normalize(L2 + V);
-  float NdotL1 = max(0.0, dot(N, L1));
   float NdotV = max(0.001, dot(N, V));
 
-  float spec1 = ggxDist(max(0.0, dot(N, H1)), rough) * schlickFresnel(max(0.0, dot(H1, V)), F0) * NdotL1 * 0.42;
-  float spec2 = ggxDist(max(0.0, dot(N, H2)), rough) * schlickFresnel(max(0.0, dot(H2, V)), F0) * max(0.0, dot(N, L2)) * 0.24;
+  // Creamy warm translucent scattering at grazing angles & melted bottom edges
+  float backLight = pow(clamp(1.0 - NdotV, 0.0, 1.0), 2.1);
+  vec3 sssGlow = edgeWarmth * (backLight * (0.22 + 0.24 * m) + vMeltSkirt * m * 0.16);
 
-  // Creamy warm edge translucency
-  float rimGlow = pow(1.0 - NdotV, 2.4) * (0.14 + 0.16 * uMelt);
-  vec3 amb = mix(vec3(0.14, 0.12, 0.08), vec3(0.28, 0.26, 0.22), N.y * 0.5 + 0.5);
+  // Wet melted oil sheen on top & rounded shoulders!
+  float wetSheen = clamp(0.28 + 0.72 * m + topGlossMask * 0.25, 0.0, 1.0);
+  float rough = mix(0.24, 0.058, wetSheen);
+  float F0 = mix(0.048, 0.095, wetSheen);
 
+  vec3 H1 = normalize(L1 + V);
+  vec3 H2 = normalize(L2 + V);
+  float spec1 = ggxDist(max(0.0, dot(N, H1)), rough) * schlickFresnel(max(0.0, dot(H1, V)), F0) * (0.25 + 0.75 * NdotL1) * 0.58;
+  float spec2 = ggxDist(max(0.0, dot(N, H2)), rough * 1.15) * schlickFresnel(max(0.0, dot(H2, V)), F0) * max(0.0, dot(N, L2)) * 0.26;
+
+  // Soft window reflection across the glossy melting top of the butter pat
+  vec3 R = reflect(-V, N);
+  vec3 winDir = normalize(vec3(-0.30, 0.80, -0.52));
+  vec3 winRight = normalize(cross(vec3(0.0, 0.0, 1.0), winDir));
+  vec3 winUp = normalize(cross(winDir, winRight));
+  float rDotW = dot(R, winDir);
+  float winRefl = 0.0;
+  if (rDotW > 0.15) {
+    vec2 winCoord = vec2(dot(R, winRight), dot(R, winUp)) / max(0.3, rDotW);
+    vec2 boxD = abs(winCoord) - vec2(0.22, 0.26);
+    float sdf = length(max(boxD, vec2(0.0))) + min(max(boxD.x, boxD.y), 0.0);
+    winRefl = 1.0 - smoothstep(-0.04, mix(0.05, 0.24, rough), sdf);
+  }
+  vec3 envSpec = vec3(1.55, 1.48, 1.32) * winRefl * schlickFresnel(NdotV, F0) * wetSheen * 1.15;
+
+  vec3 amb = mix(vec3(0.18, 0.15, 0.09), vec3(0.30, 0.28, 0.23), N.y * 0.5 + 0.5);
   vec3 col = albedo * (C1 * wrap1 + C2 * wrap2 + amb)
-           + srgbToLin(vec3(1.0, 0.86, 0.35)) * rimGlow
-           + C1 * spec1 + C2 * spec2;
+           + sssGlow
+           + C1 * spec1 + C2 * spec2 + envSpec;
 
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -1258,7 +1397,7 @@ void main() {
 `;
 
 // ============================================================
-// 11. MAPLE SYRUP STREAM & SIDE DRIPS SHADER (琥珀色・強いツヤ)
+// 11. MAPLE SYRUP STREAM & TAPERED SIDE DRIPS SHADER (半透明の琥珀色・強いツヤ)
 // ============================================================
 export const SYRUP_VERT = /* glsl */ `
 uniform float uTime;
@@ -1287,6 +1426,7 @@ export const SYRUP_FRAG = /* glsl */ `
 precision highp float;
 
 uniform float uOpacity;
+uniform float uIsStream;
 
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
@@ -1299,39 +1439,91 @@ void main() {
   vec3 V = normalize(cameraPosition - vWorldPos);
   float NdotV = max(0.001, dot(N, V));
 
-  vec3 L1 = normalize(vec3(-0.56, 0.70, -0.44));
-  vec3 C1 = vec3(1.22, 1.14, 1.02);
+  vec3 L1 = normalize(vec3(-0.52, 0.74, -0.42));
+  vec3 C1 = vec3(1.28, 1.18, 1.05);
   vec3 L2 = normalize(vec3(0.66, 0.48, 0.58));
-  vec3 C2 = vec3(0.32, 0.38, 0.48);
+  vec3 C2 = vec3(0.34, 0.40, 0.50);
 
-  // Rich translucent maple amber (#8a4a12 deep core -> #c98a3a glowing backlit edge)
-  vec3 amberDeep  = srgbToLin(vec3(0.455, 0.215, 0.042)); // Deep glossy maple amber
-  vec3 amberLight = srgbToLin(vec3(0.790, 0.510, 0.170)); // Golden translucent rim
-  float edgeGlow = pow(1.0 - NdotV, 1.8);
-  vec3 bodyCol = mix(amberDeep, amberLight, 0.24 + 0.72 * edgeGlow);
+  // Rich luminous translucent maple amber (#984e10 body -> #e09c3a glowing golden-honey edges)
+  vec3 amberCore  = srgbToLin(vec3(0.52, 0.22, 0.036));
+  vec3 amberMid   = srgbToLin(vec3(0.76, 0.41, 0.095));
+  vec3 amberLight = srgbToLin(vec3(0.92, 0.62, 0.200));
 
-  // Ultra-glossy liquid specular + crisp bright reflections
-  float rough = 0.036;
-  float F0 = 0.14;
+  // Teardrop optical caustic glow at the plump bottom droplet (vUv.y near 0.84..1.0)
+  float tipBulb = (1.0 - uIsStream) * smoothstep(0.82, 0.96, vUv.y);
+  // Thin neck along middle-lower rivulet transmits brighter golden honey light
+  float thinNeck = (1.0 - uIsStream) * smoothstep(0.18, 0.72, vUv.y) * (1.0 - smoothstep(0.84, 0.94, vUv.y));
+
+  float edgeGlow = pow(1.0 - NdotV, 1.65);
+  vec3 bodyCol = mix(amberCore, amberMid, 0.34 + 0.44 * thinNeck + 0.26 * edgeGlow);
+  bodyCol = mix(bodyCol, amberLight, clamp(edgeGlow * 0.58 + tipBulb * 0.55 * (1.0 - NdotV * 0.5), 0.0, 0.85));
+
+  // Razor-sharp wet liquid specular (narrow crisp highlight, NEVER blown-out solid white stripe!)
+  float rough = 0.042;
+  float F0 = 0.095;
   vec3 H1 = normalize(L1 + V);
   vec3 H2 = normalize(L2 + V);
   float NdotL1 = max(0.0, dot(N, L1));
 
-  float spec1 = ggxDist(max(0.0, dot(N, H1)), rough) * schlickFresnel(max(0.0, dot(H1, V)), F0) * (0.40 + 0.60 * NdotL1) * 0.65;
-  float spec2 = ggxDist(max(0.0, dot(N, H2)), rough * 1.2) * schlickFresnel(max(0.0, dot(H2, V)), F0) * 0.32;
+  float spec1 = ggxDist(max(0.0, dot(N, H1)), rough) * schlickFresnel(max(0.0, dot(H1, V)), F0) * (0.35 + 0.65 * NdotL1) * 0.52;
+  float spec2 = ggxDist(max(0.0, dot(N, H2)), rough * 1.2) * schlickFresnel(max(0.0, dot(H2, V)), F0) * 0.22;
 
-  // Bright sharp overhead specular streak along liquid syrup ribbon
+  // Narrow crisp overhead specular glint along curved liquid ridge (restrained so amber color stays rich!)
   vec3 R = reflect(-V, N);
-  float skyRefl = smoothstep(0.22, 0.88, R.y);
-  vec3 envRefl = mix(vec3(0.08, 0.04, 0.01), vec3(1.45, 1.32, 1.12), skyRefl) * schlickFresnel(NdotV, 0.10) * 0.95;
+  float narrowGlint = pow(max(0.0, dot(R, normalize(vec3(-0.35, 0.80, -0.48)))), 22.0);
+  vec3 envRefl = vec3(1.55, 1.42, 1.20) * narrowGlint * (0.28 + 0.72 * schlickFresnel(NdotV, 0.08)) * 0.85;
 
-  vec3 col = bodyCol * (0.38 + 0.76 * NdotL1 + 0.24 * max(0.0, dot(N, L2)))
-           + C1 * spec1 + C2 * spec2 + envRefl;
+  vec3 specTotal = C1 * spec1 + C2 * spec2 + envRefl;
+  vec3 col = bodyCol * (0.58 + 0.72 * NdotL1 + 0.26 * max(0.0, dot(N, L2)))
+           + amberLight * tipBulb * 0.20
+           + specTotal;
 
-  float alpha = clamp(uOpacity * (0.68 + 0.26 * (1.0 - NdotV)), 0.0, 0.92);
+  // Smoothly feather the very top root (vUv.y < 0.10) into the top puddle so it flows out organically!
+  float topFeather = uIsStream > 0.5 ? 1.0 : smoothstep(0.0, 0.11, vUv.y);
+  // Semi-transparent amber body with glossy highlight & plump hanging drop
+  float specBoost = clamp((spec1 * 0.5 + narrowGlint * 0.35), 0.0, 0.24);
+  float baseAlpha = uOpacity * (0.64 + 0.22 * (1.0 - NdotV) + 0.16 * tipBulb + specBoost);
+  float alpha = clamp(baseAlpha * topFeather, 0.0, 0.92);
+
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+}
+`;
+
+// ============================================================
+// 11.5. FLOURY STEAM LANDING PUFF SHADER (裏返し着地時のふわっとした粉っぽい湯気)
+// ============================================================
+export const LAND_PUFF_FRAG = /* glsl */ `
+precision highp float;
+
+uniform float uProgress; // 0 -> 1
+uniform float uSeed;
+
+varying vec2 vUv;
+
+${GLSL_NOISE}
+
+void main() {
+  if (uProgress <= 0.001 || uProgress >= 0.999) discard;
+  vec2 c = vUv * 2.0 - 1.0;
+  float r = length(c);
+  float ang = atan(c.y, c.x);
+
+  float n = fbm3(vec2(cos(ang) * 2.2 + uSeed, sin(ang) * 2.2 + uProgress * 1.6));
+  float ringR = mix(0.28, 0.86, pow(uProgress, 0.62)) + (n - 0.5) * 0.14;
+  float bandW = mix(0.18, 0.32, uProgress);
+  float ring = exp(-pow((r - ringR) / bandW, 2.0));
+  float softCore = smoothstep(0.95, 0.25, r) * (1.0 - uProgress) * 0.35;
+
+  float env = sin(min(1.0, uProgress * 2.6) * 1.5708) * pow(1.0 - uProgress, 1.45);
+  float wisp = (ring * 0.85 + softCore) * (0.55 + 0.55 * fbm3(vUv * 4.5 + vec2(uSeed, -uProgress * 1.4)));
+  float alpha = wisp * env * 0.38;
+  if (alpha < 0.004) discard;
+
+  // Soft warm floury-cream steam color
+  vec3 col = vec3(0.95, 0.92, 0.85);
+  gl_FragColor = vec4(col, alpha);
 }
 `;
 

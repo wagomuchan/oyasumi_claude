@@ -47,6 +47,9 @@ export class HotcakeUI {
     this.soundBtn = document.getElementById('sound-btn');
     this.clockEl = document.getElementById('clock');
     this.flipHintEl = document.getElementById('flip-hint');
+    this.titleCardEl = document.getElementById('title-card');
+    this.fireHintEl = document.getElementById('fire-hint');
+    this.pourHintEl = document.getElementById('pour-hint');
 
     // Phase 2 UI elements
     this.toPlateBtn = document.getElementById('to-plate-btn');
@@ -63,6 +66,9 @@ export class HotcakeUI {
     this.bakeMoreBtn = document.getElementById('bake-more-btn');
 
     this.currentLevel = 0;
+    this.introDismissed = false;
+    this.pourHintDismissed = false;
+    this.pourHintShown = false;
     this.hintDismissed = false;
     this.hintShown = false;
     this.toPlateVisible = false;
@@ -354,6 +360,42 @@ export class HotcakeUI {
       this.soundBtn.setAttribute('aria-pressed', String(next));
       this.handlers.onSoundToggle(next);
     });
+  }
+
+  setIntroVisible(visible) {
+    if (this.introDismissed) visible = false;
+    if (this.titleCardEl) {
+      this.titleCardEl.classList.toggle('visible', !!visible);
+      this.titleCardEl.classList.toggle('dismissed', !visible && this.introDismissed);
+    }
+    if (this.fireHintEl) {
+      this.fireHintEl.classList.toggle('visible', !!visible);
+      this.fireHintEl.classList.toggle('dismissed', !visible && this.introDismissed);
+    }
+  }
+
+  dismissIntro() {
+    if (this.introDismissed) return;
+    this.introDismissed = true;
+    this.setIntroVisible(false);
+  }
+
+  setPourHintVisible(visible) {
+    if (this.pourHintDismissed) visible = false;
+    if (visible === this.pourHintShown) return;
+    this.pourHintShown = visible;
+    if (this.pourHintEl) {
+      this.pourHintEl.classList.toggle('visible', visible);
+    }
+  }
+
+  dismissPourHint() {
+    if (this.pourHintDismissed) return;
+    this.pourHintDismissed = true;
+    this.pourHintShown = false;
+    if (this.pourHintEl) {
+      this.pourHintEl.classList.remove('visible');
+    }
   }
 
   setFlipHintVisible(visible) {

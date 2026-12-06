@@ -36,6 +36,18 @@
       </div>
     </header>
 
+    <!-- 最初の3秒：喫茶店のメニュー札のようなタイトル紙片（点火したら消える） -->
+    <div class="title-card" id="title-card" aria-label="ホットケーキ 焼くだけ。">
+      <div class="title-card-paper">
+        <span class="title-card-pin" aria-hidden="true"></span>
+        <h1 class="title-main">ホットケーキ</h1>
+        <p class="title-sub">焼くだけ。</p>
+      </div>
+    </div>
+
+    <!-- 初回・適温時だけフライパン中央にうっすら出る案内（生地を流したら消える） -->
+    <div class="pour-hint" id="pour-hint" aria-live="polite">押すと、生地</div>
+
     <div class="flip-hint" id="flip-hint" aria-live="polite">ぷつぷつが出たら、返しどき</div>
 
     <!-- お皿へ（長押しドラッグ先の案内） -->
@@ -81,6 +93,14 @@
 
       <!-- コンロの火力つまみ -->
       <div class="stove-panel" id="stove-panel">
+        <!-- 初回だけ火力つまみの横に出る手書き風案内（点火したら消える） -->
+        <div class="fire-hint" id="fire-hint" aria-hidden="true">
+          <span class="fire-hint-text">まず、火をつける</span>
+          <svg class="fire-hint-arrow" viewBox="0 0 54 24" width="46" height="20" fill="none">
+            <path d="M 3 14 C 16 17, 32 16, 48 11" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+            <path d="M 41 6.5 C 44.5 9.2, 47.2 10.4, 49.5 11 C 46.8 12.8, 44.2 15.1, 41.8 18" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
         <div class="knob-ticks" aria-hidden="true">
           <span class="tick tick-0" data-level="0">切</span>
           <span class="tick tick-1" data-level="1">弱</span>

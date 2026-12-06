@@ -20,6 +20,9 @@ if (Number.isFinite(speedParam) && speedParam > 0) {
 // Persistent progress (localStorage: oyasumi_hotcake_v1)
 const progress = loadProgress();
 let flippedOnce = progress.totalBaked > 0;
+let hasIgnitedOnce = false;
+let hasPouredOnce = false;
+let wasPouring = false;
 let sessionFlips = 0; // Tracks 1st-pancake "1枚目は練習" when totalBaked === 0
 let appMode = 'pan';  // 'pan' | 'plate'
 let activePlateButtonTarget = null;
@@ -92,6 +95,10 @@ const ui = new HotcakeUI({
     panSim.setHeatLevel(nextLevel);
     ui.setHeatLevel(nextLevel);
     sound.playStoveChange(prev, nextLevel);
+    if (nextLevel > 0) {
+      hasIgnitedOnce = true;
+      ui.dismissIntro();
+    }
   },
   onWetCloth() {
     const power = panSim.applyWetCloth();
@@ -124,6 +131,10 @@ const ui = new HotcakeUI({
 if (demoMode && ['pour', 'bubbles', 'flip', 'burnt', 'card'].includes(demoMode)) {
   panSim.setupDemo(demoMode);
   ui.setHeatLevel(panSim.heatLevel);
+  hasIgnitedOnce = true;
+  hasPouredOnce = true;
+  ui.dismissIntro();
+  ui.dismissPourHint();
   if (demoMode !== 'bubbles') {
     ui.dismissFlipHint();
   }
@@ -141,12 +152,18 @@ if (demoMode && ['pour', 'bubbles', 'flip', 'burnt', 'card'].includes(demoMode))
   panSim.setHeatLevel(2);
   panSim.temp = 172;
   ui.setHeatLevel(2);
+  hasIgnitedOnce = true;
+  hasPouredOnce = true;
+  ui.dismissIntro();
+  ui.dismissPourHint();
   ui.dismissFlipHint();
   plateSim.setupDemo(demoMode);
   enterPlateMode(true);
 } else {
   panSim.setHeatLevel(0);
   ui.setHeatLevel(0);
+  // First 3 seconds: show kissaten title slip + "まず、火をつける" cue beside stove knob
+  ui.setIntroVisible(true);
 }
 
 // ============================================================
@@ -396,7 +413,12 @@ function frame(now) {
   }
   if (!isPouring) {
     renderer.setPourState(false);
+  } else if (!wasPouring) {
+    hasPouredOnce = true;
+    ui.dismissPourHint();
+    sound.playPourSizzleStart(panSim.temp);
   }
+  wasPouring = isPouring;
 
   // Always step pan simulation (frying pan temp & cooking continue when checking plate!)
   panSim.step(dt, {
@@ -404,7 +426,13 @@ function frame(now) {
       if (appMode === 'pan') sound.playBubblePop(radius);
     },
     onLand(pancake) {
-      sound.playFlipLand();
+      if (appMode === 'pan') {
+        renderer.triggerPanLandRecoil(pancake ? pancake.cx : 0, pancake ? pancake.cz : 0);
+        sound.playFlipLand();
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          try { navigator.vibrate(10); } catch {}
+        }
+      }
 
       // 0.3s after flip lands, slide in the Paint-Swatch Card ("焼き色見本帳")!
       if (appMode === 'pan' && pancake) {
@@ -445,6 +473,15 @@ function frame(now) {
 
   // Update pan-mode hints & small "お皿へ" button near cooked pancake
   if (appMode === 'pan') {
+    if (!hasPouredOnce) {
+      if (panSim.pancakes.length > 0) {
+        hasPouredOnce = true;
+        ui.dismissPourHint();
+      } else {
+        ui.setPourHintVisible(hasIgnitedOnce && panSim.temp >= 112);
+      }
+    }
+
     if (!flippedOnce) {
       let anyReady = false;
       for (let i = 0; i < panSim.pancakes.length; i++) {

@@ -1416,19 +1416,22 @@ export class PlateSim {
   }
 
   _createEmptySyrup() {
-    // 7 natural drip channels around the pancake edge (varied widths & lengths, thin organic rivulets)
-    const drips = [];
-    const baseAngles = [0.24, 1.05, 1.82, 2.55, 3.38, 4.42, 5.45];
-    for (let i = 0; i < baseAngles.length; i++) {
-      drips.push({
-        angle: baseAngles[i] + (Math.sin(i * 7.3) * 0.12),
-        threshold: 0.26 + (i % 4) * 0.08 + Math.abs(Math.sin(i * 3.1)) * 0.05,
-        length: 0,       // world-space vertical drop distance down side of stack
-        maxLength: 0.18 + (i % 3) * 0.16 + Math.abs(Math.cos(i * 5.2)) * 0.14,
-        width: 0.011 + (i % 3) * 0.0038,
-        speed: 0.18 + (i % 4) * 0.055,
-      });
-    }
+    // 5 natural drip channels (3-6 varied slim rivulets with distinct lengths & thresholds)
+    const configs = [
+      { angle: 1.96, threshold: 0.22, maxLength: 0.56, width: 0.0115, speed: 0.24 }, // Front-left long drip reaching plate
+      { angle: 1.18, threshold: 0.28, maxLength: 0.36, width: 0.0102, speed: 0.21 }, // Front-right medium-long teardrop
+      { angle: 0.48, threshold: 0.35, maxLength: 0.21, width: 0.0090, speed: 0.18 }, // Right side medium-short drip
+      { angle: 2.58, threshold: 0.40, maxLength: 0.15, width: 0.0085, speed: 0.17 }, // Left side short delicate drop
+      { angle: 5.25, threshold: 0.32, maxLength: 0.44, width: 0.0105, speed: 0.20 }, // Back-right drip (seen on orbit)
+    ];
+    const drips = configs.map((c) => ({
+      angle: c.angle,
+      threshold: c.threshold,
+      length: 0,
+      maxLength: c.maxLength,
+      width: c.width,
+      speed: c.speed,
+    }));
     return {
       pouring: false,
       streamStrength: 0,
@@ -1682,7 +1685,7 @@ export class PlateSim {
     // Top with nicely melting butter pat & glistening amber maple syrup puddle + side drips!
     const top = this.getTopCake();
     if (top) {
-      const butterMelt = mode === 'plate' ? 0.52 : 0.45;
+      const butterMelt = mode === 'plate' ? 0.62 : 0.52;
       this.butters.push({
         lx: 0.02,
         lz: -0.015,
@@ -1692,22 +1695,24 @@ export class PlateSim {
         landed: true,
         bounceT: 1.0,
         melt: butterMelt,
-        puddleR: 0.055 + Math.pow(butterMelt, 0.68) * (Math.min(top.boundsRadius * 0.78, 0.36) - 0.055),
-        puddleStrength: 0.90,
+        puddleR: 0.065 + Math.pow(butterMelt, 0.62) * (Math.min(top.boundsRadius * 0.80, 0.35) - 0.065),
+        puddleStrength: 0.96,
       });
 
       const sy = this.syrup;
-      sy.amount = mode === 'plate' ? 0.78 : 0.68;
-      sy.puddleR = top.boundsRadius * 0.86;
+      sy.amount = mode === 'plate' ? 0.80 : 0.68;
+      sy.puddleR = top.boundsRadius * 0.84;
       sy.centerX = -0.01;
       sy.centerZ = 0.015;
       const stackH = Math.max(0.2, this.getStackHeight());
       for (let i = 0; i < sy.drips.length; i++) {
         const d = sy.drips[i];
         const excess = clamp((sy.amount - d.threshold) / (1.0 - d.threshold), 0, 1);
-        d.length = Math.min(stackH * 0.94, d.maxLength * (0.65 + 1.15 * excess));
+        // Preserve distinct varied lengths across drips (long reaching plate, medium, and short tears)
+        const scale = i === 0 ? 1.05 : (0.55 + 0.58 * excess);
+        d.length = Math.min(stackH * 0.96, d.maxLength * scale);
       }
-      sy.platePool = mode === 'plate' ? 0.55 : 0.25;
+      sy.platePool = mode === 'plate' ? 0.62 : 0.25;
     }
   }
 }

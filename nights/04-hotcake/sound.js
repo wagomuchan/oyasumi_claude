@@ -172,10 +172,10 @@ export class HotcakeSound {
     // Mute/dampen stove & pan loops gently while admiring the plate
     const panAudible = inPlateMode ? 0.16 : 1.0;
 
-    const totalSizzle = Math.min(1, sizzleLevel + this.sizzleBurst * 0.55);
-    const targetSizzleGain = totalSizzle * 0.24 * panAudible;
-    this.sizzleGain.gain.setTargetAtTime(targetSizzleGain, now, 0.08);
-    this.sizzleFilter.frequency.setTargetAtTime(2900 + totalSizzle * 2200, now, 0.12);
+    const totalSizzle = Math.min(1.45, sizzleLevel + this.sizzleBurst * 0.68);
+    const targetSizzleGain = totalSizzle * 0.25 * panAudible;
+    this.sizzleGain.gain.setTargetAtTime(targetSizzleGain, now, 0.055);
+    this.sizzleFilter.frequency.setTargetAtTime(2900 + Math.min(1.2, totalSizzle) * 2300, now, 0.09);
 
     // Random fine crackle pops ("パチパチ") proportional to active sizzle
     if (!inPlateMode && totalSizzle > 0.08) {
@@ -365,7 +365,56 @@ export class HotcakeSound {
     src.start(now, Math.random() * 2, 0.18);
   }
 
-  // Pancake landing after flip ("パフッ" + brief sizzle surge)
+  // Crisp transient "ジュッ!!" sizzle swell when fresh batter hits hot pan or pancake lands after flip
+  playSizzleSurge(strength = 1.0) {
+    if (!this.initialized || !this.enabled || strength <= 0.05) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const s = Math.min(1.35, Math.max(0.1, strength));
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.pinkBuf;
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1750;
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(4800, now);
+    bp.frequency.exponentialRampToValueAtTime(2900, now + 0.42);
+    bp.Q.value = 0.65;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.24 * s, now + 0.028);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
+
+    src.connect(hp);
+    hp.connect(bp);
+    bp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now, Math.random() * 2, 0.52);
+
+    // Burst of fine crisp micro-crackles right on impact
+    for (let i = 0; i < 4; i++) {
+      setTimeout(() => {
+        this.playMicroCrackle(0.95 * s);
+      }, 15 + i * 38 + Math.random() * 25);
+    }
+
+    this.sizzleBurst = Math.max(this.sizzleBurst, 1.15 * s);
+  }
+
+  // Triggered the moment batter starts pouring onto a warm/hot pan
+  playPourSizzleStart(panTemp) {
+    this.unlock();
+    if (panTemp < 88) return;
+    const power = Math.min(1.25, Math.max(0.25, (panTemp - 85) / 88));
+    this.playSizzleSurge(power);
+  }
+
+  // Pancake landing after flip ("パフッ" + unmistakable sizzle surge)
   playFlipLand() {
     if (!this.initialized || !this.enabled) return;
     const ctx = this.ctx;
@@ -403,8 +452,8 @@ export class HotcakeSound {
     ng.connect(this.masterGain);
     src.start(now, Math.random() * 2, 0.18);
 
-    // Surge the sizzle briefly as fresh surface hits hot pan!
-    this.sizzleBurst = 0.85;
+    // Unmistakable brief sizzle swell as fresh surface hits hot pan!
+    this.playSizzleSurge(1.1);
   }
 
   // Water droplet test audio: 'cold' (シュッ) | 'leidenfrost' (チリチリ) | 'burst' (バチッ)
