@@ -90,13 +90,13 @@ void main() {
   vec4 m = texture2D(uTexMain, uv);
   vec4 b = texture2D(uTexBubble, uv);
 
-  float h = m.r * 1.45;
+  float h = (m.r * m.r) * 1.45;
   float halfT = profileHalfThick(h);
 
   float domeVal   = uSide > 0.0 ? b.r : b.b;
   float craterVal = uSide > 0.0 ? b.g : b.a;
   float interiorMask = smoothstep(0.04, 0.14, h);
-  float bubLift = (domeVal * 0.016 - craterVal * 0.012) * interiorMask;
+  float bubLift = (domeVal * 0.0035 - craterVal * 0.0065) * interiorMask;
 
   vec3 pos = position;
   pos.y = uSide * (halfT + bubLift);
@@ -133,6 +133,8 @@ uniform float uSyrupAmt;  // 0..1 overall syrup puddle coverage
 uniform vec2 uSyrupCenter;
 uniform float uSyrupR;    // world radius of syrup puddle on top face
 uniform float uBubbleTexel;
+uniform vec2 uPourLocal;  // local (x, z) where batter stream hits pancake
+uniform float uPourStrength; // 0..1 active pouring ripple intensity
 
 varying vec2 vUv;
 varying vec3 vWorldPos;
@@ -180,10 +182,10 @@ float searPaleSpots(vec2 uv, float seed) {
 
 // Photographic hotcake Maillard-to-charcoal color ramp (warm reddish-brown kitsune-iro, center #9a5823 -> outer #b97a3c)
 vec3 browningColor(float cook, float dryAmt, float variation) {
-  // Raw wet egg-milk batter -> warm egg cream (#efd9a0)
-  vec3 cRaw     = srgbToLin(vec3(0.992, 0.798, 0.392));
-  // Dried matte batter & pale sponge side wall -> soft pale cream
-  vec3 cDry     = srgbToLin(vec3(0.960, 0.842, 0.565));
+  // Raw wet egg-milk batter -> uniform warm cream (#efd9a0)
+  vec3 cRaw     = srgbToLin(vec3(0.945, 0.858, 0.630));
+  // Dried matte batter -> nearly identical cream tone, subtly lighter/chalkier as surface sets (NO yellow blotch!)
+  vec3 cDry     = srgbToLin(vec3(0.956, 0.880, 0.678));
   // Barely toasted pale biscuit tan
   vec3 cLight   = srgbToLin(vec3(0.835, 0.628, 0.365));
   // Outer ideal kitsune-iro -> calibrated to render near #b97a3c (warm golden-brown, not orange)
@@ -212,8 +214,21 @@ vec3 browningColor(float cook, float dryAmt, float variation) {
 
 void main() {
   vec4 mainC = texture2D(uTexMain, vUv);
-  float h = mainC.r * 1.45;
-  if (h < 0.017) discard;
+  float h = (mainC.r * mainC.r) * 1.45;
+
+  float texel = 1.0 / 160.0;
+  float hLr = texture2D(uTexMain, vUv - vec2(texel, 0.0)).r;
+  float hRr = texture2D(uTexMain, vUv + vec2(texel, 0.0)).r;
+  float hDr = texture2D(uTexMain, vUv - vec2(0.0, texel)).r;
+  float hUr = texture2D(uTexMain, vUv + vec2(0.0, texel)).r;
+  float hL = (hLr * hLr) * 1.45;
+  float hR = (hRr * hRr) * 1.45;
+  float hD = (hDr * hDr) * 1.45;
+  float hU = (hUr * hUr) * 1.45;
+
+  // Smooth 5-tap filtered height for silky-smooth, stair-step-free silhouette edge
+  float hSmooth = (h * 4.0 + hL + hR + hD + hU) * 0.125;
+  if (hSmooth < 0.015) discard;
 
   vec4 surfC = texture2D(uTexSurf, vUv);
   vec4 bubC  = texture2D(uTexBubble, vUv);
@@ -234,15 +249,9 @@ void main() {
   vec3 C3 = vec3(0.15, 0.145, 0.14);
 
   // 1. Heightmap (160x160) + high-res bubble dome & crisp crater normals
-  float texel = 1.0 / 160.0;
   float bTexel = uBubbleTexel > 0.0 ? uBubbleTexel : (1.0 / 512.0);
   float worldStep = (uGridSpan / 160.0) * 2.0;
   float bWorldStep = (uGridSpan * bTexel) * 2.0;
-
-  float hL = texture2D(uTexMain, vUv - vec2(texel, 0.0)).r * 1.45;
-  float hR = texture2D(uTexMain, vUv + vec2(texel, 0.0)).r * 1.45;
-  float hD = texture2D(uTexMain, vUv - vec2(0.0, texel)).r * 1.45;
-  float hU = texture2D(uTexMain, vUv + vec2(0.0, texel)).r * 1.45;
 
   float yL = profileHalfThick(hL);
   float yR = profileHalfThick(hR);
@@ -251,10 +260,14 @@ void main() {
 
   // Smooth wider height gradient for subtle central dome readability
   float wStep = texel * 3.0;
-  float hWL = texture2D(uTexMain, vUv - vec2(wStep, 0.0)).r * 1.45;
-  float hWR = texture2D(uTexMain, vUv + vec2(wStep, 0.0)).r * 1.45;
-  float hWD = texture2D(uTexMain, vUv - vec2(0.0, wStep)).r * 1.45;
-  float hWU = texture2D(uTexMain, vUv + vec2(0.0, wStep)).r * 1.45;
+  float hWLr = texture2D(uTexMain, vUv - vec2(wStep, 0.0)).r;
+  float hWRr = texture2D(uTexMain, vUv + vec2(wStep, 0.0)).r;
+  float hWDr = texture2D(uTexMain, vUv - vec2(0.0, wStep)).r;
+  float hWUr = texture2D(uTexMain, vUv + vec2(0.0, wStep)).r;
+  float hWL = (hWLr * hWLr) * 1.45;
+  float hWR = (hWRr * hWRr) * 1.45;
+  float hWD = (hWDr * hWDr) * 1.45;
+  float hWU = (hWUr * hWUr) * 1.45;
   float macroDx = (profileHalfThick(hWR) - profileHalfThick(hWL)) / (worldStep * 3.0);
   float macroDz = (profileHalfThick(hWU) - profileHalfThick(hWD)) / (worldStep * 3.0);
 
@@ -273,8 +286,8 @@ void main() {
   float cD = uSide > 0.0 ? bD.g : bD.a;
   float cU = uSide > 0.0 ? bU.g : bU.a;
 
-  // Raised circular lip right around each popped hole via wider neighborhood blur
-  float lipTap = bTexel * 2.6;
+  // Raised circular lip right around each popped hole via tighter neighborhood blur
+  float lipTap = bTexel * 1.9;
   vec4 cN1 = texture2D(uTexBubble, vUv + vec2(lipTap, 0.0));
   vec4 cN2 = texture2D(uTexBubble, vUv - vec2(lipTap, 0.0));
   vec4 cN3 = texture2D(uTexBubble, vUv + vec2(0.0, lipTap));
@@ -285,23 +298,24 @@ void main() {
     (uSide > 0.0 ? cN3.g : cN3.a) +
     (uSide > 0.0 ? cN4.g : cN4.a)
   );
-  float holeMask = smoothstep(0.20, 0.48, craterVal);
-  float lipRing  = clamp((cBlur - craterVal) * 2.6, 0.0, 1.0) * (1.0 - holeMask);
+  float holeMask = smoothstep(0.18, 0.44, craterVal);
+  float lipRing  = clamp((cBlur - craterVal) * 2.2, 0.0, 1.0) * (1.0 - holeMask);
 
   // Subtle lip normal (ring pushes outward from hole center)
   float lipDx = ( (uSide > 0.0 ? cN1.g : cN1.a) - (uSide > 0.0 ? cN2.g : cN2.a) );
   float lipDz = ( (uSide > 0.0 ? cN3.g : cN3.a) - (uSide > 0.0 ? cN4.g : cN4.a) );
 
-  float interiorMask = smoothstep(0.04, 0.14, h);
-  float domeScale   = 0.028 * interiorMask;
-  float craterScale = 0.019 * interiorMask;
+  float interiorMask = smoothstep(0.04, 0.14, hSmooth);
+  // Low, subtle realistic 1.5-3mm domes + crisp recessed pinhole craters
+  float domeScale   = 0.0150 * interiorMask;
+  float craterScale = 0.0170 * interiorMask;
 
   float dYdX = (yR - yL) / worldStep + macroDx * 0.85
              + ((dR - dL) * domeScale - (cR - cL) * craterScale) / bWorldStep
-             + lipDx * lipRing * 0.48;
+             + lipDx * lipRing * 0.32;
   float dYdZ = (yU - yD) / worldStep + macroDz * 0.85
              + ((dU - dD) * domeScale - (cU - cD) * craterScale) / bWorldStep
-             + lipDz * lipRing * 0.48;
+             + lipDz * lipRing * 0.32;
 
   vec3 nLocal = normalize(vec3(-dYdX, uSide, dYdZ));
   float flatness = clamp(abs(nLocal.y), 0.0, 1.0);
@@ -323,6 +337,18 @@ void main() {
   vec2 radDir = radDist > 0.001 ? fromCenter / radDist : vec2(0.0);
   vec3 ripplePerturb = vec3(-radDir.x * ripGrad, 0.0, radDir.y * ripGrad);
 
+  // Small concentric viscous ripples radiating around active pour impact point!
+  if (uPourStrength > 0.01 && uOnPlate < 0.5) {
+    vec2 dp = vLocalPos.xz - uPourLocal;
+    float dPour = length(dp);
+    if (dPour > 0.006 && dPour < 0.26) {
+      vec2 pDir = dp / dPour;
+      float ringEnv = smoothstep(0.008, 0.026, dPour) * exp(-dPour * 11.5) * uPourStrength * wetVal;
+      float wave = cos(dPour * 112.0 - uTime * 8.4) * 0.275 * ringEnv;
+      ripplePerturb += vec3(-pDir.x * wave, 0.0, -pDir.y * wave);
+    }
+  }
+
   // Gentle low-frequency velvety micro-normal (strictly NO high-frequency sparkles!)
   float velvetStrength = mix(0.003, 0.036, dryAmt) + smoothstep(0.70, 0.95, cookRaw) * 0.045;
   velvetStrength *= (1.0 - domeMask * 0.90);
@@ -338,10 +364,11 @@ void main() {
   vec3 N = normalize(vBasisX * nLocal.x + vBasisY * nLocal.y + vBasisZ * nLocal.z);
   vec3 V = normalize(cameraPosition - vWorldPos);
 
-  // 3. Seared face reaches cleanly to the shoulder; vertical rounded side wall is unmistakably pale cream sponge!
-  float rimFeather = (cloudMed - 0.5) * 0.024;
-  float rimMask = smoothstep(0.025, 0.075, h + rimFeather)
-                * smoothstep(0.46, 0.78, flatness + rimFeather * 0.45);
+  // 3. Seared face reaches cleanly to the shoulder; ONLY outer vertical side wall (h < 0.30) is pale cream sponge!
+  float rimFeather = (cloudMed - 0.5) * 0.022;
+  float outerEdgeZone = 1.0 - smoothstep(0.14, 0.30, hSmooth);
+  float sideSlopeMask = mix(1.0, smoothstep(0.42, 0.74, flatness + rimFeather * 0.45), outerEdgeZone);
+  float rimMask = smoothstep(0.024, 0.072, hSmooth + rimFeather) * sideSlopeMask;
   float effCook = cookRaw * rimMask;
 
   // Smooth large cloud-like mottling + sparse subtle 1-2mm pale bubble-print spots
@@ -366,28 +393,28 @@ void main() {
     albedo = mix(albedo, sideFinal, sideWall * mix(0.45, 0.96, dryAmt));
   }
 
-  // 4. Crisp popped holes (shadowed cream batter color, NEVER brown!) & gleaming cream bubble domes
+  // 4. Crisp popped holes (warm-shadowed cream interior, NEVER black specks or brown!) & low cream bubble domes
   if (holeMask > 0.005) {
-    // Clean neutral-cool shadowed cream interior (zero brownish/olive tint!)
-    vec3 holeInterior = albedo * vec3(0.58, 0.58, 0.62);
-    albedo = mix(albedo, holeInterior, holeMask * 0.85);
+    // Clean warm-neutral shadowed cream interior so small 1.5-3mm holes look realistic & appetizing
+    vec3 holeInterior = albedo * vec3(0.60, 0.57, 0.54);
+    albedo = mix(albedo, holeInterior, holeMask * 0.86);
   }
-  // Subtle creamy translucency on taut inflated domes (same cream batter color!)
+  // Very subtle creamy translucency on taut inflated domes (same uniform cream batter color)
   if (domeMask > 0.01) {
-    albedo = mix(albedo, albedo * vec3(1.03, 1.028, 1.02), domeMask * 0.55);
+    albedo = mix(albedo, albedo * vec3(1.022, 1.018, 1.012), domeMask * 0.50);
   }
 
-  // Soft cast shadow just underneath/lower-right of unpopped bubble domes (opposite upper-left light L1)
+  // Soft tiny cast shadow just lower-right of unpopped small bubble domes (opposite upper-left light L1)
   vec2 lightDirUv = normalize(vec2(dot(L1, vBasisX), -dot(L1, vBasisZ)));
   float domeTowardLight = 0.0;
   {
-    vec4 bS1 = texture2D(uTexBubble, vUv + lightDirUv * (bTexel * 3.5));
-    vec4 bS2 = texture2D(uTexBubble, vUv + lightDirUv * (bTexel * 6.0));
+    vec4 bS1 = texture2D(uTexBubble, vUv + lightDirUv * (bTexel * 2.5));
+    vec4 bS2 = texture2D(uTexBubble, vUv + lightDirUv * (bTexel * 4.4));
     float dS1 = uSide > 0.0 ? bS1.r : bS1.b;
     float dS2 = uSide > 0.0 ? bS2.r : bS2.b;
-    domeTowardLight = max(dS1, dS2 * 0.78);
+    domeTowardLight = max(dS1, dS2 * 0.74);
   }
-  float domeCastShadow = clamp((domeTowardLight - domeVal) * 1.65, 0.0, 1.0) * (1.0 - holeMask);
+  float domeCastShadow = clamp((domeTowardLight - domeVal) * 1.32, 0.0, 1.0) * (1.0 - holeMask);
 
   // 4.5. Plate-mode toppings on upward-facing surface: Melted Butter stain & Amber Maple Syrup puddle!
   float butterPool = 0.0;
@@ -471,8 +498,8 @@ void main() {
   vec3 hemiLow = mix(vec3(0.055, 0.052, 0.050), vec3(0.24, 0.215, 0.185), sideWall * uOnPlate);
   vec3 hemiAmb = mix(hemiLow, vec3(0.21, 0.20, 0.19), N.y * 0.5 + 0.5);
 
-  float craterAO = 1.0 - holeMask * 0.36;
-  float domeAO   = 1.0 - domeCastShadow * 0.28;
+  float craterAO = 1.0 - holeMask * 0.34;
+  float domeAO   = 1.0 - domeCastShadow * 0.24;
   float panContactAO = mix(1.0, mix(0.42, 1.0, smoothstep(0.0, 0.044, vWorldPos.y)), (1.0 - uIsAirborne) * (1.0 - uOnPlate));
   // Soft contact shadow tucked under the lower belly of stacked pancakes so crevices look natural & grounded
   float stackCreviceAO = mix(1.0, mix(0.44, 1.0, smoothstep(-0.62, 0.12, N.y)), uOnPlate);
@@ -497,8 +524,8 @@ void main() {
 
   float wetMask = smoothstep(0.16, 0.78, wetVal);
   float rough = mix(roughDry, roughWet, wetMask);
-  // Taut unpopped bubbles always catch crisp white specular pinpoint glints
-  rough = mix(rough, 0.070, domeMask * (1.0 - searMask));
+  // Subtle pinpoint sheen on small unpopped domes (avoid overly broad white blobs!)
+  rough = mix(rough, 0.14, domeMask * (1.0 - searMask));
   rough = mix(rough, roughSear, searMask * (1.0 - wetMask * 0.85));
   rough = mix(rough, roughChar, smoothstep(0.76, 0.94, effCook));
   // Melted butter & maple syrup transform the top into gleaming liquid glass!
@@ -506,8 +533,8 @@ void main() {
   rough = mix(rough, 0.032, syrupPool);
   rough = clamp(rough, 0.030, 0.97);
 
-  float F0 = mix(0.010, 0.062, wetMask);
-  F0 = mix(F0, 0.072, domeMask * (1.0 - searMask));
+  float F0 = mix(0.010, 0.056, wetMask);
+  F0 = mix(F0, 0.048, domeMask * (1.0 - searMask));
   F0 = mix(F0, 0.030, searMask * (1.0 - wetMask));
   F0 = mix(F0, 0.008, smoothstep(0.78, 0.94, effCook));
   F0 = mix(F0, 0.088, butterPool);
@@ -517,12 +544,14 @@ void main() {
   vec3 H2 = normalize(L2 + V);
   float NdotV = max(0.001, dot(N, V));
 
-  float specGain1 = mix(0.17, 0.52, max(wetMask * (1.0 - searMask), max(butterPool, syrupPool)));
+  float specGain1 = mix(0.17, 0.48, max(wetMask * (1.0 - searMask), max(butterPool, syrupPool)));
+  // Attenuate broad GGX on small bubble domes so only the tiny pinpoint domeGlint gleams!
+  specGain1 *= (1.0 - domeMask * 0.58);
   float spec1 = ggxDist(max(0.0, dot(N, H1)), rough) * schlickFresnel(max(0.0, dot(H1, V)), F0) * NdotL1 * specGain1;
   float spec2 = ggxDist(max(0.0, dot(N, H2)), rough) * schlickFresnel(max(0.0, dot(H2, V)), F0) * max(0.0, dot(N, L2)) * mix(0.11, 0.28, max(butterPool, syrupPool));
 
-  // Crisp small white specular dot on upper-left of unpopped cream bubble domes
-  float domeGlint = ggxDist(max(0.0, dot(N, H1)), 0.060) * 0.062 * domeMask * (1.0 - searMask) * NdotL1;
+  // Tiny crisp pinpoint white specular dot on upper-left of small unpopped cream bubble domes
+  float domeGlint = ggxDist(max(0.0, dot(N, H1)), 0.046) * 0.046 * domeMask * (1.0 - searMask) * NdotL1;
 
   // Soft blurred rectangular window reflection positioned cleanly across wet batter, butter & syrup
   vec3 R = reflect(-V, N);
@@ -546,25 +575,26 @@ void main() {
 
   // Keep ambient sky reflection dark & rich on plate (zero milky washout!) while keeping window glint crisp & bright
   float liquidGain = max(butterPool * 0.95, syrupPool * 1.15);
-  float wetEnvGain = max(wetMask * (1.0 - searMask), liquidGain);
+  float wetEnvGain = max(wetMask * (1.0 - searMask) * (1.0 - domeMask * 0.85), liquidGain);
   float envSky = smoothstep(-0.1, 0.85, R.y);
   vec3 envBase = uOnPlate > 0.5
     ? mix(vec3(0.02, 0.015, 0.012), vec3(0.09, 0.088, 0.085), envSky)
-    : mix(vec3(0.04, 0.04, 0.045), vec3(0.28, 0.30, 0.34), envSky);
-  vec3 envCol = envBase + vec3(1.85, 1.80, 1.68) * winReflection * (0.06 + 1.05 * wetEnvGain);
-  float envWeight = schlickFresnel(NdotV, F0) * pow(clamp(1.0 - rough, 0.0, 1.0), 1.45) * mix(0.22, 1.45, wetEnvGain) * ao;
+    : mix(vec3(0.04, 0.04, 0.045), vec3(0.26, 0.27, 0.30), envSky);
+  vec3 envCol = envBase + vec3(1.92, 1.86, 1.72) * winReflection * (0.06 + 1.22 * wetEnvGain) * (1.0 - domeMask * 0.88);
+  float envWeight = schlickFresnel(NdotV, F0) * pow(clamp(1.0 - rough, 0.0, 1.0), 1.45) * mix(0.20, 1.48, wetEnvGain) * ao;
 
   // Suppress specular inside popped holes
-  float specMask = 1.0 - holeMask * 0.90;
+  float specMask = 1.0 - holeMask * 0.92;
   vec3 spec = ((C1 * spec1 + C2 * spec2 + vec3(1.0, 0.99, 0.97) * domeGlint) * ao + envCol * envWeight) * specMask;
 
   // Directional upper-left bevel highlight for plump 3D thickness readability
-  float bevelZone = (1.0 - smoothstep(0.36, 0.92, flatness)) * smoothstep(0.02, 0.14, h);
+  float bevelZone = (1.0 - smoothstep(0.36, 0.92, flatness)) * smoothstep(0.02, 0.14, hSmooth);
   float bevelLit = pow(max(0.0, dot(N, L1)), 1.5);
   spec += C1 * bevelZone * bevelLit * mix(0.06, 0.16, wetMask) * (1.0 - smoothstep(0.75, 0.95, effCook));
 
-  // Plated pancakes use crisp opaque discard (zero gray alpha-fringe halo between stacked layers!)
-  float edgeAlpha = uOnPlate > 0.5 ? 1.0 : smoothstep(0.017, 0.036, h);
+  // Silky-smooth antialiased outer edge (fwidth-adapted on 5-tap hSmooth)
+  float edgeFw = max(0.008, fwidth(hSmooth) * 1.35);
+  float edgeAlpha = uOnPlate > 0.5 ? 1.0 : smoothstep(0.015, 0.015 + edgeFw + 0.014, hSmooth);
   vec3 color = diffuse + spec;
 
   gl_FragColor = vec4(color, edgeAlpha);
@@ -1555,6 +1585,149 @@ void main() {
   float lampGlow = exp(-r * r * 0.025);
   vec3 col = base * (0.42 + 1.15 * lampGlow) + vec3(0.45, 0.30, 0.14) * exp(-r * r * 0.09);
   gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+// ============================================================
+// 13. POLISHED / BRUSHED STAINLESS STEEL SHADER (おたま・ステンレス用)
+// ============================================================
+export const STAINLESS_VERT = /* glsl */ `
+varying vec3 vLocalPos;
+varying vec3 vWorldPos;
+varying vec3 vWorldNormal;
+void main() {
+  vLocalPos = position;
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorldPos = wp.xyz;
+  vWorldNormal = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+export const STAINLESS_FRAG = /* glsl */ `
+precision highp float;
+
+varying vec3 vLocalPos;
+varying vec3 vWorldPos;
+varying vec3 vWorldNormal;
+
+${GLSL_NOISE}
+
+void main() {
+  vec3 N = normalize(vWorldNormal);
+  if (!gl_FrontFacing) N = -N;
+  vec3 V = normalize(cameraPosition - vWorldPos);
+  float NdotV = max(0.001, dot(N, V));
+  vec3 R = reflect(-V, N);
+
+  // Subtle brushed metal micro-grain
+  float brush = vnoise(vec2(vLocalPos.x * 70.0 + vLocalPos.z * 70.0, vLocalPos.y * 20.0));
+  vec3 steelTint = srgbToLin(vec3(0.82, 0.835, 0.86)) * (0.93 + 0.14 * brush);
+
+  // Authentic brushed/polished kitchen stainless reflections with realistic metallic dark-light contrast!
+  // Uses directional reflection bands (dark ceiling/walls + crisp bright light strips) so curved steel & handle look truly metallic
+  float reflAng = atan(R.z, R.x);
+  float bandWave = sin(reflAng * 2.0 + R.y * 4.2) * 0.5 + 0.5;
+  float darkRoom = smoothstep(-0.2, 0.55, R.y);
+  vec3 envDark   = vec3(0.09, 0.095, 0.105);
+  vec3 envMid    = vec3(0.32, 0.33, 0.345);
+  vec3 envLight  = vec3(0.76, 0.74, 0.70);
+  vec3 env = mix(envDark, envMid, darkRoom);
+  env = mix(env, envLight, smoothstep(0.32, 0.86, bandWave) * (0.35 + 0.55 * darkRoom));
+
+  // Crisp studio/kitchen highlight reflections (warm overhead lamp + soft cool window strip)
+  vec3 L1 = normalize(vec3(-0.56, 0.70, -0.44));
+  vec3 L2 = normalize(vec3(0.66, 0.48, 0.58));
+  float lampStrip = pow(max(0.0, dot(R, normalize(vec3(-0.42, 0.80, -0.42)))), 18.0);
+  float rimStrip  = pow(max(0.0, dot(R, normalize(vec3(0.45, 0.72, 0.52)))), 12.0);
+  env += vec3(1.55, 1.48, 1.32) * lampStrip + vec3(0.45, 0.52, 0.62) * rimStrip;
+
+  vec3 H1 = normalize(L1 + V);
+  vec3 H2 = normalize(L2 + V);
+  float spec1 = ggxDist(max(0.0, dot(N, H1)), 0.15) * 0.58 * max(0.0, dot(N, L1));
+  float spec2 = ggxDist(max(0.0, dot(N, H2)), 0.22) * 0.24 * max(0.0, dot(N, L2));
+
+  float fres = schlickFresnel(NdotV, 0.62);
+  vec3 col = steelTint * env * (0.45 + 0.55 * fres)
+           + vec3(1.08, 1.04, 0.96) * spec1
+           + vec3(0.68, 0.75, 0.86) * spec2;
+
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+// ============================================================
+// 14. GLOSSY CREAM BATTER STREAM & LADLE FILL SHADER (おたまの生地・細い流れ)
+// ============================================================
+export const BATTER_STREAM_VERT = /* glsl */ `
+uniform float uTime;
+uniform float uIsStream;
+varying vec2 vUv;
+varying vec3 vWorldPos;
+varying vec3 vWorldNormal;
+
+void main() {
+  vUv = uv;
+  vec3 p = position;
+  if (uIsStream > 0.5) {
+    // Gentle viscous ribbon sway along the mid-section of the falling cream stream
+    float mid = sin(clamp(uv.y, 0.0, 1.0) * 3.14159265);
+    float swayX = sin(uv.y * 5.2 - uTime * 6.8) * 0.0085 * mid;
+    float swayZ = cos(uv.y * 4.4 - uTime * 5.6) * 0.0065 * mid;
+    p.x += swayX;
+    p.z += swayZ;
+  }
+  vec4 wp = modelMatrix * vec4(p, 1.0);
+  vWorldPos = wp.xyz;
+  vWorldNormal = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+export const BATTER_STREAM_FRAG = /* glsl */ `
+precision highp float;
+
+uniform float uTime;
+uniform float uOpacity;
+varying vec2 vUv;
+varying vec3 vWorldPos;
+varying vec3 vWorldNormal;
+
+${GLSL_NOISE}
+
+void main() {
+  vec3 N = normalize(vWorldNormal);
+  vec3 V = normalize(cameraPosition - vWorldPos);
+  float NdotV = max(0.001, dot(N, V));
+
+  vec3 L1 = normalize(vec3(-0.56, 0.70, -0.44));
+  vec3 C1 = vec3(1.08, 1.01, 0.92);
+  vec3 L2 = normalize(vec3(0.66, 0.48, 0.58));
+  vec3 C2 = vec3(0.24, 0.28, 0.36);
+
+  // Match exact uniform warm cream batter (#efd9a0) with generous creamy wrap lighting (NEVER dark/black!)
+  vec3 cream = srgbToLin(vec3(0.955, 0.868, 0.640));
+  float wrap = 0.52;
+  float w1 = clamp((dot(N, L1) + wrap) / (1.0 + wrap), 0.0, 1.0);
+  float w2 = clamp((dot(N, L2) + wrap) / (1.0 + wrap), 0.0, 1.0);
+  vec3 amb = vec3(0.28, 0.26, 0.23);
+
+  vec3 diffuse = cream * (C1 * w1 + C2 * w2 + amb);
+
+  // Wet glossy clearcoat highlight running along the viscous cream ribbon
+  vec3 H1 = normalize(L1 + V);
+  float NdotL1 = max(0.0, dot(N, L1));
+  float spec1 = ggxDist(max(0.0, dot(N, H1)), 0.11) * schlickFresnel(max(0.0, dot(H1, V)), 0.065) * (0.35 + 0.65 * NdotL1) * 0.68;
+
+  vec3 R = reflect(-V, N);
+  float envGlint = pow(max(0.0, dot(R, normalize(vec3(-0.24, 0.90, -0.36)))), 14.0) * 0.55;
+  vec3 spec = vec3(1.06, 1.03, 0.97) * (spec1 + envGlint * schlickFresnel(NdotV, 0.06));
+
+  gl_FragColor = vec4(diffuse + spec, uOpacity);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

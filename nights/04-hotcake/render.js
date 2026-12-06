@@ -25,6 +25,10 @@ import {
   LAND_PUFF_FRAG,
   CEILING_VERT,
   CEILING_FRAG,
+  STAINLESS_VERT,
+  STAINLESS_FRAG,
+  BATTER_STREAM_VERT,
+  BATTER_STREAM_FRAG,
 } from './shaders.js';
 
 // Weld vertex normals across the phi=0 / phi=2*PI seam of THREE.LatheGeometry
@@ -586,20 +590,23 @@ export class HotcakeRenderer {
   buildBatterBowl() {
     this.bowlGroup = new THREE.Group();
 
-    // Brushed stainless steel material (calibrated for scene lighting without envMap)
-    const steelMat = new THREE.MeshStandardMaterial({
-      color: 0xc8cdd4,
-      emissive: 0x1a1d22,
-      emissiveIntensity: 0.45,
-      roughness: 0.28,
-      metalness: 0.62,
+    // Shared photorealistic kitchen stainless-steel shader (bright metallic reflections, NEVER dark blue!)
+    this.stainlessMat = new THREE.ShaderMaterial({
+      vertexShader: STAINLESS_VERT,
+      fragmentShader: STAINLESS_FRAG,
+      side: THREE.DoubleSide,
     });
-    const innerSteelMat = new THREE.MeshStandardMaterial({
-      color: 0xaab0b8,
-      emissive: 0x121418,
-      emissiveIntensity: 0.35,
-      roughness: 0.34,
-      metalness: 0.55,
+
+    // Shared glossy warm cream batter shader matching hotcake batter (#efd9a0)
+    this.batterFillMat = new THREE.ShaderMaterial({
+      vertexShader: BATTER_STREAM_VERT,
+      fragmentShader: BATTER_STREAM_FRAG,
+      uniforms: {
+        uTime: { value: 0 },
+        uIsStream: { value: 0.0 },
+        uOpacity: { value: 1.0 },
+      },
+      side: THREE.DoubleSide,
     });
 
     // Bowl profile ordered bottom-center -> outer wall -> rolled lip -> inner wall -> inner floor (outward normals!)
@@ -619,7 +626,7 @@ export class HotcakeRenderer {
     ];
     const bowlGeo = new THREE.LatheGeometry(bowlPts, 48);
     weldLatheSeamNormals(bowlGeo, bowlPts.length, 48);
-    const bowlMesh = new THREE.Mesh(bowlGeo, steelMat);
+    const bowlMesh = new THREE.Mesh(bowlGeo, this.stainlessMat);
     this.bowlGroup.add(bowlMesh);
 
     // Subtle soft dark contact shadow disc under the bowl on the stovetop
@@ -638,59 +645,147 @@ export class HotcakeRenderer {
     // Glossy cream hotcake batter surface inside the bowl (#efd9a0)
     const batterGeo = new THREE.CircleGeometry(0.422, 40);
     batterGeo.rotateX(-Math.PI / 2);
-    const batterMat = new THREE.MeshPhysicalMaterial({
-      color: 0xefd9a0,
-      emissive: 0x3a2c12,
-      emissiveIntensity: 0.22,
-      roughness: 0.14,
-      metalness: 0.0,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.12,
-    });
-    const batterSurface = new THREE.Mesh(batterGeo, batterMat);
+    const batterSurface = new THREE.Mesh(batterGeo, this.batterFillMat);
     batterSurface.position.y = 0.225;
     this.bowlGroup.add(batterSurface);
 
-    // Helper to build a lightweight stainless ladle
-    const makeLadle = (withBatter = false) => {
+    // Helper to build a realistic stainless ladle (rounded bowl with rolled lip, cream batter inside, long flat stainless handle)
+    const makeLadle = (longHandle = false) => {
       const g = new THREE.Group();
-      // Ladle cup hemisphere
-      const cupGeo = new THREE.SphereGeometry(0.145, 22, 14, 0, Math.PI * 2, Math.PI * 0.46, Math.PI * 0.54);
-      const cup = new THREE.Mesh(cupGeo, innerSteelMat);
-      cup.material = steelMat.clone();
-      cup.material.side = THREE.DoubleSide;
+      const cupR = longHandle ? 0.215 : 0.145;
+      const cupD = longHandle ? 0.115 : 0.080;
+
+      // Lathe cup profile: bottom -> outer rounded wall -> rolled stainless rim -> inner wall -> inner bottom
+      const cupPts = [];
+      const arcSteps = 10;
+      for (let i = 0; i <= arcSteps; i++) {
+        const th = (i / arcSteps) * (Math.PI * 0.5);
+        cupPts.push(new THREE.Vector2(Math.sin(th) * cupR, -Math.cos(th) * cupD));
+      }
+      // Rolled lip
+      cupPts.push(new THREE.Vector2(cupR + 0.011, 0.004));
+      cupPts.push(new THREE.Vector2(cupR + 0.006, 0.011));
+      cupPts.push(new THREE.Vector2(cupR - 0.008, 0.006));
+      for (let i = arcSteps; i >= 0; i--) {
+        const th = (i / arcSteps) * (Math.PI * 0.5);
+        cupPts.push(new THREE.Vector2(Math.sin(th) * (cupR - 0.012), -Math.cos(th) * (cupD - 0.010)));
+      }
+      const cupGeo = new THREE.LatheGeometry(cupPts, 40);
+      weldLatheSeamNormals(cupGeo, cupPts.length, 40);
+      const cup = new THREE.Mesh(cupGeo, this.stainlessMat);
       g.add(cup);
 
-      if (withBatter) {
-        const fillGeo = new THREE.CircleGeometry(0.126, 22);
+      // Glossy cream batter filling the ladle bowl (recessed slightly so inner concave stainless wall clearly shows at back!)
+      if (longHandle) {
+        const fillGeo = new THREE.CircleGeometry(cupR * 0.83, 36);
         fillGeo.rotateX(-Math.PI / 2);
-        const fill = new THREE.Mesh(fillGeo, batterMat);
-        fill.position.y = -0.024;
+        const fill = new THREE.Mesh(fillGeo, this.batterFillMat);
+        // Tilted level with gravity inside forward-tilted ladle (tiltX = 0.50), pooled right up to the front +Z pouring lip!
+        fill.position.set(0, -0.042, 0.036);
+        fill.rotation.x = -0.44;
+        g.add(fill);
+      } else {
+        const fillGeo = new THREE.CircleGeometry(cupR - 0.014, 28);
+        fillGeo.rotateX(-Math.PI / 2);
+        const fill = new THREE.Mesh(fillGeo, this.batterFillMat);
+        fill.position.set(0, -0.022, 0);
         g.add(fill);
       }
 
-      // Curved stainless handle extending upward/outward from cup rim
-      const neckGeo = new THREE.CylinderGeometry(0.015, 0.018, 0.62, 10);
-      const neck = new THREE.Mesh(neckGeo, steelMat);
-      neck.position.set(0.24, 0.23, 0);
-      neck.rotation.z = -0.78;
-      g.add(neck);
+      if (longHandle) {
+        // Cream batter meniscus overflowing smoothly over the front +Z lip of the ladle
+        const lipBeadGeo = new THREE.SphereGeometry(0.034, 16, 12);
+        lipBeadGeo.scale(1.22, 0.52, 1.35);
+        const lipBead = new THREE.Mesh(lipBeadGeo, this.batterFillMat);
+        lipBead.position.set(0, -0.004, cupR - 0.010);
+        g.add(lipBead);
 
-      // Rounded hanging hook end on handle
-      const tipGeo = new THREE.SphereGeometry(0.021, 10, 8);
-      const tip = new THREE.Mesh(tipGeo, steelMat);
-      tip.position.set(0.46, 0.44, 0);
-      g.add(tip);
+        // Long curved brushed-stainless handle extending smoothly off the upper-right edge (clear of top-right clock!)
+        const handleGroup = new THREE.Group();
+        handleGroup.rotation.y = -0.58;
+
+        // Curved neck joining the back rim cleanly
+        const neckCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, -0.012, -(cupR - 0.004)),
+          new THREE.Vector3(0, 0.045, -(cupR + 0.06)),
+          new THREE.Vector3(0, 0.10, -(cupR + 0.19)),
+          new THREE.Vector3(0, 0.44, -(cupR + 3.05)),
+        ]);
+        const segs = 36;
+        const radSegs = 16;
+        const frames = neckCurve.computeFrenetFrames(segs, false);
+        const positions = [];
+        const normals = [];
+        const indices = [];
+        const pt = new THREE.Vector3();
+        const pos = new THREE.Vector3();
+        const nrm = new THREE.Vector3();
+        const upRef = new THREE.Vector3(0, 1, 0);
+        const sideV = new THREE.Vector3();
+        const upV = new THREE.Vector3();
+
+        for (let i = 0; i <= segs; i++) {
+          const t = i / segs;
+          neckCurve.getPointAt(t, pt);
+          const tan = frames.tangents[i];
+          sideV.crossVectors(tan, upRef).normalize();
+          upV.crossVectors(sideV, tan).normalize();
+
+          // Narrow neck near bowl (0.020) widening smoothly to a curved stainless handle strip (0.044)
+          // Slightly arched top cross-section catches an unmistakable stainless specular highlight along its spine!
+          const halfW = 0.020 + 0.025 * Math.pow(t, 0.55);
+          const halfT = 0.012 + 0.003 * (1 - t);
+
+          for (let j = 0; j <= radSegs; j++) {
+            const ang = (j / radSegs) * Math.PI * 2;
+            const c = Math.cos(ang);
+            const s = Math.sin(ang);
+            pos.copy(pt).addScaledVector(sideV, c * halfW).addScaledVector(upV, s * halfT);
+            positions.push(pos.x, pos.y, pos.z);
+            nrm.set(0, 0, 0).addScaledVector(sideV, c / halfW).addScaledVector(upV, s / halfT).normalize();
+            normals.push(nrm.x, nrm.y, nrm.z);
+          }
+        }
+        const stride = radSegs + 1;
+        for (let i = 0; i < segs; i++) {
+          for (let j = 0; j < radSegs; j++) {
+            const a = i * stride + j;
+            const b = (i + 1) * stride + j;
+            const c = (i + 1) * stride + (j + 1);
+            const d = i * stride + (j + 1);
+            indices.push(a, b, d, b, c, d);
+          }
+        }
+        const handleGeo = new THREE.BufferGeometry();
+        handleGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        handleGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+        handleGeo.setIndex(indices);
+        const handleMesh = new THREE.Mesh(handleGeo, this.stainlessMat);
+        handleGroup.add(handleMesh);
+        g.add(handleGroup);
+      } else {
+        // Resting ladle inside mixing bowl
+        const neckGeo = new THREE.CylinderGeometry(0.015, 0.018, 0.62, 12);
+        const neck = new THREE.Mesh(neckGeo, this.stainlessMat);
+        neck.position.set(0.24, 0.23, 0);
+        neck.rotation.z = -0.78;
+        g.add(neck);
+
+        const tipGeo = new THREE.SphereGeometry(0.021, 10, 8);
+        const tip = new THREE.Mesh(tipGeo, this.stainlessMat);
+        tip.position.set(0.46, 0.44, 0);
+        g.add(tip);
+      }
       return g;
     };
 
     // Ladle resting gracefully against bowl rim (hidden while pouring batter!)
-    this.bowlLadleGroup = makeLadle(true);
+    this.bowlLadleGroup = makeLadle(false);
     this.bowlLadleGroup.position.set(-0.07, 0.262, 0.02);
     this.bowlLadleGroup.rotation.set(0.24, 0.58, 0.24);
     this.bowlGroup.add(this.bowlLadleGroup);
 
-    // Ladle tilted over the frying pan while pouring batter!
+    // Tilted stainless pouring ladle floating just above pour spot with long handle extending off-screen
     this.pourLadleGroup = makeLadle(true);
     this.pourLadleGroup.visible = false;
     this.panGroup.add(this.pourLadleGroup);
@@ -817,26 +912,89 @@ export class HotcakeRenderer {
   }
 
   buildPourStream() {
-    // Smooth tapered glossy cream batter ribbon descending from ladle above
-    const geo = new THREE.CylinderGeometry(0.044, 0.022, 1.75, 20, 10, false);
-    geo.translate(0, 0.875, 0);
-    this.pourMat = new THREE.MeshPhysicalMaterial({
-      color: 0xefdba6,
-      roughness: 0.18,
-      metalness: 0.0,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.14,
+    // Graceful curved tapered cream batter stream pouring from the tilted ladle's front lip down to the pour spot!
+    // Origin (0,0,0) = impact point on batter surface; top = ladle pouring lip at (0, +0.34, -0.14)
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.0, 0.345, -0.145),
+      new THREE.Vector3(0.0, 0.285, -0.082),
+      new THREE.Vector3(0.0, 0.165, -0.025),
+      new THREE.Vector3(0.0, 0.0, 0.0),
+    ]);
+    const segs = 28;
+    const radSegs = 16;
+    const frames = curve.computeFrenetFrames(segs, false);
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const indices = [];
+    const pt = new THREE.Vector3();
+    const pos = new THREE.Vector3();
+    const nrm = new THREE.Vector3();
+
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs; // 0 = ladle lip, 1 = pan/batter impact
+      curve.getPointAt(t, pt);
+      const N = frames.normals[i];
+      const B = frames.binormals[i];
+      // Viscous gravity-tapered cream stream: wider ribbon at lip (0.028) -> slender middle (0.015) -> soft foot (0.026)
+      let rad;
+      if (t < 0.20) {
+        const k = t / 0.20;
+        rad = 0.029 - 0.011 * (k * k * (3 - 2 * k));
+      } else if (t < 0.86) {
+        const k = (t - 0.20) / 0.66;
+        rad = 0.018 - 0.003 * k;
+      } else {
+        const k = (t - 0.86) / 0.14;
+        rad = 0.015 + 0.013 * (k * k);
+      }
+
+      for (let j = 0; j <= radSegs; j++) {
+        const u = j / radSegs;
+        const ang = u * Math.PI * 2;
+        const c = Math.cos(ang);
+        const s = Math.sin(ang);
+        pos.copy(pt).addScaledVector(N, c * rad).addScaledVector(B, s * rad);
+        positions.push(pos.x, pos.y, pos.z);
+        nrm.set(0, 0, 0).addScaledVector(N, c).addScaledVector(B, s).normalize();
+        normals.push(nrm.x, nrm.y, nrm.z);
+        uvs.push(u, t);
+      }
+    }
+    const stride = radSegs + 1;
+    for (let i = 0; i < segs; i++) {
+      for (let j = 0; j < radSegs; j++) {
+        const a = i * stride + j;
+        const b = (i + 1) * stride + j;
+        const c = (i + 1) * stride + (j + 1);
+        const d = i * stride + (j + 1);
+        indices.push(a, b, d, b, c, d);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+
+    this.pourMat = new THREE.ShaderMaterial({
+      vertexShader: BATTER_STREAM_VERT,
+      fragmentShader: BATTER_STREAM_FRAG,
+      uniforms: {
+        uTime: { value: 0 },
+        uIsStream: { value: 1.0 },
+        uOpacity: { value: 0.98 },
+      },
       transparent: true,
-      opacity: 0.96,
     });
     this.pourMesh = new THREE.Mesh(geo, this.pourMat);
     this.pourMesh.visible = false;
     this.panGroup.add(this.pourMesh);
 
-    // Small pooled glossy impact bead at base of stream
-    const beadGeo = new THREE.SphereGeometry(0.048, 16, 12);
-    beadGeo.scale(1.2, 0.45, 1.2);
-    this.pourBead = new THREE.Mesh(beadGeo, this.pourMat);
+    // Small smooth glossy cream mound where the falling stream folds into the batter
+    const beadGeo = new THREE.SphereGeometry(0.036, 18, 12);
+    beadGeo.scale(1.15, 0.36, 1.15);
+    this.pourBead = new THREE.Mesh(beadGeo, this.batterFillMat);
     this.pourBead.visible = false;
     this.panGroup.add(this.pourBead);
   }
@@ -962,6 +1120,8 @@ export class HotcakeRenderer {
       uSyrupCenter: { value: new THREE.Vector2(0, 0) },
       uSyrupR: { value: 0 },
       uBubbleTexel: { value: 1 / BUBBLE_GRID },
+      uPourLocal: { value: new THREE.Vector2(0, 0) },
+      uPourStrength: { value: 0 },
     });
 
     const topMat = new THREE.ShaderMaterial({
@@ -1397,6 +1557,8 @@ export class HotcakeRenderer {
       uSyrupCenter: { value: new THREE.Vector2(0, 0) },
       uSyrupR: { value: 0 },
       uBubbleTexel: { value: 1 / bN },
+      uPourLocal: { value: new THREE.Vector2(0, 0) },
+      uPourStrength: { value: 0 },
     });
 
     const topMat = new THREE.ShaderMaterial({
@@ -1454,7 +1616,8 @@ export class HotcakeRenderer {
       if (u < 0.01 || u > 0.99 || v < 0.01 || v > 0.99) continue;
       const gi = Math.min(GRID - 1, Math.max(0, Math.round(u * (GRID - 1))));
       const gj = Math.min(GRID - 1, Math.max(0, Math.round(v * (GRID - 1))));
-      const h = (data[(gj * GRID + gi) * 4] / 255) * 1.45;
+      const hr = data[(gj * GRID + gi) * 4] / 255;
+      const h = hr * hr * 1.45;
       if (h >= hThreshold) {
         edgeR = r;
         break;
@@ -1477,7 +1640,8 @@ export class HotcakeRenderer {
     if (u < 0 || u > 1 || v < 0 || v > 1) return 0;
     const gi = Math.min(GRID - 1, Math.max(0, Math.round(u * (GRID - 1))));
     const gj = Math.min(GRID - 1, Math.max(0, Math.round(v * (GRID - 1))));
-    return (cake.texMainData[(gj * GRID + gi) * 4] / 255) * 1.45;
+    const hr = cake.texMainData[(gj * GRID + gi) * 4] / 255;
+    return hr * hr * 1.45;
   }
 
   _updateSyrupDrips(plateSim, top, topY) {
@@ -1908,6 +2072,20 @@ export class HotcakeRenderer {
       view.topMat.uniforms.uIsAirborne.value = isAir;
       view.botMat.uniforms.uIsAirborne.value = isAir;
 
+      // Update active pour impact ripples directly on the pancake surface
+      const pvCur = this.pourVisual;
+      if (pvCur.strength > 0.02 && !p.flip.active) {
+        const lx = pvCur.smoothX - p.cx;
+        const lz = p.flipped ? -(pvCur.smoothZ - p.cz) : (pvCur.smoothZ - p.cz);
+        view.topMat.uniforms.uPourLocal.value.set(lx, lz);
+        view.botMat.uniforms.uPourLocal.value.set(lx, lz);
+        view.topMat.uniforms.uPourStrength.value = pvCur.strength;
+        view.botMat.uniforms.uPourStrength.value = pvCur.strength;
+      } else {
+        view.topMat.uniforms.uPourStrength.value = 0;
+        view.botMat.uniforms.uPourStrength.value = 0;
+      }
+
       // Rest height so bottom shell sits gently on pan surface (y = -0.012)
       const restY = (0.026 + 0.050 * Math.min(1.15, Math.max(0.25, p.maxH))) * p.puffScale;
 
@@ -1971,29 +2149,58 @@ export class HotcakeRenderer {
     this.panMat.uniforms.uHeatLevel.value = panSim.heatLevel;
     this.panMat.uniforms.uTime.value = t;
 
-    // 4. Pour stream ribbon + ladle transfer animation (ladle lifts out of bowl to pour above stream!)
+    // 4. Pour stream ribbon + stainless ladle hovering just screen-upward of pour spot!
     const pv = this.pourVisual;
     pv.strength += ((pv.active ? 1 : 0) - pv.strength) * Math.min(1, dt * 16);
+    if (this.pourMat && this.pourMat.uniforms) {
+      this.pourMat.uniforms.uTime.value = t;
+    }
+    if (this.batterFillMat && this.batterFillMat.uniforms) {
+      this.batterFillMat.uniforms.uTime.value = t;
+    }
+
     if (pv.strength > 0.02) {
-      pv.smoothX += (pv.wx - pv.smoothX) * Math.min(1, dt * 14);
-      pv.smoothZ += (pv.wz - pv.smoothZ) * Math.min(1, dt * 14);
+      // Snap on initial pour start so ladle doesn't fly across from (0,0)
+      if (pv.strength < 0.15) {
+        pv.smoothX = pv.wx;
+        pv.smoothZ = pv.wz;
+      } else {
+        pv.smoothX += (pv.wx - pv.smoothX) * Math.min(1, dt * 14);
+        pv.smoothZ += (pv.wz - pv.smoothZ) * Math.min(1, dt * 14);
+      }
+
+      // Compute current batter surface height at pour point so stream lands seamlessly on the puddle
+      let impactY = 0.032;
+      const targetCake = panSim.findPancakeAt(pv.smoothX, pv.smoothZ, 0.08);
+      if (targetCake) {
+        const restY = (0.026 + 0.050 * Math.min(1.15, Math.max(0.25, targetCake.maxH))) * targetCake.puffScale;
+        impactY = restY + profileHalfThickJS(Math.min(1.2, targetCake.maxH), targetCake.puffScale) * 0.82;
+      }
+
+      const thick = 0.45 + 0.55 * pv.strength;
       this.pourMesh.visible = true;
       this.pourBead.visible = true;
-      this.pourMesh.position.set(pv.smoothX, 0.04, pv.smoothZ);
-      const thick = 0.35 + 0.65 * pv.strength;
-      this.pourMesh.scale.set(thick, 0.56, thick);
+      this.pourMesh.position.set(pv.smoothX, impactY, pv.smoothZ);
+      this.pourMesh.scale.set(thick, 1.0, thick);
       // Slight gentle lag tilt as finger moves
-      this.pourMesh.rotation.z = (pv.wx - pv.smoothX) * 0.8;
-      this.pourMesh.rotation.x = -(pv.wz - pv.smoothZ) * 0.8;
-      this.pourBead.position.set(pv.smoothX, 0.05, pv.smoothZ);
-      this.pourBead.scale.set(1.2 * thick, 0.45 * thick, 1.2 * thick);
+      this.pourMesh.rotation.z = (pv.wx - pv.smoothX) * 0.55;
+      this.pourMesh.rotation.x = -(pv.wz - pv.smoothZ) * 0.55;
+      this.pourBead.position.set(pv.smoothX, impactY + 0.004, pv.smoothZ);
+      this.pourBead.scale.set(1.15 * thick, 0.42 * thick, 1.15 * thick);
 
       if (this.bowlLadleGroup) this.bowlLadleGroup.visible = false;
       if (this.pourLadleGroup) {
         this.pourLadleGroup.visible = true;
-        // Position tilted ladle cup right above top of batter ribbon
-        this.pourLadleGroup.position.set(pv.smoothX + 0.09, 0.96, pv.smoothZ - 0.04);
-        this.pourLadleGroup.rotation.set(0.18, -0.35, 0.62);
+        // Hover tilted stainless ladle slightly screen-upward (-Z) so its round bowl + cream batter + front lip + stream are all clearly visible from top-down view!
+        // Front lip of bowl (local z = +0.215) meets top of curved stream at (smoothX, impactY + 0.345, smoothZ - 0.145)
+        const tiltX = 0.50;
+        const lipY = impactY + 0.345;
+        const lipZ = pv.smoothZ - 0.145;
+        const cupR = 0.212;
+        const bowlY = lipY + cupR * Math.sin(tiltX);
+        const bowlZ = lipZ - cupR * Math.cos(tiltX);
+        this.pourLadleGroup.position.set(pv.smoothX, bowlY, bowlZ);
+        this.pourLadleGroup.rotation.set(tiltX, 0.0, 0.0);
       }
     } else {
       this.pourMesh.visible = false;
