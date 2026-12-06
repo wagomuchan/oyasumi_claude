@@ -13,6 +13,9 @@ export class HotcakeSound {
     this.flameGain = null;
     this.pourGain = null;
     this.pourFilter = null;
+    this.syrupGain = null;
+    this.syrupFilter = null;
+    this.syrupGlugTimer = 0;
 
     this.pinkBuf = null;
     this.whiteBuf = null;
@@ -137,9 +140,27 @@ export class HotcakeSound {
     this.pourFilter.connect(this.pourGain);
     this.pourGain.connect(this.masterGain);
     pourSrc.start();
+
+    // 4. Maple syrup viscous trickle ("とろとろ")
+    const syrupSrc = ctx.createBufferSource();
+    syrupSrc.buffer = this.pinkBuf;
+    syrupSrc.loop = true;
+
+    this.syrupFilter = ctx.createBiquadFilter();
+    this.syrupFilter.type = 'bandpass';
+    this.syrupFilter.frequency.value = 320;
+    this.syrupFilter.Q.value = 2.8;
+
+    this.syrupGain = ctx.createGain();
+    this.syrupGain.gain.value = 0;
+
+    syrupSrc.connect(this.syrupFilter);
+    this.syrupFilter.connect(this.syrupGain);
+    this.syrupGain.connect(this.masterGain);
+    syrupSrc.start();
   }
 
-  update(dt, { sizzleLevel, heatLevel, isPouring, panTemp }) {
+  update(dt, { sizzleLevel, heatLevel, isPouring, panTemp, isPouringSyrup = false, inPlateMode = false }) {
     if (!this.initialized || !this.ctx || !this.enabled) return;
     const now = this.ctx.currentTime;
 
@@ -148,13 +169,16 @@ export class HotcakeSound {
       this.sizzleBurst = Math.max(0, this.sizzleBurst - dt * 1.4);
     }
 
+    // Mute/dampen stove & pan loops gently while admiring the plate
+    const panAudible = inPlateMode ? 0.16 : 1.0;
+
     const totalSizzle = Math.min(1, sizzleLevel + this.sizzleBurst * 0.55);
-    const targetSizzleGain = totalSizzle * 0.24;
+    const targetSizzleGain = totalSizzle * 0.24 * panAudible;
     this.sizzleGain.gain.setTargetAtTime(targetSizzleGain, now, 0.08);
     this.sizzleFilter.frequency.setTargetAtTime(2900 + totalSizzle * 2200, now, 0.12);
 
     // Random fine crackle pops ("パチパチ") proportional to active sizzle
-    if (totalSizzle > 0.08) {
+    if (!inPlateMode && totalSizzle > 0.08) {
       this.crackleTimer -= dt;
       if (this.crackleTimer <= 0) {
         this.playMicroCrackle(totalSizzle);
@@ -163,17 +187,30 @@ export class HotcakeSound {
     }
 
     // Subtle gas burner flame hum
-    const flameAmp = heatLevel === 0 ? 0 : heatLevel === 1 ? 0.024 : heatLevel === 2 ? 0.048 : 0.095;
+    const flameAmp = (heatLevel === 0 ? 0 : heatLevel === 1 ? 0.024 : heatLevel === 2 ? 0.048 : 0.095) * panAudible;
     this.flameGain.gain.setTargetAtTime(flameAmp, now, 0.1);
 
     // Viscous batter pour sound
-    const pourAmp = isPouring ? 0.16 : 0;
+    const pourAmp = !inPlateMode && isPouring ? 0.16 : 0;
     this.pourGain.gain.setTargetAtTime(pourAmp, now, 0.06);
-    if (isPouring) {
+    if (!inPlateMode && isPouring) {
       const wobble = 350 + Math.sin(now * 9.2) * 75 + Math.sin(now * 4.7) * 40;
       this.pourFilter.frequency.setTargetAtTime(wobble, now, 0.04);
       if (panTemp > 110) {
         this.sizzleBurst = Math.max(this.sizzleBurst, Math.min(0.65, (panTemp - 105) / 115));
+      }
+    }
+
+    // Maple syrup viscous "とろとろ" stream
+    const syrupAmp = inPlateMode && isPouringSyrup ? 0.19 : 0;
+    this.syrupGain.gain.setTargetAtTime(syrupAmp, now, 0.07);
+    if (inPlateMode && isPouringSyrup) {
+      const sway = 290 + Math.sin(now * 6.8) * 65 + Math.sin(now * 3.1) * 35;
+      this.syrupFilter.frequency.setTargetAtTime(sway, now, 0.05);
+      this.syrupGlugTimer -= dt;
+      if (this.syrupGlugTimer <= 0) {
+        this._playSyrupDroplet();
+        this.syrupGlugTimer = 0.14 + Math.random() * 0.14;
       }
     }
   }
@@ -467,5 +504,101 @@ export class HotcakeSound {
     bp.connect(g);
     g.connect(this.masterGain);
     src.start(now, Math.random() * 2, 1.7);
+  }
+
+  // Pancake landing gently onto ceramic plate ("とん")
+  playPlateLand() {
+    this.unlock();
+    if (!this.initialized || !this.enabled) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    // Warm pillowy low thud ("と-")
+    const thud = ctx.createOscillator();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(145, now);
+    thud.frequency.exponentialRampToValueAtTime(64, now + 0.11);
+
+    const tg = ctx.createGain();
+    tg.gain.setValueAtTime(0.26, now);
+    tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+    thud.connect(tg);
+    tg.connect(this.masterGain);
+    thud.start(now);
+    thud.stop(now + 0.15);
+
+    // Subtle glazed-porcelain plate resonance ("ん")
+    const clink = ctx.createOscillator();
+    clink.type = 'triangle';
+    clink.frequency.setValueAtTime(590, now);
+    clink.frequency.exponentialRampToValueAtTime(545, now + 0.14);
+
+    const cg = ctx.createGain();
+    cg.gain.setValueAtTime(0.001, now);
+    cg.gain.linearRampToValueAtTime(0.065, now + 0.008);
+    cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    clink.connect(cg);
+    cg.connect(this.masterGain);
+    clink.start(now);
+    clink.stop(now + 0.18);
+  }
+
+  // Soft butter pat landing on hotcake ("ぽと")
+  playButterDrop() {
+    this.unlock();
+    if (!this.initialized || !this.enabled) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(245, now);
+    osc.frequency.exponentialRampToValueAtTime(118, now + 0.075);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.22, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.11);
+
+    // Tiny soft cushion puff
+    const src = ctx.createBufferSource();
+    src.buffer = this.pinkBuf;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 480;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.09, now);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+    src.connect(lp);
+    lp.connect(ng);
+    ng.connect(this.masterGain);
+    src.start(now, Math.random() * 2, 0.08);
+  }
+
+  _playSyrupDroplet() {
+    if (!this.initialized || !this.enabled) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    const f0 = 220 + Math.random() * 140;
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(f0 * 1.38, now + 0.045);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.032, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.065);
   }
 }

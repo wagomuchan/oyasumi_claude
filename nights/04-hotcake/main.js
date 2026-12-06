@@ -1,14 +1,15 @@
-import { PanSim, PAN_INNER_RADIUS } from './sim.js';
+import { PanSim, PlateSim, PAN_INNER_RADIUS, gradePancake, isMidnightHour } from './sim.js';
 import { HotcakeRenderer } from './render.js';
 import { HotcakeSound } from './sound.js';
-import { HotcakeUI, loadProgress } from './ui.js';
+import { HotcakeUI, loadProgress, saveProgress } from './ui.js';
 
 const canvas = document.getElementById('stage');
 const panSim = new PanSim();
+const plateSim = new PlateSim();
 const renderer = new HotcakeRenderer(canvas);
 const sound = new HotcakeSound();
 
-// Parse URL query parameters (?demo=pour|bubbles|flip|burnt, ?speed=4)
+// Parse URL query parameters (?demo=pour|bubbles|flip|burnt|card|plate|tower|tower50, ?speed=4)
 const params = new URLSearchParams(window.location.search);
 const demoMode = params.get('demo');
 const speedParam = parseFloat(params.get('speed'));
@@ -16,9 +17,73 @@ if (Number.isFinite(speedParam) && speedParam > 0) {
   panSim.speedMultiplier = Math.min(20, speedParam);
 }
 
-// Progress hook (extended in Phase 2)
+// Persistent progress (localStorage: oyasumi_hotcake_v1)
 const progress = loadProgress();
 let flippedOnce = progress.totalBaked > 0;
+let sessionFlips = 0; // Tracks 1st-pancake "1枚目は練習" when totalBaked === 0
+let appMode = 'pan';  // 'pan' | 'plate'
+let activePlateButtonTarget = null;
+let pendingCardTimers = [];
+
+function clearPendingCards() {
+  for (const id of pendingCardTimers) clearTimeout(id);
+  pendingCardTimers = [];
+}
+
+function enterPlateMode(snapCamera = true) {
+  appMode = 'plate';
+  clearPendingCards();
+  renderer.setPourState(false);
+  renderer.setMode('plate', snapCamera);
+  ui.setMode('plate');
+
+  const displayTotal = (demoMode === 'plate')
+    ? Math.max(progress.totalBaked, 12)
+    : (demoMode === 'tower')
+      ? Math.max(progress.totalBaked, 20)
+      : (demoMode === 'tower50')
+        ? Math.max(progress.totalBaked, 50)
+        : Math.max(progress.totalBaked, plateSim.stack.length);
+  ui.setPlateMeta(displayTotal, plateSim.stack.length);
+}
+
+function enterPanMode() {
+  appMode = 'pan';
+  plateSim.setSyrupPouring(false);
+  renderer.setMode('pan', false);
+  ui.setMode('pan');
+}
+
+function platePancake(pancake) {
+  if (!pancake || !pancake.canPlate()) return;
+  sound.unlock();
+
+  // Evaluate final grade for personal best tracking
+  const stats = pancake.evaluateBrowning();
+  const grade = gradePancake(stats, {
+    isFirstPancake: progress.totalBaked === 0,
+    isMidnight: isMidnightHour(),
+  });
+
+  pancake.drag.active = false;
+  pancake.drag.dx = 0;
+  pancake.drag.dz = 0;
+  pancake.drag.lift = 0;
+
+  panSim.removePancake(pancake);
+  plateSim.addCookedPancake(pancake);
+
+  // Persist total baked count & best browning score to localStorage
+  progress.totalBaked += 1;
+  if (grade.score >= progress.bestScore) {
+    progress.bestScore = grade.score;
+    progress.bestGradeId = grade.id;
+    progress.bestGradeName = grade.name;
+  }
+  saveProgress(progress);
+
+  enterPlateMode(true);
+}
 
 const ui = new HotcakeUI({
   onHeatChange(nextLevel) {
@@ -36,25 +101,58 @@ const ui = new HotcakeUI({
     sound.unlock();
     sound.setEnabled(enabled);
   },
+  onPlateButton() {
+    if (activePlateButtonTarget && activePlateButtonTarget.canPlate()) {
+      platePancake(activePlateButtonTarget);
+    }
+  },
+  onDropButter() {
+    sound.unlock();
+    plateSim.dropButter();
+  },
+  onSyrupPourChange(pouring) {
+    if (pouring) sound.unlock();
+    plateSim.setSyrupPouring(pouring);
+  },
+  onBakeMore() {
+    sound.unlock();
+    enterPanMode();
+  },
 });
 
 // Initialize default or demo state
-if (demoMode && ['pour', 'bubbles', 'flip', 'burnt'].includes(demoMode)) {
+if (demoMode && ['pour', 'bubbles', 'flip', 'burnt', 'card'].includes(demoMode)) {
   panSim.setupDemo(demoMode);
   ui.setHeatLevel(panSim.heatLevel);
   if (demoMode !== 'bubbles') {
     ui.dismissFlipHint();
   }
+  if (demoMode === 'card' && panSim.pancakes.length > 0) {
+    const p = panSim.pancakes[0];
+    const stats = p.evaluateBrowning();
+    const grade = gradePancake(stats, {
+      isFirstPancake: false,
+      isMidnight: isMidnightHour(),
+    });
+    // Ensure demo=card cleanly showcases the swatch card with gold seal on ideal kitsune-iro
+    ui.showSwatchCard(grade, { persistent: true });
+  }
+} else if (demoMode && ['plate', 'tower', 'tower50'].includes(demoMode)) {
+  panSim.setHeatLevel(2);
+  panSim.temp = 172;
+  ui.setHeatLevel(2);
+  ui.dismissFlipHint();
+  plateSim.setupDemo(demoMode);
+  enterPlateMode(true);
 } else {
-  // Start calmly with stove turned off (or ready for player to ignite!)
-  // Actually let's start at Medium off? Spec says:
-  // "0. 火をつける・温める: 画面下にコンロのつまみ（弱・中・強）"
   panSim.setHeatLevel(0);
   ui.setHeatLevel(0);
 }
 
 // ============================================================
-// Pointer Interaction: Pour batter, Double-tap water test, Swipe-up flip
+// Pointer Interaction
+// - Pan mode: Pour batter, Double-tap water test, Swipe-up flip, Long-press drag to plate
+// - Plate mode: Subtle horizontal orbit to admire stacked hotcakes
 // ============================================================
 const gesture = {
   active: false,
@@ -66,11 +164,12 @@ const gesture = {
   startTime: 0,
   panHit: null,
   startPancake: null,
-  mode: 'pending', // 'pending' | 'pour' | 'flipped'
+  dragOffsetX: 0,
+  dragOffsetZ: 0,
+  mode: 'pending', // 'pending' | 'pour' | 'flipped' | 'drag-plate' | 'plate-orbit'
   lastTapTime: 0,
   lastTapX: 0,
   lastTapY: 0,
-  // Track recent vertical velocity for snappy swipe-up flip
   velSamples: [],
 };
 
@@ -94,6 +193,16 @@ function computeSwipeVelocity() {
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
   sound.unlock();
+
+  if (appMode === 'plate') {
+    canvas.setPointerCapture(e.pointerId);
+    gesture.active = true;
+    gesture.pointerId = e.pointerId;
+    gesture.mode = 'plate-orbit';
+    gesture.lastX = e.clientX;
+    gesture.lastY = e.clientY;
+    return;
+  }
 
   const hit = renderer.screenToPan(e.clientX, e.clientY);
   if (!hit || hit.r > PAN_INNER_RADIUS + 0.08) return;
@@ -128,6 +237,15 @@ canvas.addEventListener('pointerdown', (e) => {
 
 canvas.addEventListener('pointermove', (e) => {
   if (!gesture.active || e.pointerId !== gesture.pointerId) return;
+
+  if (gesture.mode === 'plate-orbit') {
+    const dx = e.clientX - gesture.lastX;
+    gesture.lastX = e.clientX;
+    gesture.lastY = e.clientY;
+    renderer.adjustPlateYaw(-dx * 0.006);
+    return;
+  }
+
   const now = performance.now();
   gesture.lastX = e.clientX;
   gesture.lastY = e.clientY;
@@ -136,9 +254,21 @@ canvas.addEventListener('pointermove', (e) => {
   const hit = renderer.screenToPan(e.clientX, e.clientY);
   if (hit) gesture.panHit = hit;
 
+  // Handle active drag-to-plate
+  if (gesture.mode === 'drag-plate' && gesture.startPancake) {
+    if (hit) {
+      const targetDx = (hit.wx - gesture.dragOffsetX) - gesture.startPancake.cx;
+      const targetDz = (hit.wz - gesture.dragOffsetZ) - gesture.startPancake.cz;
+      gesture.startPancake.drag.dx = Math.max(-1.6, Math.min(1.6, targetDx));
+      gesture.startPancake.drag.dz = Math.max(-1.6, Math.min(1.6, targetDz));
+    }
+    const overDrop = ui.isPointInDropZone(e.clientX, e.clientY);
+    ui.setPlateDropZone(true, overDrop);
+    return;
+  }
+
   // Check for upward flick to flip a pancake!
-  // Also catch a pancake encountered along the upward swipe (like sliding a spatula under from the front edge!)
-  if (gesture.mode !== 'flipped') {
+  if (gesture.mode !== 'flipped' && gesture.mode !== 'pour') {
     const dy = e.clientY - gesture.startY;
     const dx = e.clientX - gesture.startX;
     const elapsed = now - gesture.startTime;
@@ -151,12 +281,11 @@ canvas.addEventListener('pointermove', (e) => {
     }
 
     if (flipTarget && !flipTarget.flip.active) {
-      // Upward swipe: moved up >= 28px and predominantly upward
-      if (dy < -28 && Math.abs(dy) > Math.abs(dx) * 0.85 && elapsed < 1200 && vy < -70) {
+      if (dy < -26 && Math.abs(dy) > Math.abs(dx) * 0.85 && elapsed < 1800 && vy < -45) {
         const normSpeed = Math.min(2.4, Math.abs(vy) / 860);
         const len = Math.max(1, Math.hypot(vx, vy));
         const dirX = vx / len;
-        const dirZ = vy / len; // screen up (-Y) maps to pan -Z (away from viewer)
+        const dirZ = vy / len;
 
         if (flipTarget.startFlip(normSpeed, dirX, dirZ)) {
           gesture.mode = 'flipped';
@@ -173,12 +302,35 @@ canvas.addEventListener('pointermove', (e) => {
 
 function endPointer(e) {
   if (!gesture.active || e.pointerId !== gesture.pointerId) return;
+
+  if (gesture.mode === 'plate-orbit') {
+    gesture.active = false;
+    gesture.pointerId = null;
+    gesture.mode = 'pending';
+    return;
+  }
+
   const now = performance.now();
   const heldMs = now - gesture.startTime;
-  const movedDist = Math.hypot(e.clientX - gesture.startX, e.clientY - gesture.startY);
+  const dx = e.clientX - gesture.startX;
+  const dy = e.clientY - gesture.startY;
+  const movedDist = Math.hypot(dx, dy);
 
-  // Quick tap -> save for potential double-tap water test
-  if (gesture.mode === 'pending' && heldMs < 240 && movedDist < 22) {
+  if (gesture.mode === 'drag-plate' && gesture.startPancake) {
+    const p = gesture.startPancake;
+    const overDrop = ui.isPointInDropZone(e.clientX, e.clientY);
+    const draggedRightOrUpRight = (window.innerWidth >= 720)
+      ? (dx > 120)
+      : (dx > 70 && dy < -70);
+
+    ui.setPlateDropZone(false, false);
+    if (overDrop || draggedRightOrUpRight) {
+      platePancake(p);
+    } else {
+      p.drag.active = false;
+    }
+  } else if (gesture.mode === 'pending' && heldMs < 240 && movedDist < 22) {
+    // Quick tap -> save for potential double-tap water test
     gesture.lastTapTime = now;
     gesture.lastTapX = e.clientX;
     gesture.lastTapY = e.clientY;
@@ -186,6 +338,7 @@ function endPointer(e) {
 
   gesture.active = false;
   gesture.pointerId = null;
+  gesture.startPancake = null;
   gesture.mode = 'pending';
   renderer.setPourState(false);
 }
@@ -208,49 +361,121 @@ function frame(now) {
   const dt = Math.min(1 / 30, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
 
-  // Handle press-and-hold batter pouring
+  // Handle press-and-hold batter pouring OR long-press lift to drag to plate
   let isPouring = false;
-  if (gesture.active && gesture.mode !== 'flipped' && gesture.panHit) {
+  if (appMode === 'pan' && gesture.active && gesture.mode !== 'flipped' && gesture.mode !== 'drag-plate' && gesture.panHit) {
     const heldMs = now - gesture.startTime;
     const dyFromStart = gesture.lastY - gesture.startY;
     const movedDist = Math.hypot(gesture.lastX - gesture.startX, dyFromStart);
-    // Slight disambiguation delay: 115ms on empty pan (allows double-tap water test),
-    // 550ms & holding still when starting directly over an existing cooked pancake (so swipe-up flip NEVER drips batter!)
     const isSwipingUpOnCake = gesture.startPancake && dyFromStart < -10;
-    const pourDelay = gesture.startPancake ? 550 : 115;
-    if (gesture.mode === 'pending' && heldMs >= pourDelay && !isSwipingUpOnCake && (!gesture.startPancake || movedDist < 14)) {
-      gesture.mode = 'pour';
-    }
-    if (gesture.mode === 'pour' && gesture.panHit.r <= PAN_INNER_RADIUS + 0.04) {
-      isPouring = true;
-      panSim.pourBatter(gesture.panHit.wx, gesture.panHit.wz, dt);
-      renderer.setPourState(true, gesture.panHit.wx, gesture.panHit.wz);
+
+    // Long-press on a flipped pancake (~420ms) picks it up so you can drag it to the plate!
+    // Unflipped set pancakes require a deliberate 850ms hold so swipe-up flipping is never hijacked.
+    const canDragToPlate = gesture.startPancake
+      && gesture.startPancake.canPlate()
+      && (gesture.startPancake.flipCount >= 1 || gesture.startPancake.meanSet > 0.55);
+    const dragHoldMs = (gesture.startPancake && gesture.startPancake.flipCount >= 1) ? 420 : 850;
+
+    if (gesture.mode === 'pending' && canDragToPlate && heldMs >= dragHoldMs && !isSwipingUpOnCake && movedDist < 18) {
+      gesture.mode = 'drag-plate';
+      gesture.startPancake.drag.active = true;
+      gesture.dragOffsetX = gesture.panHit.wx - gesture.startPancake.cx;
+      gesture.dragOffsetZ = gesture.panHit.wz - gesture.startPancake.cz;
+      ui.setPlateDropZone(true, false);
+    } else if (!canDragToPlate) {
+      const pourDelay = gesture.startPancake ? 550 : 115;
+      if (gesture.mode === 'pending' && heldMs >= pourDelay && !isSwipingUpOnCake && (!gesture.startPancake || movedDist < 14)) {
+        gesture.mode = 'pour';
+      }
+      if (gesture.mode === 'pour' && gesture.panHit.r <= PAN_INNER_RADIUS + 0.04) {
+        isPouring = true;
+        panSim.pourBatter(gesture.panHit.wx, gesture.panHit.wz, dt);
+        renderer.setPourState(true, gesture.panHit.wx, gesture.panHit.wz);
+      }
     }
   }
   if (!isPouring) {
     renderer.setPourState(false);
   }
 
-  // Step physics & cooking simulation
+  // Always step pan simulation (frying pan temp & cooking continue when checking plate!)
   panSim.step(dt, {
     onBubblePop(radius) {
-      sound.playBubblePop(radius);
+      if (appMode === 'pan') sound.playBubblePop(radius);
     },
-    onLand() {
+    onLand(pancake) {
       sound.playFlipLand();
+
+      // 0.3s after flip lands, slide in the Paint-Swatch Card ("焼き色見本帳")!
+      if (appMode === 'pan' && pancake) {
+        const isFirstEver = progress.totalBaked === 0 && sessionFlips === 0;
+        sessionFlips += 1;
+        const timerId = setTimeout(() => {
+          if (appMode !== 'pan' || !pancake.cookedOnPan) return;
+          const stats = pancake.evaluateBrowning();
+          const grade = gradePancake(stats, {
+            isFirstPancake: isFirstEver,
+            isMidnight: isMidnightHour(),
+          });
+          ui.showSwatchCard(grade, { persistent: false });
+
+          if (grade.score > progress.bestScore) {
+            progress.bestScore = grade.score;
+            progress.bestGradeId = grade.id;
+            progress.bestGradeName = grade.name;
+            saveProgress(progress);
+          }
+        }, 300);
+        pendingCardTimers.push(timerId);
+      }
     },
   });
 
-  // Update first-time subtle flip hint
-  if (!flippedOnce) {
-    let anyReady = false;
-    for (let i = 0; i < panSim.pancakes.length; i++) {
-      if (panSim.pancakes[i].isReadyToFlip()) {
-        anyReady = true;
-        break;
+  // Step plate simulation (butter melt, maple syrup puddle & drips, landing bounce)
+  if (appMode === 'plate') {
+    plateSim.step(dt, {
+      onPlateLand() {
+        sound.playPlateLand();
+      },
+      onButterLand() {
+        sound.playButterDrop();
+      },
+    });
+  }
+
+  // Update pan-mode hints & small "お皿へ" button near cooked pancake
+  if (appMode === 'pan') {
+    if (!flippedOnce) {
+      let anyReady = false;
+      for (let i = 0; i < panSim.pancakes.length; i++) {
+        if (panSim.pancakes[i].isReadyToFlip()) {
+          anyReady = true;
+          break;
+        }
+      }
+      ui.setFlipHintVisible(anyReady);
+    }
+
+    // Show subtle "お皿へ" button near the most-ready pancake (when not dragging/flipping)
+    let readyCake = null;
+    if (gesture.mode !== 'drag-plate' && demoMode !== 'card') {
+      for (let i = panSim.pancakes.length - 1; i >= 0; i--) {
+        const p = panSim.pancakes[i];
+        if (p.isReadyForPlate()) {
+          readyCake = p;
+          break;
+        }
       }
     }
-    ui.setFlipHintVisible(anyReady);
+    activePlateButtonTarget = readyCake;
+    if (readyCake) {
+      const pos = renderer.panWorldToScreen(readyCake.cx, readyCake.cz + readyCake.boundsRadius + 0.16, 0.08);
+      ui.setToPlateButton(true, pos.x, pos.y);
+    } else {
+      ui.setToPlateButton(false);
+    }
+  } else {
+    activePlateButtonTarget = null;
   }
 
   // Update Web Audio continuous synthesis
@@ -259,10 +484,12 @@ function frame(now) {
     heatLevel: panSim.heatLevel,
     isPouring,
     panTemp: panSim.temp,
+    isPouringSyrup: plateSim.syrup.pouring,
+    inPlateMode: appMode === 'plate',
   });
 
-  // Render 3D scene
-  renderer.render(panSim, dt);
+  // Render active 3D scene
+  renderer.render(panSim, plateSim, dt);
 
   requestAnimationFrame(frame);
 }

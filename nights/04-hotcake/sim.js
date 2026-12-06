@@ -81,6 +81,8 @@ export class PancakeSim {
     this.targetPuff = 1.0;
     this.rimTiltX = 0;
     this.rimTiltZ = 0;
+    this.secondSideCookTime = 0;
+    this.drag = { active: false, lift: 0, dx: 0, dz: 0 };
 
     // 3D Flip & landing bounce state
     this.flip = {
@@ -421,13 +423,13 @@ export class PancakeSim {
           wetUp[idx] = Math.max(targetWetUp, wetUp[idx] - 0.30 * dt);
         }
 
-        // Pan contact: flat contact almost right to the very edge (only outer 2-3% curved rim stays unbrowned!)
-        const contact = smoothstep(0.015, 0.064, hc);
+        // Pan contact: flat contact almost right to the very edge (only thin rounded side rim stays pale cream!)
+        const contact = smoothstep(0.015, 0.056, hc);
         if (T > 105 && contact > 0.01) {
           const normT = Math.max(0, (T - 100) / 100);
           const maillard = Math.pow(normT, 2.35) * 0.024;
-          // Smooth radial gradient: rich calm center (#a8652a) -> lighter warm tan periphery (#c48a4c)
-          const centerBias = 1.14 - 0.34 * clamp(rNorm * rNorm, 0, 1);
+          // Smooth radial gradient: rich warm center (#9a5823) -> warm golden-brown periphery (#b97a3c)
+          const centerBias = 1.12 - 0.22 * clamp(rNorm * rNorm, 0, 1);
           const rate = maillard * contact * centerBias * mottle[idx];
           const curC = cookDown[idx];
           const damp = curC > 0.78 ? 0.56 : 1.0;
@@ -459,6 +461,9 @@ export class PancakeSim {
       this.meanCookUp = cookUpSum / activeCells;
     }
     this.maxCookAny = maxCook;
+    if (this.flipCount >= 1 && panSim.temp > 95) {
+      this.secondSideCookTime += dt;
+    }
 
     // Spawn realistic bubbles (crisp glossy cream domes that burst into sharp round holes on 512x512 map)
     const maxBubbles = 190;
@@ -703,24 +708,97 @@ export class PancakeSim {
     return this.meanSet > 0.42 && this.totalPoppedA >= 12;
   }
 
+  canPlate() {
+    return this.cookedOnPan && !this.flip.active && this.volume > 4;
+  }
+
+  // Both sides cooked: flipped at least once and 2nd side has developed browning
+  isReadyForPlate() {
+    if (!this.canPlate() || this.flipCount < 1) return false;
+    return this.meanCookDown > 0.12 || this.secondSideCookTime > 12;
+  }
+
+  // World-space thickness matching HOTCAKE_VERT profileHalfThick
+  getWorldThickness() {
+    const h = clamp(this.maxH, 0.2, 1.45);
+    const domeCenter = smoothstep(0.15, 1.05, h);
+    const halfT = (0.034 + 0.052 * h + 0.014 * domeCenter) * this.puffScale;
+    return halfT * 2.0;
+  }
+
   evaluateBrowning() {
     const N = GRID;
     const cookFace = this.flipped ? this.cookB : this.cookA;
     let sum = 0;
     let sumSq = 0;
+    let maxCook = 0;
     let count = 0;
-    for (let k = 0; k < N * N; k++) {
-      if (this.h[k] > 0.20) {
-        const c = cookFace[k];
-        sum += c;
-        sumSq += c * c;
-        count++;
+    let cxSum = 0;
+    let cySum = 0;
+    let shapeCount = 0;
+
+    for (let j = 0; j < N; j++) {
+      const row = j * N;
+      for (let i = 0; i < N; i++) {
+        const k = row + i;
+        const hk = this.h[k];
+        if (hk > 0.08) {
+          cxSum += i;
+          cySum += j;
+          shapeCount++;
+        }
+        if (hk > 0.18) {
+          const c = cookFace[k];
+          sum += c;
+          sumSq += c * c;
+          if (c > maxCook) maxCook = c;
+          count++;
+        }
       }
     }
-    if (count === 0) return { mean: 0, std: 0, area: this.area };
+
+    if (count === 0) {
+      return { mean: 0, std: 0, maxCook: 0, area: this.area, roundness: 1, isTooBig: false, boundsRadius: this.boundsRadius };
+    }
+
     const mean = sum / count;
     const std = Math.sqrt(Math.max(0, sumSq / count - mean * mean));
-    return { mean, std, area: this.area };
+
+    // Measure roundness from boundary radial consistency around centroid
+    const centX = cxSum / Math.max(1, shapeCount);
+    const centY = cySum / Math.max(1, shapeCount);
+    let rSum = 0;
+    let rSqSum = 0;
+    let rimCount = 0;
+    for (let j = 1; j < N - 1; j++) {
+      const row = j * N;
+      for (let i = 1; i < N - 1; i++) {
+        const k = row + i;
+        if (this.h[k] > 0.08) {
+          // Boundary cell if any cardinal neighbor is outside
+          if (this.h[k - 1] <= 0.08 || this.h[k + 1] <= 0.08 || this.h[k - N] <= 0.08 || this.h[k + N] <= 0.08) {
+            const dist = Math.hypot(i - centX, j - centY);
+            rSum += dist;
+            rSqSum += dist * dist;
+            rimCount++;
+          }
+        }
+      }
+    }
+    let roundness = 1.0;
+    if (rimCount > 8) {
+      const rMean = rSum / rimCount;
+      const rStd = Math.sqrt(Math.max(0, rSqSum / rimCount - rMean * rMean));
+      const cv = rMean > 1 ? rStd / rMean : 0;
+      roundness = clamp(1.0 - cv * 2.6, 0, 1);
+    }
+
+    // Pan inner area on the 1.84x1.84 grid is pi*(0.96^2)/(1.84^2) = 0.855
+    // Filling >66% of the pan feels like okonomiyaki!
+    const panFillRatio = this.area / 0.855;
+    const isTooBig = panFillRatio > 0.66 || (this.boundsRadius > 0.78 && panFillRatio > 0.56);
+
+    return { mean, std, maxCook, area: this.area, roundness, isTooBig, boundsRadius: this.boundsRadius };
   }
 
   packTextures() {
@@ -924,6 +1002,16 @@ export class PanSim {
     return null;
   }
 
+  removePancake(pancake) {
+    const idx = this.pancakes.indexOf(pancake);
+    if (idx >= 0) {
+      this.pancakes.splice(idx, 1);
+      pancake.cookedOnPan = false;
+      return true;
+    }
+    return false;
+  }
+
   step(dt, callbacks = {}) {
     this.time += dt;
 
@@ -1069,15 +1157,15 @@ export class PanSim {
         p.stepCook(0.1, this, null);
       }
       p.packTextures();
-    } else if (mode === 'flip') {
+    } else if (mode === 'flip' || mode === 'card') {
       this.heatLevel = 2;
       this.temp = 172;
-      this.unevenness = 0.07; // Wet-cloth tempered -> calm even kissaten kitsune-iro
+      this.unevenness = 0.07; // Wet-cloth tempered -> warm rich kissaten kitsune-iro
       const p = new PancakeSim(0.0, 0.01, 9104);
       this.pancakes.push(p);
       this._pourDemoHotcake(p, 165);
-      // Cook first side ~50s to calm rich kitsune-iro (#a8652a center, #c48a4c outer)
-      for (let s = 0; s < 50 * 10; s++) {
+      // Cook first side ~52s to warm reddish-brown kitsune-iro (#9a5823 center, #b97a3c outer)
+      for (let s = 0; s < 52 * 10; s++) {
         p.stepFluid(0.1);
         p.stepCook(0.1, this, null);
       }
@@ -1086,7 +1174,7 @@ export class PanSim {
       p.flipCount = 1;
       p.puffScale = 1.24;
       p.targetPuff = 1.30;
-      for (let s = 0; s < 26; s++) {
+      for (let s = 0; s < 24; s++) {
         p.stepCook(0.1, this, null);
       }
       p.packTextures();
@@ -1112,6 +1200,514 @@ export class PanSim {
         p.stepCook(0.1, this, null);
       }
       p.packTextures();
+    }
+  }
+}
+
+// ============================================================
+// Browning Swatch Grading ("焼き色見本帳")
+// ============================================================
+export const SWATCH_GRADES = [
+  { id: 'raw',           color: '#ecd69b', name: '生',                 note: 'まだ液体です' },
+  { id: 'pale',          color: '#d9b073', name: '月の裏側',           note: '遠慮がちな朝' },
+  { id: 'ideal',         color: '#a35d27', name: '喫茶店のモーニング', note: '絵本のやつ' },
+  { id: 'slightly_dark', color: '#7b4319', name: '日曜の昼',           note: '母の味' },
+  { id: 'dark',          color: '#522910', name: 'たくましい',         note: 'キャンプ' },
+  { id: 'burnt',         color: '#251812', name: '炭',                 note: '反省' },
+  { id: 'mottled',       color: 'radial-gradient(circle at 22% 45%, #5c2e11 0%, transparent 38%), radial-gradient(circle at 64% 62%, #683413 0%, transparent 42%), radial-gradient(circle at 82% 30%, #4d250d 0%, transparent 32%), radial-gradient(circle at 42% 28%, #dfb272 0%, transparent 38%), #b97d3f', name: '月面', note: 'ヒョウ柄' },
+];
+
+export function isMidnightHour(date = new Date()) {
+  const h = date.getHours();
+  return h >= 0 && h < 5; // 午前0時〜4時台
+}
+
+export function gradePancake(stats, { isFirstPancake = false, isMidnight = isMidnightHour() } = {}) {
+  const { mean = 0, std = 0, maxCook = 0, roundness = 1, isTooBig = false } = stats || {};
+
+  let gradeId = 'ideal';
+  if (mean < 0.14) {
+    gradeId = 'raw';
+  } else if (mean >= 0.78 || (maxCook >= 0.91 && mean >= 0.65)) {
+    gradeId = 'burnt';
+  } else if (std >= 0.132) {
+    gradeId = 'mottled';
+  } else if (mean < 0.34) {
+    gradeId = 'pale';
+  } else if (mean <= 0.63) {
+    if (std < 0.112 && roundness >= 0.68) {
+      gradeId = 'ideal';
+    } else if (std >= 0.112) {
+      gradeId = 'mottled';
+    } else {
+      gradeId = 'slightly_dark';
+    }
+  } else if (mean < 0.72) {
+    gradeId = 'slightly_dark';
+  } else {
+    gradeId = 'dark';
+  }
+
+  const base = SWATCH_GRADES.find((g) => g.id === gradeId) || SWATCH_GRADES[2];
+  const goldSeal = gradeId === 'ideal' && std < 0.105 && roundness >= 0.74 && !isTooBig;
+
+  // Numeric score (0..100) for tracking personal best in localStorage
+  const meanErr = Math.abs(mean - 0.50);
+  const scoreColor = clamp(1 - meanErr / 0.38, 0, 1);
+  const scoreEven = clamp(1 - std / 0.18, 0, 1);
+  const scoreRound = clamp(roundness, 0, 1);
+  let score = Math.round((scoreColor * 0.56 + scoreEven * 0.28 + scoreRound * 0.16) * 100);
+  if (gradeId === 'burnt') score = Math.min(score, 15);
+  if (gradeId === 'raw') score = Math.min(score, 12);
+  if (goldSeal) score = Math.max(score, 90);
+
+  let note = isTooBig ? 'お好み焼きではない' : base.note;
+  if (isMidnight) {
+    note += '（夜中）';
+  }
+
+  return {
+    id: base.id,
+    name: base.name,
+    note,
+    color: base.color,
+    goldSeal,
+    firstPractice: !!isFirstPancake,
+    isTooBig: !!isTooBig,
+    isMidnight: !!isMidnight,
+    score,
+    stats,
+  };
+}
+
+// ============================================================
+// Plate & Stack Simulation (お皿・積み上げ・バター・メープルシロップ)
+// ============================================================
+export const PLATE_WELL_Y = 0.056; // Top surface of ceramic plate floor
+
+let nextPlatedId = 10000;
+
+function downsampleBubbleTo64(src512) {
+  const dstN = 64;
+  const dst = new Uint8Array(dstN * dstN * 4);
+  const step = BUBBLE_GRID / dstN;
+  for (let j = 0; j < dstN; j++) {
+    const sj = Math.floor((j + 0.5) * step);
+    for (let i = 0; i < dstN; i++) {
+      const si = Math.floor((i + 0.5) * step);
+      const so = (sj * BUBBLE_GRID + si) * 4;
+      const doff = (j * dstN + i) * 4;
+      dst[doff] = src512[so];
+      dst[doff + 1] = src512[so + 1];
+      dst[doff + 2] = src512[so + 2];
+      dst[doff + 3] = src512[so + 3];
+    }
+  }
+  return dst;
+}
+
+// Fast procedural realistic hotcake snapshot for demo stacks (plate / tower / tower50)
+function createProceduralPlatedCake(seed, opts = {}) {
+  const rng = createRng(seed);
+  const N = GRID;
+  const len = N * N;
+
+  const targetRadius = opts.radius ?? (0.43 + (rng() - 0.5) * 0.075);
+  const targetCook   = opts.cook ?? (0.49 + (rng() - 0.5) * 0.14);
+  const mottleAmp    = opts.mottleAmp ?? (0.06 + rng() * 0.055);
+  const puffScale    = opts.puffScale ?? (1.22 + (rng() - 0.5) * 0.14);
+  const maxH         = opts.maxH ?? (0.86 + (rng() - 0.5) * 0.16);
+  const ovalX        = 1.0 + (rng() - 0.5) * 0.09;
+  const ovalZ        = 1.0 / ovalX;
+  const burntPatch   = !!opts.burnt;
+
+  const texMainData = new Uint8Array(len * 4);
+  const texSurfData = new Uint8Array(len * 4);
+  const bubbleN = 64;
+  const texBubbleData = new Uint8Array(bubbleN * bubbleN * 4);
+
+  let maxR2 = 0.04;
+  for (let j = 0; j < N; j++) {
+    const lz = ((j + 0.5) / N - 0.5) * GRID_SPAN;
+    const v = j / N;
+    for (let i = 0; i < N; i++) {
+      const lx = ((i + 0.5) / N - 0.5) * GRID_SPAN;
+      const u = i / N;
+
+      // Subtle organic hand-poured silhouette wobble
+      const ang = Math.atan2(lz, lx);
+      const edgeWobble = 1.0
+        + 0.032 * Math.sin(ang * 2.0 + seed * 0.13)
+        + 0.022 * Math.cos(ang * 3.0 + seed * 0.27)
+        + (fbm2D(u * 3.2, v * 3.2, seed + 17, 2) - 0.5) * 0.045;
+      const r = Math.hypot(lx * ovalX, lz * ovalZ);
+      const effR = targetRadius * edgeWobble;
+      const rNorm = r / Math.max(0.1, effR);
+
+      // Plump smooth Bingham-fluid pillow profile matching real poured hotcake
+      let h = 0;
+      if (rNorm < 1.04) {
+        const edgeFall = smoothstep(1.03, 0.72, rNorm);
+        const dome = 1.0 - 0.16 * clamp(rNorm * rNorm, 0, 1);
+        h = maxH * edgeFall * dome;
+        if (h > 0.02 && (lx * lx + lz * lz) > maxR2) {
+          maxR2 = lx * lx + lz * lz;
+        }
+      }
+
+      const cloud = fbm2D(u * 2.6 + 1.3, v * 2.6 + 2.1, seed + 51, 3);
+      const detail = fbm2D(u * 5.4 + 4.1, v * 5.4 + 1.9, seed + 93, 2);
+      const contact = smoothstep(0.015, 0.056, h);
+      const radialBias = 1.10 - 0.20 * clamp(rNorm * rNorm, 0, 1);
+      let cookTop = targetCook * radialBias + (cloud - 0.5) * mottleAmp * 2.2 + (detail - 0.5) * mottleAmp;
+      if (burntPatch) {
+        const hotSpot = fbm2D(u * 3.0 + 0.8, v * 3.0 + 1.7, seed + 211, 3);
+        cookTop = clamp(0.76 + (hotSpot - 0.38) * 0.55, 0.45, 0.99);
+      }
+      cookTop = clamp(cookTop, 0, 1) * contact;
+      const cookBot = clamp(cookTop * 0.92 + 0.04, 0, 1) * contact;
+      const setVal = h > 0.015 ? 1.0 : 0.0;
+
+      const o = (j * N + i) * 4;
+      texMainData[o]     = Math.min(255, Math.max(0, (h / 1.45) * 255 + 0.5) | 0);
+      texMainData[o + 1] = Math.min(255, Math.max(0, cookBot * 255 + 0.5) | 0);
+      texMainData[o + 2] = Math.min(255, Math.max(0, cookTop * 255 + 0.5) | 0);
+      texMainData[o + 3] = Math.min(255, Math.max(0, setVal * 255 + 0.5) | 0);
+
+      texSurfData[o]     = 128;
+      texSurfData[o + 1] = 128;
+      texSurfData[o + 2] = 0; // Dry matte/seared
+      texSurfData[o + 3] = 0;
+    }
+  }
+
+  const domeCenter = smoothstep(0.15, 1.05, maxH);
+  const halfT = (0.034 + 0.052 * clamp(maxH, 0.2, 1.45) + 0.014 * domeCenter) * puffScale;
+
+  return {
+    id: nextPlatedId++,
+    seed,
+    texMainData,
+    texSurfData,
+    texBubbleData,
+    bubbleGridSize: bubbleN,
+    flipped: true, // Side B (cookB) facing up
+    puffScale,
+    maxH,
+    boundsRadius: Math.sqrt(maxR2),
+    halfThickness: halfT,
+    thickness: halfT * 2.0,
+    offsetX: 0,
+    offsetZ: 0,
+    rotY: (rng() - 0.5) * Math.PI * 2,
+    y: PLATE_WELL_Y + halfT,
+    dropT: 1.0,
+    dropStartY: 0,
+    dropBounceT: 1.0,
+  };
+}
+
+export class PlateSim {
+  constructor() {
+    this.stack = [];
+    this.butters = [];
+    this.syrup = this._createEmptySyrup();
+    this.time = 0;
+  }
+
+  _createEmptySyrup() {
+    // 7 natural drip channels around the pancake edge (varied widths & lengths, thin organic rivulets)
+    const drips = [];
+    const baseAngles = [0.24, 1.05, 1.82, 2.55, 3.38, 4.42, 5.45];
+    for (let i = 0; i < baseAngles.length; i++) {
+      drips.push({
+        angle: baseAngles[i] + (Math.sin(i * 7.3) * 0.12),
+        threshold: 0.26 + (i % 4) * 0.08 + Math.abs(Math.sin(i * 3.1)) * 0.05,
+        length: 0,       // world-space vertical drop distance down side of stack
+        maxLength: 0.18 + (i % 3) * 0.16 + Math.abs(Math.cos(i * 5.2)) * 0.14,
+        width: 0.011 + (i % 3) * 0.0038,
+        speed: 0.18 + (i % 4) * 0.055,
+      });
+    }
+    return {
+      pouring: false,
+      streamStrength: 0,
+      amount: 0,
+      pourX: 0,
+      pourZ: 0,
+      centerX: 0,
+      centerZ: 0,
+      puddleR: 0,
+      platePool: 0,
+      drips,
+    };
+  }
+
+  clearToppings() {
+    this.butters = [];
+    this.syrup = this._createEmptySyrup();
+  }
+
+  // Freeze a real cooked PancakeSim from the pan and add it to the top of the plate stack!
+  addCookedPancake(pancakeSim) {
+    pancakeSim.packTextures();
+
+    // Downsample older pancakes' 512x512 bubble textures to 64x64 to stay fast at 20-50 stack
+    if (this.stack.length >= 2) {
+      const old = this.stack[this.stack.length - 2];
+      if (old.bubbleGridSize > 64) {
+        old.texBubbleData = downsampleBubbleTo64(old.texBubbleData);
+        old.bubbleGridSize = 64;
+        old.needsBubbleResize = true;
+      }
+    }
+
+    const rng = createRng((pancakeSim.seed ^ (this.stack.length * 2654435761)) >>> 0);
+    const halfT = pancakeSim.getWorldThickness() * 0.5;
+    const idx = this.stack.length;
+
+    // Gentle organic stacking offset: bottom stays centered, higher layers shift subtly
+    let offsetX = 0;
+    let offsetZ = 0;
+    if (idx > 0) {
+      const prev = this.stack[idx - 1];
+      offsetX = clamp(prev.offsetX * 0.55 + (rng() - 0.5) * 0.075, -0.095, 0.095);
+      offsetZ = clamp(prev.offsetZ * 0.55 + (rng() - 0.5) * 0.075, -0.095, 0.095);
+    }
+
+    const baseTopY = this.getStackTopY();
+    // Natural cozy stack spacing; lift bottom cake cleanly above plate well so zero z-fighting
+    const restY = idx === 0
+      ? PLATE_WELL_Y + halfT * 0.99 + 0.007
+      : baseTopY + halfT * 0.90;
+
+    const item = {
+      id: nextPlatedId++,
+      seed: pancakeSim.seed,
+      texMainData: new Uint8Array(pancakeSim.texMainData),
+      texSurfData: new Uint8Array(pancakeSim.texSurfData),
+      texBubbleData: new Uint8Array(pancakeSim.texBubbleData),
+      bubbleGridSize: BUBBLE_GRID,
+      flipped: pancakeSim.flipped,
+      puffScale: pancakeSim.puffScale,
+      maxH: pancakeSim.maxH,
+      boundsRadius: pancakeSim.boundsRadius,
+      halfThickness: halfT,
+      thickness: halfT * 2.0,
+      offsetX,
+      offsetZ,
+      rotY: (rng() - 0.5) * 0.65,
+      y: restY,
+      dropT: 0.0,
+      dropStartY: restY + 0.55,
+      dropBounceT: 0.0,
+      landed: false,
+      warmth: 1.0,
+    };
+
+    // Previous butter/syrup stay covered underneath (reset active top toppings for the fresh top cake)
+    this.clearToppings();
+    this.stack.push(item);
+    return item;
+  }
+
+  getTopCake() {
+    return this.stack.length > 0 ? this.stack[this.stack.length - 1] : null;
+  }
+
+  getStackTopY() {
+    if (this.stack.length === 0) return PLATE_WELL_Y;
+    const top = this.stack[this.stack.length - 1];
+    return top.y + top.halfThickness * 0.92;
+  }
+
+  getStackHeight() {
+    return Math.max(0, this.getStackTopY() - PLATE_WELL_Y);
+  }
+
+  dropButter() {
+    const top = this.getTopCake();
+    if (!top) return false;
+    // Keep up to 3 butter pats on top
+    if (this.butters.length >= 3) {
+      this.butters.shift();
+    }
+    const spread = this.butters.length === 0 ? 0.045 : 0.13;
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.random() * spread;
+    const lx = Math.cos(angle) * dist;
+    const lz = Math.sin(angle) * dist;
+
+    this.butters.push({
+      lx,
+      lz,
+      rotY: (Math.random() - 0.5) * 0.85,
+      fallT: 0,
+      fallDuration: 0.34,
+      landed: false,
+      bounceT: 0,
+      melt: 0,
+      puddleR: 0.02,
+      puddleStrength: 0,
+    });
+    return true;
+  }
+
+  setSyrupPouring(active) {
+    this.syrup.pouring = !!active && this.stack.length > 0;
+  }
+
+  step(dt, callbacks = {}) {
+    this.time += dt;
+
+    // 1. Animate newly plated pancake settling onto stack
+    for (let i = 0; i < this.stack.length; i++) {
+      const c = this.stack[i];
+      if (c.dropT < 1.0) {
+        c.dropT = Math.min(1.0, c.dropT + dt / 0.34);
+        if (c.dropT >= 1.0 && !c.landed) {
+          c.landed = true;
+          c.dropBounceT = 0.001;
+          if (callbacks.onPlateLand) callbacks.onPlateLand();
+        }
+      } else if (c.dropBounceT > 0 && c.dropBounceT < 0.55) {
+        c.dropBounceT += dt;
+      }
+    }
+
+    const top = this.getTopCake();
+    if (!top) return;
+
+    // 2. Step butter pats falling & melting
+    for (let i = 0; i < this.butters.length; i++) {
+      const b = this.butters[i];
+      if (!b.landed) {
+        b.fallT = Math.min(1, b.fallT + dt / b.fallDuration);
+        if (b.fallT >= 1) {
+          b.landed = true;
+          b.bounceT = 0.001;
+          if (callbacks.onButterLand) callbacks.onButterLand();
+        }
+      } else {
+        if (b.bounceT > 0 && b.bounceT < 0.45) {
+          b.bounceT += dt;
+        }
+        // Slowly melt over ~16-20 seconds, spreading rich translucent golden sheen
+        b.melt = Math.min(1.0, b.melt + dt * 0.052);
+        const maxPool = Math.min(top.boundsRadius * 0.78, 0.36);
+        b.puddleR = 0.055 + Math.pow(b.melt, 0.68) * (maxPool - 0.055);
+        b.puddleStrength = smoothstep(0.02, 0.36, b.melt) * 0.94;
+      }
+    }
+
+    // 3. Step maple syrup stream, expanding top puddle, and side drips
+    const sy = this.syrup;
+    const targetStream = sy.pouring ? 1.0 : 0.0;
+    sy.streamStrength += (targetStream - sy.streamStrength) * Math.min(1, dt * 12);
+
+    if (sy.pouring) {
+      sy.amount = Math.min(1.0, sy.amount + dt * 0.24);
+      // Gentle slow swirl around center of top hotcake
+      const swirlR = 0.065 * Math.min(1, sy.amount * 1.8);
+      sy.pourX = Math.cos(this.time * 1.9) * swirlR;
+      sy.pourZ = Math.sin(this.time * 1.5) * swirlR;
+      sy.centerX += (sy.pourX * 0.35 - sy.centerX) * Math.min(1, dt * 2.5);
+      sy.centerZ += (sy.pourZ * 0.35 - sy.centerZ) * Math.min(1, dt * 2.5);
+    }
+
+    const maxPuddleR = top.boundsRadius * 1.04;
+    const targetPuddleR = sy.amount > 0.005 ? (0.06 + Math.pow(sy.amount, 0.62) * (maxPuddleR - 0.06)) : 0;
+    sy.puddleR += (targetPuddleR - sy.puddleR) * Math.min(1, dt * 4.5);
+
+    // Once puddle reaches near the edge, individual glossy amber drips run down the sides!
+    const stackH = Math.max(0.16, this.getStackHeight());
+    let bottomHits = 0;
+    for (let i = 0; i < sy.drips.length; i++) {
+      const d = sy.drips[i];
+      if (sy.amount > d.threshold) {
+        const excess = clamp((sy.amount - d.threshold) / (1.0 - d.threshold), 0, 1);
+        const goalLen = Math.min(stackH * 0.98, d.maxLength * (0.45 + 1.35 * excess));
+        if (d.length < goalLen) {
+          d.length = Math.min(goalLen, d.length + d.speed * dt * (sy.pouring ? 1.35 : 0.55));
+        }
+        if (d.length >= stackH * 0.85) bottomHits++;
+      }
+    }
+    if (bottomHits > 0) {
+      const targetPlatePool = Math.min(1.0, (bottomHits / sy.drips.length) * sy.amount * 1.25);
+      sy.platePool += (targetPlatePool - sy.platePool) * Math.min(1, dt * 1.2);
+    }
+  }
+
+  // Build demo plate scenes: 'plate' (3 stacked + butter + syrup), 'tower' (20 stacked), 'tower50' (50 stacked)
+  setupDemo(mode) {
+    this.stack = [];
+    this.clearToppings();
+
+    const count = mode === 'tower50' ? 50 : mode === 'tower' ? 20 : 3;
+    const rng = createRng(mode === 'tower' ? 202620 : mode === 'tower50' ? 505050 : 30303);
+
+    let prevX = 0;
+    let prevZ = 0;
+    for (let i = 0; i < count; i++) {
+      const isBurntEaster = (count >= 20 && i === 11); // One cheeky charred hotcake tucked in the 20-stack!
+      const isLighter = (count >= 20 && (i === 4 || i === 15));
+      const cake = createProceduralPlatedCake(8100 + i * 371 + count * 17, {
+        radius: 0.44 + (rng() - 0.5) * 0.055,
+        cook: isLighter ? 0.34 : 0.47 + (rng() - 0.5) * 0.13,
+        maxH: 0.88 + (rng() - 0.5) * 0.14,
+        puffScale: 1.24 + (rng() - 0.5) * 0.10,
+        burnt: isBurntEaster,
+      });
+
+      if (i === 0) {
+        cake.offsetX = 0;
+        cake.offsetZ = 0;
+        cake.y = PLATE_WELL_Y + cake.halfThickness * 0.99 + 0.007;
+      } else {
+        const prev = this.stack[i - 1];
+        const driftLimit = count > 10 ? 0.070 : 0.052;
+        prevX = clamp(prevX * 0.52 + (rng() - 0.5) * 0.062, -driftLimit, driftLimit);
+        prevZ = clamp(prevZ * 0.52 + (rng() - 0.5) * 0.062, -driftLimit, driftLimit);
+        cake.offsetX = prevX;
+        cake.offsetZ = prevZ;
+        cake.y = prev.y + prev.halfThickness * 0.93 + cake.halfThickness * 0.90;
+      }
+      cake.dropT = 1.0;
+      cake.landed = true;
+      cake.dropBounceT = 1.0;
+      this.stack.push(cake);
+    }
+
+    // Top with nicely melting butter pat & glistening amber maple syrup puddle + side drips!
+    const top = this.getTopCake();
+    if (top) {
+      const butterMelt = mode === 'plate' ? 0.52 : 0.45;
+      this.butters.push({
+        lx: 0.02,
+        lz: -0.015,
+        rotY: 0.34,
+        fallT: 1.0,
+        fallDuration: 0.34,
+        landed: true,
+        bounceT: 1.0,
+        melt: butterMelt,
+        puddleR: 0.055 + Math.pow(butterMelt, 0.68) * (Math.min(top.boundsRadius * 0.78, 0.36) - 0.055),
+        puddleStrength: 0.90,
+      });
+
+      const sy = this.syrup;
+      sy.amount = mode === 'plate' ? 0.78 : 0.68;
+      sy.puddleR = top.boundsRadius * 0.86;
+      sy.centerX = -0.01;
+      sy.centerZ = 0.015;
+      const stackH = Math.max(0.2, this.getStackHeight());
+      for (let i = 0; i < sy.drips.length; i++) {
+        const d = sy.drips[i];
+        const excess = clamp((sy.amount - d.threshold) / (1.0 - d.threshold), 0, 1);
+        d.length = Math.min(stackH * 0.94, d.maxLength * (0.65 + 1.15 * excess));
+      }
+      sy.platePool = mode === 'plate' ? 0.55 : 0.25;
     }
   }
 }

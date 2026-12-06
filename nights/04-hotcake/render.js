@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GRID, BUBBLE_GRID, GRID_SPAN } from './sim.js';
+import { GRID, BUBBLE_GRID, GRID_SPAN, PLATE_WELL_Y } from './sim.js';
 import {
   HOTCAKE_VERT,
   HOTCAKE_FRAG,
@@ -14,7 +14,56 @@ import {
   STEAM_VERT,
   STEAM_FRAG,
   SHIMMER_FRAG,
+  TABLE_WOOD_VERT,
+  TABLE_WOOD_FRAG,
+  PLATE_VERT,
+  PLATE_FRAG,
+  BUTTER_VERT,
+  BUTTER_FRAG,
+  SYRUP_VERT,
+  SYRUP_FRAG,
+  CEILING_VERT,
+  CEILING_FRAG,
 } from './shaders.js';
+
+function createRoundedButterGeometry(w = 1, h = 0.50, d = 1) {
+  const geo = new THREE.BoxGeometry(w, h, d, 10, 8, 10);
+  const pos = geo.attributes.position;
+  const rx = w * 0.5;
+  const ry = h * 0.5;
+  const rz = d * 0.5;
+  const bevel = 0.24; // Softly rounded square pat corners
+
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const ix = Math.max(-rx + bevel * rx, Math.min(rx - bevel * rx, v.x));
+    const iy = Math.max(-ry + bevel * ry * 1.4, Math.min(ry - bevel * ry * 1.4, v.y));
+    const iz = Math.max(-rz + bevel * rz, Math.min(rz - bevel * rz, v.z));
+    const dx = v.x - ix;
+    const dy = v.y - iy;
+    const dz = v.z - iz;
+    const dl = Math.hypot(dx, dy, dz);
+    if (dl > 1e-5) {
+      const targetR = Math.min(rx, ry * 1.4, rz) * bevel;
+      const sx = Math.abs(v.x) / rx;
+      const sy = Math.abs(v.y) / ry;
+      const sz = Math.abs(v.z) / rz;
+      const cornerFactor = Math.max(0, Math.min(1, (Math.max(sx, sy, sz) - (1 - bevel)) / bevel));
+      if (cornerFactor > 0) {
+        const nx = ix + (dx / dl) * targetR;
+        const ny = iy + (dy / dl) * targetR;
+        const nz = iz + (dz / dl) * targetR;
+        v.x = v.x + (nx - v.x) * 0.85;
+        v.y = v.y + (ny - v.y) * 0.85;
+        v.z = v.z + (nz - v.z) * 0.85;
+      }
+    }
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
 
 export class HotcakeRenderer {
   constructor(canvas) {
@@ -33,19 +82,34 @@ export class HotcakeRenderer {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x141517);
 
-    this.camera = new THREE.PerspectiveCamera(35, 1, 0.1, 40);
+    this.camera = new THREE.PerspectiveCamera(35, 1, 0.1, 120);
     this.raycaster = new THREE.Raycaster();
     this.panPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-    // Subtle lights for standard-material parts (trivet, rivets, spatula, droplets)
+    this.mode = 'pan'; // 'pan' | 'plate'
+    this.viewportW = window.innerWidth;
+    this.viewportH = window.innerHeight;
+    this.plateOrbitYaw = 0.0;
+    this.plateCamState = {
+      dist: 4.4,
+      lookY: 0.25,
+      elevDeg: 35,
+      initialized: false,
+    };
+
+    // Subtle lights for standard-material parts (trivet, rivets, spatula, droplets, fork)
     this.setupLights();
 
-    // Scene groups
+    // Scene groups: Pan scene & Plate scene
     this.stoveGroup = new THREE.Group();
     this.scene.add(this.stoveGroup);
 
     this.panGroup = new THREE.Group();
     this.scene.add(this.panGroup);
+
+    this.plateSceneGroup = new THREE.Group();
+    this.plateSceneGroup.visible = false;
+    this.scene.add(this.plateSceneGroup);
 
     // Build static & animated stove + pan environment
     this.buildStovetopAndTrivet();
@@ -55,12 +119,22 @@ export class HotcakeRenderer {
     this.buildSpatula();
     this.buildAtmosphere();
 
-    // Shared high-res pancake plane geometry (200x200 for silky-smooth rounded silhouette & domes)
+    // Shared high-res pancake plane geometry (200x200 for pan, 144x144 & 80x80 for plated stack)
     this.pancakeGeo = new THREE.PlaneGeometry(GRID_SPAN, GRID_SPAN, 200, 200);
     this.pancakeGeo.rotateX(-Math.PI / 2);
 
-    // Map pancakeId -> { group, topMesh, botMesh, texMain, texSurf, topMat, botMat }
+    this.plateTopGeo = new THREE.PlaneGeometry(GRID_SPAN, GRID_SPAN, 144, 144);
+    this.plateTopGeo.rotateX(-Math.PI / 2);
+
+    this.plateLowGeo = new THREE.PlaneGeometry(GRID_SPAN, GRID_SPAN, 76, 76);
+    this.plateLowGeo.rotateX(-Math.PI / 2);
+
+    // Map pancakeId -> { group, topMesh, botMesh, texMain, texSurf, texBubble, topMat, botMat }
     this.pancakeViews = new Map();
+    this.platedViews = new Map();
+
+    // Build Plate scene (wooden table, white porcelain plate with thin rim line, fork, butter, syrup, ceiling)
+    this.buildPlateEnvironment();
 
     // Water droplet pool
     this.dropletGeo = new THREE.SphereGeometry(1, 20, 14);
@@ -465,6 +539,14 @@ export class HotcakeRenderer {
       uSeed: { value: (p.seed % 10000) * 0.13 },
       uTime: { value: 0 },
       uIsAirborne: { value: 0 },
+      uOnPlate: { value: 0 },
+      uButter0: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uButter1: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uButter2: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uSyrupAmt: { value: 0 },
+      uSyrupCenter: { value: new THREE.Vector2(0, 0) },
+      uSyrupR: { value: 0 },
+      uBubbleTexel: { value: 1 / BUBBLE_GRID },
     });
 
     const topMat = new THREE.ShaderMaterial({
@@ -528,14 +610,37 @@ export class HotcakeRenderer {
     return { wx: hit.x, wz: hit.z, r: Math.hypot(hit.x, hit.z) };
   }
 
-  resize(width, height) {
-    const w = Math.max(1, width);
-    const h = Math.max(1, height);
-    this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+  setMode(mode, snapCamera = false) {
+    this.mode = mode === 'plate' ? 'plate' : 'pan';
+    const isPlate = this.mode === 'plate';
+    this.stoveGroup.visible = !isPlate;
+    this.panGroup.visible = !isPlate;
+    this.plateSceneGroup.visible = isPlate;
+    this.scene.background.setHex(isPlate ? 0x16100c : 0x141517);
+    if (snapCamera) {
+      this.plateCamState.initialized = false;
+    }
+    if (!isPlate) {
+      this.applyPanCamera();
+    }
+  }
 
-    // Frame pan cleanly at ~90% width on mobile portrait (390x844), comfortable on landscape
+  adjustPlateYaw(deltaRad) {
+    this.plateOrbitYaw = Math.max(-0.9, Math.min(0.9, this.plateOrbitYaw + deltaRad));
+  }
+
+  // Convert pan world coordinates (wx, wz) to client screen pixel coordinates
+  panWorldToScreen(wx, wz, wy = 0.08) {
+    const rect = this.canvas.getBoundingClientRect();
+    const v = new THREE.Vector3(wx, wy, wz);
+    v.project(this.camera);
+    return {
+      x: rect.left + (v.x * 0.5 + 0.5) * rect.width,
+      y: rect.top + (-v.y * 0.5 + 0.5) * rect.height,
+    };
+  }
+
+  applyPanCamera() {
     const vFovRad = THREE.MathUtils.degToRad(this.camera.fov);
     const tanHalfV = Math.tan(vFovRad * 0.5);
     const tanHalfH = tanHalfV * this.camera.aspect;
@@ -553,7 +658,706 @@ export class HotcakeRenderer {
     this.camera.lookAt(0, -0.02, lookZ);
   }
 
-  render(panSim, dt) {
+  resize(width, height) {
+    const w = Math.max(1, width);
+    const h = Math.max(1, height);
+    this.viewportW = w;
+    this.viewportH = h;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+
+    if (this.mode === 'pan') {
+      this.applyPanCamera();
+    } else {
+      this.plateCamState.initialized = false;
+    }
+  }
+
+  buildPlateEnvironment() {
+    // 1. Rich dark walnut wooden table (こげ茶の木目、シェーダーで)
+    const tableGeo = new THREE.PlaneGeometry(36, 36);
+    tableGeo.rotateX(-Math.PI / 2);
+    this.tableMat = new THREE.ShaderMaterial({
+      vertexShader: TABLE_WOOD_VERT,
+      fragmentShader: TABLE_WOOD_FRAG,
+      uniforms: {
+        uPlateRadius: { value: 1.24 },
+        uShowFork: { value: 0.0 },
+        uStackHeight: { value: 0.2 },
+      },
+    });
+    const tableMesh = new THREE.Mesh(tableGeo, this.tableMat);
+    tableMesh.position.y = 0;
+    this.plateSceneGroup.add(tableMesh);
+
+    // 2. White ceramic kissaten plate (白い陶器・ふちに細い線一本, silky smooth curved well)
+    const platePts = [
+      new THREE.Vector2(0.0, 0.056),
+      new THREE.Vector2(0.26, 0.056),
+      new THREE.Vector2(0.52, 0.056),
+      new THREE.Vector2(0.70, 0.0565),
+      new THREE.Vector2(0.78, 0.059),
+      new THREE.Vector2(0.85, 0.065),
+      new THREE.Vector2(0.93, 0.082),
+      new THREE.Vector2(1.03, 0.112),
+      new THREE.Vector2(1.13, 0.142),
+      new THREE.Vector2(1.20, 0.156),
+      new THREE.Vector2(1.245, 0.160),
+      new THREE.Vector2(1.268, 0.154),
+      new THREE.Vector2(1.260, 0.132),
+      new THREE.Vector2(1.15, 0.094),
+      new THREE.Vector2(0.95, 0.042),
+      new THREE.Vector2(0.76, 0.010),
+      new THREE.Vector2(0.70, 0.002),
+      new THREE.Vector2(0.65, 0.002),
+      new THREE.Vector2(0.62, 0.020),
+      new THREE.Vector2(0.0, 0.020),
+    ];
+    const plateGeo = new THREE.LatheGeometry(platePts, 112);
+    plateGeo.computeVertexNormals();
+    this.plateMat = new THREE.ShaderMaterial({
+      vertexShader: PLATE_VERT,
+      fragmentShader: PLATE_FRAG,
+      uniforms: {
+        uStackRadius: { value: 0.46 },
+        uSyrupPool: { value: 0.0 },
+        uStackOffset: { value: new THREE.Vector2(0, 0) },
+      },
+    });
+    this.plateMesh = new THREE.Mesh(plateGeo, this.plateMat);
+    this.plateSceneGroup.add(this.plateMesh);
+
+    // 3. Stack container for frozen real baked hotcakes
+    this.plateStackGroup = new THREE.Group();
+    this.plateSceneGroup.add(this.plateStackGroup);
+
+    // 4. Melting Butter pat meshes (pool of up to 3 rounded butter squares)
+    this.butterGeo = createRoundedButterGeometry(0.24, 0.115, 0.24);
+    this.butterPool = [];
+    for (let i = 0; i < 3; i++) {
+      const mat = new THREE.ShaderMaterial({
+        vertexShader: BUTTER_VERT,
+        fragmentShader: BUTTER_FRAG,
+        uniforms: {
+          uMelt: { value: 0 },
+        },
+      });
+      const mesh = new THREE.Mesh(this.butterGeo, mat);
+      mesh.visible = false;
+      this.plateSceneGroup.add(mesh);
+      this.butterPool.push({ mesh, mat });
+    }
+
+    // 5. Maple syrup pouring stream + dynamic side-drip rivulets
+    const streamGeo = new THREE.CylinderGeometry(0.020, 0.013, 2.2, 18, 20, false);
+    streamGeo.translate(0, 1.1, 0);
+    this.syrupStreamMat = new THREE.ShaderMaterial({
+      vertexShader: SYRUP_VERT,
+      fragmentShader: SYRUP_FRAG,
+      uniforms: {
+        uTime: { value: 0 },
+        uIsStream: { value: 1.0 },
+        uOpacity: { value: 0.90 },
+      },
+      transparent: true,
+      depthWrite: false,
+    });
+    this.syrupStreamMesh = new THREE.Mesh(streamGeo, this.syrupStreamMat);
+    this.syrupStreamMesh.visible = false;
+    this.plateSceneGroup.add(this.syrupStreamMesh);
+
+    this.syrupDripMat = new THREE.ShaderMaterial({
+      vertexShader: SYRUP_VERT,
+      fragmentShader: SYRUP_FRAG,
+      uniforms: {
+        uTime: { value: 0 },
+        uIsStream: { value: 0.0 },
+        uOpacity: { value: 0.92 },
+      },
+      transparent: true,
+      depthWrite: false,
+    });
+    this.syrupDripGroup = new THREE.Group();
+    this.plateSceneGroup.add(this.syrupDripGroup);
+    this.syrupDripViews = [];
+    this.syrupBeadGeo = new THREE.SphereGeometry(1, 12, 10);
+
+    // 6. Silver dessert fork beside the plate (appears at >= 10 pancakes!)
+    this.forkGroup = this.buildSilverFork();
+    this.forkGroup.visible = false;
+    this.plateSceneGroup.add(this.forkGroup);
+
+    // 7. Kitchen ceiling + warm pendant lamp (appears when tower reaches ~50 pancakes!)
+    this.ceilingGroup = this.buildKitchenCeiling();
+    this.ceilingGroup.visible = false;
+    this.plateSceneGroup.add(this.ceilingGroup);
+  }
+
+  buildSilverFork() {
+    const group = new THREE.Group();
+    // Bright brushed-silver cutlery material calibrated for scene without envMap
+    const silverMat = new THREE.MeshStandardMaterial({
+      color: 0xe8edf4,
+      emissive: 0x262a30,
+      emissiveIntensity: 0.45,
+      roughness: 0.24,
+      metalness: 0.48,
+    });
+
+    // Tapered handle lying flat on table
+    const handleGeo = new THREE.BoxGeometry(0.068, 0.018, 0.86);
+    const handle = new THREE.Mesh(handleGeo, silverMat);
+    handle.position.set(0, 0.016, 0.44);
+    group.add(handle);
+
+    // Rounded handle butt end
+    const butt = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.018, 16), silverMat);
+    butt.position.set(0, 0.016, 0.86);
+    group.add(butt);
+
+    // Slim neck
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.015, 0.24), silverMat);
+    neck.position.set(0, 0.020, -0.06);
+    group.add(neck);
+
+    // Broad shoulder base of tines
+    const shoulder = new THREE.Mesh(new THREE.BoxGeometry(0.142, 0.014, 0.09), silverMat);
+    shoulder.position.set(0, 0.024, -0.20);
+    group.add(shoulder);
+
+    // 4 crisp tines with gentle upward curve
+    for (let i = 0; i < 4; i++) {
+      const tx = -0.054 + i * 0.036;
+      const tine = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.012, 0.28), silverMat);
+      tine.position.set(tx, 0.032, -0.37);
+      tine.rotation.x = 0.08;
+      group.add(tine);
+    }
+
+    // Place cleanly beside plate on the right
+    group.position.set(1.56, 0.0, 0.14);
+    group.rotation.y = -0.07;
+    return group;
+  }
+
+  buildKitchenCeiling() {
+    const group = new THREE.Group();
+    // Ceiling plane positioned high above table so it enters view at ~45-50 pancakes
+    const ceilGeo = new THREE.PlaneGeometry(42, 42);
+    ceilGeo.rotateX(Math.PI / 2); // Facing downward
+    const ceilMat = new THREE.ShaderMaterial({
+      vertexShader: CEILING_VERT,
+      fragmentShader: CEILING_FRAG,
+    });
+    const ceilMesh = new THREE.Mesh(ceilGeo, ceilMat);
+    ceilMesh.position.y = 14.5;
+    group.add(ceilMesh);
+
+    // Wooden ceiling rafters for unmistakable "whoa, we're seeing the ceiling!" depth
+    const beamMat = new THREE.MeshStandardMaterial({
+      color: 0x452d1d,
+      emissive: 0x160d07,
+      emissiveIntensity: 0.55,
+      roughness: 0.72,
+      metalness: 0.05,
+    });
+    for (const bz of [-4.5, -1.5, 1.5, 4.5]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(28, 0.42, 0.34), beamMat);
+      beam.position.set(0, 14.3, bz);
+      group.add(beam);
+    }
+
+    // Hanging retro cafe pendant lamp cord + warm glowing shade
+    const cordMat = new THREE.MeshStandardMaterial({ color: 0x22201e, roughness: 0.8 });
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 2.2, 10), cordMat);
+    cord.position.set(-0.6, 13.4, -0.4);
+    group.add(cord);
+
+    const shadePts = [
+      new THREE.Vector2(0.14, 0.48),
+      new THREE.Vector2(0.35, 0.34),
+      new THREE.Vector2(0.88, 0.05),
+      new THREE.Vector2(1.02, 0.0),
+    ];
+    const shadeGeo = new THREE.LatheGeometry(shadePts, 32);
+    const shadeMat = new THREE.MeshStandardMaterial({
+      color: 0x3b342d,
+      emissive: 0x1c140c,
+      emissiveIntensity: 0.5,
+      roughness: 0.38,
+      metalness: 0.32,
+      side: THREE.DoubleSide,
+    });
+    const shade = new THREE.Mesh(shadeGeo, shadeMat);
+    shade.position.set(-0.6, 12.12, -0.4);
+    group.add(shade);
+
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfff0c8 });
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.20, 16, 12), bulbMat);
+    bulb.position.set(-0.6, 12.12, -0.4);
+    group.add(bulb);
+
+    return group;
+  }
+
+  ensurePlatedView(cake, isTopTier) {
+    let view = this.platedViews.get(cake.id);
+    if (view) {
+      if (cake.needsBubbleResize) {
+        view.texBubble.dispose();
+        const bN = cake.bubbleGridSize;
+        const texBubble = new THREE.DataTexture(cake.texBubbleData, bN, bN, THREE.RGBAFormat);
+        texBubble.magFilter = THREE.LinearFilter;
+        texBubble.minFilter = THREE.LinearFilter;
+        texBubble.flipY = true;
+        texBubble.needsUpdate = true;
+        view.texBubble = texBubble;
+        view.topMat.uniforms.uTexBubble.value = texBubble;
+        view.botMat.uniforms.uTexBubble.value = texBubble;
+        view.topMat.uniforms.uBubbleTexel.value = 1 / bN;
+        view.botMat.uniforms.uBubbleTexel.value = 1 / bN;
+        cake.needsBubbleResize = false;
+      }
+      // Swap geometry down to lighter mesh if no longer in top 4 layers
+      const desiredGeo = isTopTier ? this.plateTopGeo : this.plateLowGeo;
+      if (view.topMesh.geometry !== desiredGeo) {
+        view.topMesh.geometry = desiredGeo;
+        view.botMesh.geometry = desiredGeo;
+      }
+      return view;
+    }
+
+    const texMain = new THREE.DataTexture(cake.texMainData, GRID, GRID, THREE.RGBAFormat);
+    texMain.magFilter = THREE.LinearFilter;
+    texMain.minFilter = THREE.LinearFilter;
+    texMain.flipY = true;
+    texMain.needsUpdate = true;
+
+    const texSurf = new THREE.DataTexture(cake.texSurfData, GRID, GRID, THREE.RGBAFormat);
+    texSurf.magFilter = THREE.LinearFilter;
+    texSurf.minFilter = THREE.LinearFilter;
+    texSurf.flipY = true;
+    texSurf.needsUpdate = true;
+
+    const bN = cake.bubbleGridSize || BUBBLE_GRID;
+    const texBubble = new THREE.DataTexture(cake.texBubbleData, bN, bN, THREE.RGBAFormat);
+    texBubble.magFilter = THREE.LinearFilter;
+    texBubble.minFilter = THREE.LinearFilter;
+    texBubble.flipY = true;
+    texBubble.needsUpdate = true;
+
+    const makeUniforms = (side) => ({
+      uTexMain: { value: texMain },
+      uTexSurf: { value: texSurf },
+      uTexBubble: { value: texBubble },
+      uSide: { value: side },
+      uPuff: { value: cake.puffScale },
+      uGridSpan: { value: GRID_SPAN },
+      uSeed: { value: (cake.seed % 10000) * 0.13 },
+      uTime: { value: 0 },
+      uIsAirborne: { value: 0 },
+      uOnPlate: { value: 1.0 },
+      uButter0: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uButter1: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uButter2: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uSyrupAmt: { value: 0 },
+      uSyrupCenter: { value: new THREE.Vector2(0, 0) },
+      uSyrupR: { value: 0 },
+      uBubbleTexel: { value: 1 / bN },
+    });
+
+    const topMat = new THREE.ShaderMaterial({
+      vertexShader: HOTCAKE_VERT,
+      fragmentShader: HOTCAKE_FRAG,
+      uniforms: makeUniforms(1.0),
+      side: THREE.FrontSide,
+      transparent: true,
+      depthWrite: true,
+    });
+
+    const botMat = new THREE.ShaderMaterial({
+      vertexShader: HOTCAKE_VERT,
+      fragmentShader: HOTCAKE_FRAG,
+      uniforms: makeUniforms(-1.0),
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: true,
+    });
+
+    const geo = isTopTier ? this.plateTopGeo : this.plateLowGeo;
+    const topMesh = new THREE.Mesh(geo, topMat);
+    const botMesh = new THREE.Mesh(geo, botMat);
+    topMesh.frustumCulled = false;
+    botMesh.frustumCulled = false;
+
+    const group = new THREE.Group();
+    group.add(topMesh);
+    group.add(botMesh);
+    this.plateStackGroup.add(group);
+
+    view = { group, topMesh, botMesh, texMain, texSurf, texBubble, topMat, botMat };
+    this.platedViews.set(cake.id, view);
+    return view;
+  }
+
+  // Ray-march a plated cake's exact height texture along world direction (cosA, sinA) to find exact edge radius
+  _sampleCakeEdgeRadius(cake, worldAngle, hThreshold = 0.22) {
+    const cosR = Math.cos(-cake.rotY);
+    const sinR = Math.sin(-cake.rotY);
+    const wx = Math.cos(worldAngle);
+    const wz = Math.sin(worldAngle);
+    const lxDir = wx * cosR - wz * sinR;
+    const lzDirRaw = wx * sinR + wz * cosR;
+    const lzDir = cake.flipped ? -lzDirRaw : lzDirRaw;
+
+    const data = cake.texMainData;
+    const maxR = Math.min(GRID_SPAN * 0.48, cake.boundsRadius + 0.06);
+    const steps = 40;
+    let edgeR = cake.boundsRadius * 0.82;
+    for (let s = steps; s >= 2; s--) {
+      const r = (s / steps) * maxR;
+      const u = (lxDir * r) / GRID_SPAN + 0.5;
+      const v = (lzDir * r) / GRID_SPAN + 0.5;
+      if (u < 0.01 || u > 0.99 || v < 0.01 || v > 0.99) continue;
+      const gi = Math.min(GRID - 1, Math.max(0, Math.round(u * (GRID - 1))));
+      const gj = Math.min(GRID - 1, Math.max(0, Math.round(v * (GRID - 1))));
+      const h = (data[(gj * GRID + gi) * 4] / 255) * 1.45;
+      if (h >= hThreshold) {
+        edgeR = r;
+        break;
+      }
+    }
+    return edgeR;
+  }
+
+  _updateSyrupDrips(plateSim, top, topY) {
+    const sy = plateSim.syrup;
+    const drips = sy.drips;
+
+    while (this.syrupDripViews.length < drips.length) {
+      const tubeMesh = new THREE.Mesh(new THREE.BufferGeometry(), this.syrupDripMat);
+      const beadMesh = new THREE.Mesh(this.syrupBeadGeo, this.syrupDripMat);
+      tubeMesh.visible = false;
+      beadMesh.visible = false;
+      this.syrupDripGroup.add(tubeMesh);
+      this.syrupDripGroup.add(beadMesh);
+      this.syrupDripViews.push({ tubeMesh, beadMesh, lastLen: -1, lastTopId: -1 });
+    }
+
+    const stack = plateSim.stack;
+    const contourAtY = (y) => {
+      let best = top;
+      let bestDist = Infinity;
+      for (let k = stack.length - 1; k >= 0; k--) {
+        const c = stack[k];
+        const d = Math.abs(y - c.y);
+        if (d < bestDist) {
+          bestDist = d;
+          best = c;
+        }
+      }
+      return best;
+    };
+
+    for (let i = 0; i < drips.length; i++) {
+      const d = drips[i];
+      const dv = this.syrupDripViews[i];
+      if (d.length < 0.018) {
+        dv.tubeMesh.visible = false;
+        dv.beadMesh.visible = false;
+        dv.lastLen = 0;
+        continue;
+      }
+
+      if (Math.abs(d.length - dv.lastLen) > 0.008 || dv.lastLen <= 0 || dv.lastTopId !== top.id) {
+        dv.lastLen = d.length;
+        dv.lastTopId = top.id;
+        const pts = [];
+        const ang = d.angle;
+        const cosA = Math.cos(ang);
+        const sinA = Math.sin(ang);
+
+        // Find millimeter-exact top pancake edge radius at this angle!
+        const rEdgeTop = this._sampleCakeEdgeRadius(top, ang, 0.24);
+        const rShoulder = this._sampleCakeEdgeRadius(top, ang, 0.50);
+
+        // Smoothly hug top surface -> rounded shoulder -> continuous glistening amber ribbon down side wall!
+        pts.push(new THREE.Vector3(
+          top.offsetX + cosA * (rShoulder * 0.84),
+          topY + 0.002,
+          top.offsetZ + sinA * (rShoulder * 0.84)
+        ));
+        pts.push(new THREE.Vector3(
+          top.offsetX + cosA * (rShoulder * 0.99),
+          topY - 0.006,
+          top.offsetZ + sinA * (rShoulder * 0.99)
+        ));
+        pts.push(new THREE.Vector3(
+          top.offsetX + cosA * (rEdgeTop * 1.014),
+          topY - 0.032,
+          top.offsetZ + sinA * (rEdgeTop * 1.014)
+        ));
+
+        const segs = Math.max(4, Math.ceil(d.length / 0.042));
+        for (let s = 1; s <= segs; s++) {
+          const frac = s / segs;
+          const yy = Math.max(PLATE_WELL_Y + 0.012, topY - 0.034 - (d.length - 0.016) * frac);
+          const layer = contourAtY(yy);
+          const wobble = Math.sin(frac * 4.5 + i * 2.1) * 0.016;
+          const a = ang + wobble;
+          // Hug just outside the exact pancake edge (h=0.12) so the ribbon is unbroken & glossy!
+          const layerR = this._sampleCakeEdgeRadius(layer, a, 0.12) * 1.008;
+          const dyFromMid = Math.abs(yy - layer.y) / Math.max(0.04, layer.halfThickness);
+          const tuck = 1.0 - 0.012 * Math.min(1, dyFromMid * dyFromMid);
+          pts.push(new THREE.Vector3(
+            layer.offsetX + Math.cos(a) * layerR * tuck,
+            yy,
+            layer.offsetZ + Math.sin(a) * layerR * tuck
+          ));
+        }
+
+        const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.25);
+        const newGeo = new THREE.TubeGeometry(curve, Math.max(12, segs * 3), d.width, 8, false);
+        dv.tubeMesh.geometry.dispose();
+        dv.tubeMesh.geometry = newGeo;
+
+        const tip = pts[pts.length - 1];
+        dv.beadMesh.position.copy(tip);
+        dv.beadMesh.scale.set(d.width * 1.32, d.width * 1.72, d.width * 1.32);
+      }
+
+      dv.tubeMesh.visible = true;
+      dv.beadMesh.visible = true;
+    }
+  }
+
+  renderPlate(plateSim, dt) {
+    const stack = plateSim.stack;
+    const count = stack.length;
+    const stackH = plateSim.getStackHeight();
+    const top = plateSim.getTopCake();
+    const topY = plateSim.getStackTopY();
+
+    // 1. Update table, plate, fork (>=10), ceiling (>=40)
+    const showFork = count >= 10;
+    this.forkGroup.visible = showFork;
+    this.tableMat.uniforms.uShowFork.value = showFork ? 1.0 : 0.0;
+    this.tableMat.uniforms.uStackHeight.value = stackH;
+
+    const showCeiling = count >= 38;
+    this.ceilingGroup.visible = showCeiling;
+
+    if (stack.length > 0) {
+      this.plateMat.uniforms.uStackRadius.value = stack[0].boundsRadius;
+      this.plateMat.uniforms.uStackOffset.value.set(stack[0].offsetX, stack[0].offsetZ);
+    }
+    this.plateMat.uniforms.uSyrupPool.value = plateSim.syrup.platePool;
+
+    // 2. Sync stacked hotcakes
+    const activeIds = new Set();
+    for (let i = 0; i < count; i++) {
+      const cake = stack[i];
+      activeIds.add(cake.id);
+      const isTop = i === count - 1;
+      const isTopTier = i >= count - 4;
+      const view = this.ensurePlatedView(cake, isTopTier);
+
+      // Drop & pillowy landing squish
+      let cy = cake.y;
+      let sy = 1.0;
+      let sxz = 1.0;
+      if (cake.dropT < 1.0) {
+        const easeIn = cake.dropT * cake.dropT;
+        cy = cake.dropStartY + (cake.y - cake.dropStartY) * easeIn;
+      } else if (cake.dropBounceT > 0 && cake.dropBounceT < 0.55) {
+        const bt = cake.dropBounceT;
+        const damp = Math.exp(-bt * 10.0);
+        const osc = Math.sin(bt * 24.0) * damp;
+        sy = 1.0 - 0.14 * Math.exp(-bt * 13.0) + osc * 0.06;
+        sxz = 1.0 / Math.sqrt(Math.max(0.8, sy));
+      }
+
+      view.group.position.set(cake.offsetX, cy, cake.offsetZ);
+      view.group.scale.set(sxz, sy, sxz);
+      view.group.rotation.set(cake.flipped ? Math.PI : 0, cake.rotY, 0);
+
+      // Update toppings uniforms ONLY on the top pancake (mapped into its local rotated frame)
+      const activeMat = cake.flipped ? view.botMat : view.topMat;
+      const otherMat = cake.flipped ? view.topMat : view.botMat;
+
+      otherMat.uniforms.uButter0.value.set(0, 0, 0, 0);
+      otherMat.uniforms.uButter1.value.set(0, 0, 0, 0);
+      otherMat.uniforms.uButter2.value.set(0, 0, 0, 0);
+      otherMat.uniforms.uSyrupAmt.value = 0;
+      otherMat.uniforms.uSyrupR.value = 0;
+
+      if (isTop) {
+        const cosR = Math.cos(-cake.rotY);
+        const sinR = Math.sin(-cake.rotY);
+        const toLocalXZ = (wx, wz) => {
+          const rx = wx * cosR - wz * sinR;
+          const rz = wx * sinR + wz * cosR;
+          // When flipped by PI around X, local +Z maps to -Z in world space
+          return { x: rx, z: cake.flipped ? -rz : rz };
+        };
+
+        const bUniforms = [activeMat.uniforms.uButter0.value, activeMat.uniforms.uButter1.value, activeMat.uniforms.uButter2.value];
+        for (let bi = 0; bi < 3; bi++) {
+          if (bi < plateSim.butters.length && plateSim.butters[bi].landed) {
+            const b = plateSim.butters[bi];
+            const lp = toLocalXZ(b.lx, b.lz);
+            bUniforms[bi].set(lp.x, lp.z, b.puddleR, b.puddleStrength);
+          } else {
+            bUniforms[bi].set(0, 0, 0, 0);
+          }
+        }
+
+        const sLocal = toLocalXZ(plateSim.syrup.centerX, plateSim.syrup.centerZ);
+        activeMat.uniforms.uSyrupAmt.value = plateSim.syrup.amount;
+        activeMat.uniforms.uSyrupCenter.value.set(sLocal.x, sLocal.z);
+        activeMat.uniforms.uSyrupR.value = plateSim.syrup.puddleR;
+      } else {
+        activeMat.uniforms.uButter0.value.set(0, 0, 0, 0);
+        activeMat.uniforms.uButter1.value.set(0, 0, 0, 0);
+        activeMat.uniforms.uButter2.value.set(0, 0, 0, 0);
+        activeMat.uniforms.uSyrupAmt.value = 0;
+        activeMat.uniforms.uSyrupR.value = 0;
+      }
+    }
+
+    // Cleanup removed plated views
+    for (const [id, view] of this.platedViews.entries()) {
+      if (!activeIds.has(id)) {
+        this.plateStackGroup.remove(view.group);
+        view.texMain.dispose();
+        view.texSurf.dispose();
+        view.texBubble.dispose();
+        view.topMat.dispose();
+        view.botMat.dispose();
+        this.platedViews.delete(id);
+      }
+    }
+
+    // 3. Sync melting Butter pats
+    for (let i = 0; i < this.butterPool.length; i++) {
+      const slot = this.butterPool[i];
+      if (top && i < plateSim.butters.length) {
+        const b = plateSim.butters[i];
+        slot.mesh.visible = true;
+        slot.mat.uniforms.uMelt.value = b.melt;
+
+        // Shrink & flatten gently as it melts into a smaller rounded butter cushion
+        const shrinkXZ = 1.0 - b.melt * 0.42;
+        const shrinkY  = 1.0 - b.melt * 0.62;
+        let bounceY = 1.0;
+        if (b.landed && b.bounceT > 0 && b.bounceT < 0.45) {
+          const damp = Math.exp(-b.bounceT * 12.0);
+          bounceY = 1.0 - 0.18 * damp * Math.cos(b.bounceT * 26.0);
+        }
+
+        const halfH = 0.056 * shrinkY * bounceY;
+        const restY = topY + halfH - 0.012;
+        const curY = b.landed
+          ? restY
+          : (restY + 0.72 * (1 - b.fallT * b.fallT));
+
+        slot.mesh.position.set(top.offsetX + b.lx, curY, top.offsetZ + b.lz);
+        slot.mesh.rotation.set(0, b.rotY, 0);
+        slot.mesh.scale.set(shrinkXZ, shrinkY * bounceY, shrinkXZ);
+      } else {
+        slot.mesh.visible = false;
+      }
+    }
+
+    // 4. Sync Maple Syrup stream & side drips
+    const sy = plateSim.syrup;
+    this.syrupStreamMat.uniforms.uTime.value = plateSim.time;
+    this.syrupDripMat.uniforms.uTime.value = plateSim.time;
+
+    if (top && sy.streamStrength > 0.02) {
+      this.syrupStreamMesh.visible = true;
+      const sx = top.offsetX + sy.pourX;
+      const sz = top.offsetZ + sy.pourZ;
+      this.syrupStreamMesh.position.set(sx, topY - 0.01, sz);
+      const thick = 0.35 + 0.65 * sy.streamStrength;
+      this.syrupStreamMesh.scale.set(thick, 1.0, thick);
+    } else {
+      this.syrupStreamMesh.visible = false;
+    }
+
+    if (top) {
+      this._updateSyrupDrips(plateSim, top, topY);
+    } else {
+      for (const dv of this.syrupDripViews) {
+        dv.tubeMesh.visible = false;
+        dv.beadMesh.visible = false;
+      }
+    }
+
+    // 5. Update 35-degree angled plate camera (pulls back gracefully as stack grows to 10, 20, 50!)
+    const aspect = this.camera.aspect;
+    const isPortrait = aspect < 0.85;
+    const vFovRad = THREE.MathUtils.degToRad(this.camera.fov);
+    const tanHalfV = Math.tan(vFovRad * 0.5);
+    const tanHalfH = tanHalfV * aspect;
+
+    // Fit plate width (radius ~1.35, slightly wider when fork shows) AND total stack height
+    const fitWidthR = showFork ? 1.65 : 1.38;
+    const distW = (fitWidthR / (isPortrait ? 0.90 : 0.78)) / Math.max(0.15, tanHalfH);
+    // For tall towers (20..50), pull back dramatically and lower elevation slightly at 50 so ceiling shows!
+    const tallFrac = Math.max(0, Math.min(1, (count - 18) / 32));
+    const targetElevDeg = count >= 40 ? 22.0 - tallFrac * 6.0 : (35.0 - Math.min(6.0, stackH * 1.4));
+    const elevRad = THREE.MathUtils.degToRad(targetElevDeg);
+
+    const verticalSpan = Math.max(0.95, stackH * 0.68 + 0.72);
+    const distH = (verticalSpan / (isPortrait ? 0.62 : 0.72)) / Math.max(0.15, tanHalfV);
+    const targetDist = Math.max(distW, distH) * (count >= 40 ? 1.18 : 1.0);
+    const targetLookY = count >= 40
+      ? PLATE_WELL_Y + stackH * 0.54
+      : PLATE_WELL_Y + stackH * 0.44 + 0.04;
+
+    const cs = this.plateCamState;
+    if (!cs.initialized) {
+      cs.dist = targetDist;
+      cs.lookY = targetLookY;
+      cs.elevDeg = targetElevDeg;
+      cs.initialized = true;
+    } else {
+      const k = Math.min(1, dt * 4.5);
+      cs.dist += (targetDist - cs.dist) * k;
+      cs.lookY += (targetLookY - cs.lookY) * k;
+      cs.elevDeg += (targetElevDeg - cs.elevDeg) * k;
+    }
+
+    const eRad = THREE.MathUtils.degToRad(cs.elevDeg);
+    const horiz = cs.dist * Math.cos(eRad);
+    const camY = cs.lookY + cs.dist * Math.sin(eRad);
+    const camX = Math.sin(this.plateOrbitYaw) * horiz;
+    const camZ = Math.cos(this.plateOrbitYaw) * horiz;
+
+    this.camera.position.set(camX, camY, camZ);
+    this.camera.lookAt(0, cs.lookY, 0);
+
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  render(panSim, plateSimOrDt, maybeDt) {
+    // Support both render(panSim, dt) and render(panSim, plateSim, dt)
+    let plateSim = null;
+    let dt = 1 / 60;
+    if (typeof plateSimOrDt === 'number') {
+      dt = plateSimOrDt;
+    } else {
+      plateSim = plateSimOrDt;
+      dt = typeof maybeDt === 'number' ? maybeDt : 1 / 60;
+    }
+
+    if (this.mode === 'plate' && plateSim) {
+      this.renderPlate(plateSim, dt);
+      return;
+    }
+
     const t = panSim.time;
 
     // 1. Pan tilt/lift animation when cooled on wet cloth (ぬれ布巾)
@@ -594,7 +1398,7 @@ export class HotcakeRenderer {
       view.texSurf.needsUpdate = true;
       view.texBubble.needsUpdate = true;
 
-      const isAir = p.flip.active ? 1.0 : 0.0;
+      const isAir = (p.flip.active || p.drag.lift > 0.02) ? 1.0 : 0.0;
       view.topMat.uniforms.uPuff.value = p.puffScale;
       view.botMat.uniforms.uPuff.value = p.puffScale;
       view.topMat.uniforms.uTime.value = t;
@@ -616,20 +1420,34 @@ export class HotcakeRenderer {
         sxz = 1.0 / Math.sqrt(Math.max(0.75, sy));
       }
 
-      view.group.position.set(p.cx, restY * sy + p.flip.y, p.cz);
+      // Smooth drag-to-plate lift & tracking offset
+      const dragTargetLift = p.drag.active ? 0.34 : 0.0;
+      p.drag.lift += (dragTargetLift - p.drag.lift) * Math.min(1, dt * 14);
+      if (!p.drag.active) {
+        p.drag.dx += (0 - p.drag.dx) * Math.min(1, dt * 12);
+        p.drag.dz += (0 - p.drag.dz) * Math.min(1, dt * 12);
+      }
+
+      const drawX = p.cx + p.drag.dx;
+      const drawZ = p.cz + p.drag.dz;
+      const drawLift = p.flip.y + p.drag.lift;
+
+      view.group.position.set(drawX, restY * sy + drawLift, drawZ);
       view.group.scale.set(sxz, sy, sxz);
 
       const wobbleZ = p.flip.active
         ? Math.sin((p.flip.t / p.flip.duration) * Math.PI) * p.flip.wobbleZ
         : 0;
+      const dragTiltZ = p.drag.active ? -p.drag.dx * 0.18 : 0;
+      const dragTiltX = p.drag.active ? p.drag.dz * 0.14 : 0;
       view.group.rotation.set(
-        p.flip.rotX + p.rimTiltX,
+        p.flip.rotX + p.rimTiltX + dragTiltX,
         0,
-        wobbleZ + p.rimTiltZ
+        wobbleZ + p.rimTiltZ + dragTiltZ
       );
 
       if (i < 4 && p.volume > 2) {
-        shadows[i].set(p.cx, p.cz, Math.max(0.12, p.boundsRadius * 0.995), p.flip.y);
+        shadows[i].set(drawX, drawZ, Math.max(0.12, p.boundsRadius * 0.995), drawLift);
       }
     }
 

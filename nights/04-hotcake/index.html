@@ -38,7 +38,35 @@
 
     <div class="flip-hint" id="flip-hint" aria-live="polite">ぷつぷつが出たら、返しどき</div>
 
-    <div class="hud-bottom">
+    <!-- お皿へ（長押しドラッグ先の案内） -->
+    <div class="plate-drop-zone" id="plate-drop-zone" aria-hidden="true">
+      <span class="plate-drop-rim"></span>
+      <span class="plate-drop-label">お皿へ</span>
+    </div>
+
+    <!-- ホットケーキの近くに出る小さな「お皿へ」ボタン -->
+    <button class="to-plate-btn" id="to-plate-btn" type="button" aria-label="お皿へ移す">
+      <span class="to-plate-dot" aria-hidden="true"></span>
+      <span>お皿へ</span>
+    </button>
+
+    <!-- 焼き色見本帳（塗料の色見本帳のような細長い紙片） -->
+    <aside class="swatch-card" id="swatch-card" aria-live="polite" aria-label="焼き色見本帳">
+      <div class="swatch-paper">
+        <span class="swatch-hole" aria-hidden="true"></span>
+        <span class="swatch-practice" id="swatch-practice">1枚目は練習</span>
+        <span class="swatch-seal" id="swatch-seal" aria-label="最高評価の金シール"></span>
+        <div class="swatch-header">焼き色見本</div>
+        <div class="swatch-chips" id="swatch-chips"></div>
+        <div class="swatch-footer">
+          <div class="swatch-name" id="swatch-name">喫茶店のモーニング</div>
+          <div class="swatch-note" id="swatch-note">絵本のやつ</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- フライパン画面の下部UI -->
+    <div class="hud-bottom" id="pan-hud-bottom">
       <!-- ぬれ布巾 -->
       <button class="cloth-btn" id="cloth-btn" type="button" aria-label="ぬれ布巾でフライパンを冷ます">
         <span class="cloth-visual" aria-hidden="true">
@@ -66,6 +94,34 @@
             <span class="knob-pointer"></span>
           </span>
         </button>
+      </div>
+    </div>
+
+    <!-- お皿画面のUI -->
+    <div class="plate-hud" id="plate-hud" aria-hidden="true">
+      <div class="plate-meta">
+        <div class="total-counter" id="total-counter">通算 0枚</div>
+        <div class="milestone-tag" id="milestone-tag"></div>
+      </div>
+
+      <div class="plate-controls">
+        <div class="plate-toppings">
+          <button class="plate-circle-btn" id="butter-btn" type="button" aria-label="バターをのせる">
+            <span class="butter-icon" aria-hidden="true"></span>
+            <span class="plate-btn-label">バター</span>
+          </button>
+
+          <button class="plate-circle-btn" id="syrup-btn" type="button" aria-label="メープルシロップをかける（長押し）">
+            <svg class="syrup-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M9.5 3.5h5v2.2c0 .6.4 1.1.9 1.5l1.6 1.2c.8.6 1.2 1.6 1.2 2.6v7.5c0 1.4-1.1 2.5-2.5 2.5H8.3c-1.4 0-2.5-1.1-2.5-2.5V11c0-1 .5-2 1.2-2.6l1.6-1.2c.5-.4.9-.9.9-1.5V3.5z" fill="rgba(201,138,58,0.42)" stroke="rgba(244,210,152,0.88)" stroke-width="1.35" stroke-linejoin="round"/>
+              <path d="M7.6 13.5h8.8v4.8c0 .8-.6 1.4-1.4 1.4H9c-.8 0-1.4-.6-1.4-1.4v-4.8z" fill="rgba(164,92,26,0.85)"/>
+              <line x1="9" y1="3.5" x2="15" y2="3.5" stroke="rgba(244,226,192,0.92)" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <span class="plate-btn-label">シロップ</span>
+          </button>
+        </div>
+
+        <button class="paper-tag-btn" id="bake-more-btn" type="button">もう1枚焼く</button>
       </div>
     </div>
   </div>
