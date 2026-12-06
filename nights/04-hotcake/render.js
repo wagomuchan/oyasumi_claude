@@ -55,8 +55,8 @@ export class HotcakeRenderer {
     this.buildSpatula();
     this.buildAtmosphere();
 
-    // Shared high-res pancake plane geometry (160x160 for ultra-crisp pillow rim & domes)
-    this.pancakeGeo = new THREE.PlaneGeometry(GRID_SPAN, GRID_SPAN, 160, 160);
+    // Shared high-res pancake plane geometry (200x200 for silky-smooth rounded silhouette & domes)
+    this.pancakeGeo = new THREE.PlaneGeometry(GRID_SPAN, GRID_SPAN, 200, 200);
     this.pancakeGeo.rotateX(-Math.PI / 2);
 
     // Map pancakeId -> { group, topMesh, botMesh, texMain, texSurf, topMat, botMat }
@@ -100,18 +100,18 @@ export class HotcakeRenderer {
   }
 
   setupLights() {
-    // Warm overhead kitchen lamp
-    const key = new THREE.DirectionalLight(0xffe6c7, 2.1);
-    key.position.set(-2.5, 7.2, -1.8);
+    // Warm upper-left kitchen lamp (matches shader L1)
+    const key = new THREE.DirectionalLight(0xffeed8, 2.3);
+    key.position.set(-4.2, 5.4, -3.4);
     this.scene.add(key);
 
     // Cool midnight window fill
-    const fill = new THREE.DirectionalLight(0x7ba4d8, 0.72);
+    const fill = new THREE.DirectionalLight(0x88b0e0, 0.78);
     fill.position.set(4.5, 3.2, 3.6);
     this.scene.add(fill);
 
     // Soft hemisphere ambient
-    const hemi = new THREE.HemisphereLight(0xede4d8, 0x1e2024, 0.52);
+    const hemi = new THREE.HemisphereLight(0xf0e9e0, 0x1c1e22, 0.56);
     this.scene.add(hemi);
   }
 
@@ -246,66 +246,82 @@ export class HotcakeRenderer {
     const panMesh = new THREE.Mesh(panGeo, this.panMat);
     this.panGroup.add(panMesh);
 
-    // Handle extending toward bottom-right (+X, +Z) off-screen
+    // Long turned wooden handle extending cleanly toward bottom-right (+X, +Z) off-screen
     const handleGroup = new THREE.Group();
-    const handleAngle = 0.62; // ~35.5 degrees toward bottom-right
+    const handleAngle = 1.04; // ~59.5 degrees down-right so a generous wooden handle spans off-screen
     handleGroup.rotation.y = -handleAngle;
 
-    const metalMat = new THREE.MeshStandardMaterial({
-      color: 0x1d1f23,
-      roughness: 0.36,
-      metalness: 0.82,
+    const bracketMat = new THREE.MeshStandardMaterial({
+      color: 0x454952,
+      roughness: 0.32,
+      metalness: 0.86,
+    });
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: 0xa2a9b6,
+      roughness: 0.24,
+      metalness: 0.92,
     });
 
-    // Sleek tapered iron neck attaching pan rim to wooden handle
-    const neckPts = [
-      new THREE.Vector2(0.088, 0.0),
-      new THREE.Vector2(0.072, 0.14),
-      new THREE.Vector2(0.068, 0.28),
-      new THREE.Vector2(0.078, 0.36),
-    ];
-    const bracketGeo = new THREE.LatheGeometry(neckPts, 24);
-    bracketGeo.scale(0.52, 1.0, 1.25);
-    const bracket = new THREE.Mesh(bracketGeo, metalMat);
-    bracket.rotation.z = -Math.PI / 2 + 0.16;
-    bracket.position.set(1.13, 0.195, 0);
-    handleGroup.add(bracket);
+    // Inner pan wall mounting plate + two crisp stainless rivets
+    const plateGeo = new THREE.BoxGeometry(0.025, 0.085, 0.20);
+    const plate = new THREE.Mesh(plateGeo, bracketMat);
+    plate.position.set(1.135, 0.165, 0);
+    plate.rotation.z = -0.32;
+    handleGroup.add(plate);
 
-    // Metal ferrule collar
-    const collarGeo = new THREE.CylinderGeometry(0.072, 0.084, 0.15, 24);
-    collarGeo.rotateZ(-Math.PI / 2);
-    const collar = new THREE.Mesh(collarGeo, metalMat);
-    collar.position.set(1.42, 0.245, 0);
-    collar.rotation.z = 0.16;
-    handleGroup.add(collar);
-
-    // Two subtle steel rivets on the inner pan wall where bracket attaches
-    const rivetGeo = new THREE.SphereGeometry(0.028, 12, 10);
-    for (const rz of [-0.055, 0.055]) {
-      const rivet = new THREE.Mesh(rivetGeo, metalMat);
+    const rivetGeo = new THREE.SphereGeometry(0.026, 14, 12);
+    for (const rz of [-0.056, 0.056]) {
+      const rivet = new THREE.Mesh(rivetGeo, steelMat);
       rivet.scale.set(0.45, 1.0, 1.0);
-      rivet.position.set(1.115, 0.155, rz);
+      rivet.position.set(1.12, 0.162, rz);
       handleGroup.add(rivet);
     }
 
-    // Turned wooden handle extending cleanly past the screen edge
-    const woodPts = [
-      new THREE.Vector2(0.068, 0.0),
-      new THREE.Vector2(0.086, 0.18),
-      new THREE.Vector2(0.098, 0.62),
-      new THREE.Vector2(0.112, 1.25),
-      new THREE.Vector2(0.106, 1.68),
-      new THREE.Vector2(0.055, 1.82),
-      new THREE.Vector2(0.0, 1.85),
+    // Compact tapered iron neck attaching pan rim to wooden handle
+    const neckPts = [
+      new THREE.Vector2(0.088, 0.0),
+      new THREE.Vector2(0.072, 0.10),
+      new THREE.Vector2(0.068, 0.20),
+      new THREE.Vector2(0.078, 0.25),
     ];
-    const woodGeo = new THREE.LatheGeometry(woodPts, 32);
+    const bracketGeo = new THREE.LatheGeometry(neckPts, 24);
+    bracketGeo.scale(0.54, 1.0, 1.18);
+    const bracket = new THREE.Mesh(bracketGeo, bracketMat);
+    bracket.rotation.z = -Math.PI / 2 + 0.15;
+    bracket.position.set(1.14, 0.195, 0);
+    handleGroup.add(bracket);
+
+    // Brushed metal ferrule collar fastening the wood handle
+    const collarGeo = new THREE.CylinderGeometry(0.078, 0.086, 0.13, 28);
+    collarGeo.rotateZ(-Math.PI / 2);
+    const collar = new THREE.Mesh(collarGeo, steelMat);
+    collar.position.set(1.37, 0.232, 0);
+    collar.rotation.z = 0.15;
+    handleGroup.add(collar);
+
+    // Small steel pin rivet on top of the metal collar
+    const pin = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 8), steelMat);
+    pin.position.set(1.37, 0.308, 0);
+    handleGroup.add(pin);
+
+    // Long turned dark-brown wooden handle extending well past the screen edge
+    const woodPts = [
+      new THREE.Vector2(0.074, 0.0),
+      new THREE.Vector2(0.088, 0.18),
+      new THREE.Vector2(0.104, 0.72),
+      new THREE.Vector2(0.118, 1.45),
+      new THREE.Vector2(0.122, 2.25),
+      new THREE.Vector2(0.095, 2.55),
+      new THREE.Vector2(0.0, 2.62),
+    ];
+    const woodGeo = new THREE.LatheGeometry(woodPts, 36);
     this.woodMat = new THREE.ShaderMaterial({
       vertexShader: WOOD_VERT,
       fragmentShader: WOOD_FRAG,
     });
     const woodMesh = new THREE.Mesh(woodGeo, this.woodMat);
-    woodMesh.rotation.z = -Math.PI / 2 + 0.16;
-    woodMesh.position.set(1.48, 0.255, 0);
+    woodMesh.rotation.z = -Math.PI / 2 + 0.15;
+    woodMesh.position.set(1.42, 0.240, 0);
     handleGroup.add(woodMesh);
 
     this.panGroup.add(handleGroup);
@@ -393,7 +409,7 @@ export class HotcakeRenderer {
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(steamGeo, mat);
-      mesh.position.y = 0.24 + i * 0.18;
+      mesh.position.y = 0.38 + i * 0.18;
       mesh.rotation.y = i * 1.1;
       this.panGroup.add(mesh);
       this.steamLayers.push({ mesh, mat });
@@ -413,7 +429,7 @@ export class HotcakeRenderer {
       depthWrite: false,
     });
     this.shimmerMesh = new THREE.Mesh(shimmerGeo, this.shimmerMat);
-    this.shimmerMesh.position.y = 0.42;
+    this.shimmerMesh.position.y = 0.58;
     this.panGroup.add(this.shimmerMesh);
   }
 
@@ -586,8 +602,8 @@ export class HotcakeRenderer {
       view.topMat.uniforms.uIsAirborne.value = isAir;
       view.botMat.uniforms.uIsAirborne.value = isAir;
 
-      // Rest height so bottom shell sits gently on pan surface (y = 0)
-      const restY = (0.022 + 0.046 * Math.min(1.1, Math.max(0.25, p.maxH))) * p.puffScale;
+      // Rest height so bottom shell sits gently on pan surface (y = -0.012)
+      const restY = (0.026 + 0.050 * Math.min(1.15, Math.max(0.25, p.maxH))) * p.puffScale;
 
       // Landing squish-bounce spring
       let sy = 1.0;
@@ -613,7 +629,7 @@ export class HotcakeRenderer {
       );
 
       if (i < 4 && p.volume > 2) {
-        shadows[i].set(p.cx, p.cz, Math.max(0.12, p.boundsRadius * 0.96), p.flip.y);
+        shadows[i].set(p.cx, p.cz, Math.max(0.12, p.boundsRadius * 0.995), p.flip.y);
       }
     }
 
@@ -716,7 +732,7 @@ export class HotcakeRenderer {
     const sizzle = panSim.getSizzleLevel();
     const burnt = panSim.getBurntSmokeLevel();
     const steamBoost = panSim.clothSteamBurst;
-    const baseSteam = Math.min(0.48, sizzle * 0.20 + steamBoost * 0.45 + burnt * 0.34);
+    const baseSteam = Math.min(0.42, sizzle * 0.14 + steamBoost * 0.42 + burnt * 0.22);
     const smokeMix = burnt > 0.05 ? Math.min(0.95, burnt * 0.96 * (1 - steamBoost * 0.7)) : 0;
 
     for (let i = 0; i < this.steamLayers.length; i++) {
