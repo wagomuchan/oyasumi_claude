@@ -53,6 +53,10 @@ function enterPlateMode(snapCamera = true) {
 function enterPanMode() {
   appMode = 'pan';
   plateSim.setSyrupPouring(false);
+  for (let i = 0; i < panSim.pancakes.length; i++) {
+    const p = panSim.pancakes[i];
+    if (p.dirtyMain || p.dirtyBubble) p.packTextures();
+  }
   renderer.setMode('pan', false);
   ui.setMode('pan');
 }
@@ -422,6 +426,7 @@ function frame(now) {
 
   // Always step pan simulation (frying pan temp & cooking continue when checking plate!)
   panSim.step(dt, {
+    inPlateMode: appMode === 'plate',
     onBubblePop(radius) {
       if (appMode === 'pan') sound.playBubblePop(radius);
     },

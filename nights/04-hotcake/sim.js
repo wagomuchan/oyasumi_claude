@@ -134,10 +134,10 @@ export class PancakeSim {
       for (let i = 0; i < N; i++) {
         const u = i / N;
         const idx = j * N + i;
-        const macro = fbm2D(u * 2.1 + 1.2, v * 2.1 + 2.7, this.seed, 3);
-        const cloud = fbm2D(u * 4.4 + 6.1, v * 4.4 + 3.4, this.seed + 77, 2);
-        // Smooth gentle cloud-like variation ~0.90..1.10
-        this.mottle[idx] = 0.89 + 0.14 * macro + 0.08 * cloud;
+        const macro = fbm2D(u * 1.45 + 1.2, v * 1.45 + 2.7, this.seed, 3);
+        const cloud = fbm2D(u * 2.8 + 6.1, v * 2.8 + 3.4, this.seed + 77, 2);
+        // Smooth gentle large-scale cloud-like variation ~0.87..1.13
+        this.mottle[idx] = 0.87 + 0.17 * macro + 0.09 * cloud;
         // Very low-frequency smooth yield variation (~0.93..1.07) -> gently organic round outline, zero jaggedness
         const ev = fbm2D(u * 2.6 + 3.1, v * 2.6 + 5.4, this.seed + 313, 2);
         this.edgeVar[idx] = 0.92 + 0.16 * ev;
@@ -157,18 +157,30 @@ export class PancakeSim {
     this.meanCookUp = 0;
     this.maxCookAny = 0;
     this.boundsRadius = 0.15;
+    this.centerLx = 0;
+    this.centerLz = 0;
+    this.shadowRadius = 0.14;
     this.bboxMinI = (N >> 1) - 16;
     this.bboxMaxI = (N >> 1) + 16;
     this.bboxMinJ = (N >> 1) - 16;
     this.bboxMaxJ = (N >> 1) + 16;
     this.isFlowing = true;
-    this.dirtyTextures = true;
+    this.dirtyMain = true;
+    this.dirtyBubble = true;
+    this.hasDomes = false;
+    this.domeMinX = BN;
+    this.domeMaxX = 0;
+    this.domeMinY = BN;
+    this.domeMaxY = 0;
+    this.texMainVersion = 0;
+    this.texBubbleVersion = 0;
+    this.cookDtAcc = 0;
     this.frameCounter = 0;
 
     this.texMainData = new Uint8Array(len * 4);
     this.texSurfData = new Uint8Array(len * 4);
     this.texBubbleData = new Uint8Array(bLen * 4);
-    this.packTextures();
+    this.packTextures(true);
   }
 
   worldToGrid(wx, wz) {
@@ -264,8 +276,11 @@ export class PancakeSim {
           this.set[idx] *= (1 - freshFrac * 0.88);
           if (!this.flipped) {
             this.wetA[idx] = Math.min(1, this.wetA[idx] + freshFrac * 0.95);
+            // Fresh cool batter arriving at pan interface briefly cools/wets underside so pour center doesn't over-sear early
+            this.wetB[idx] = Math.min(1, this.wetB[idx] + freshFrac * 0.72);
           } else {
             this.wetB[idx] = Math.min(1, this.wetB[idx] + freshFrac * 0.95);
+            this.wetA[idx] = Math.min(1, this.wetA[idx] + freshFrac * 0.72);
           }
         }
       }
@@ -277,7 +292,7 @@ export class PancakeSim {
     if (j1 + 4 > this.bboxMaxJ) this.bboxMaxJ = Math.min(GRID - 3, j1 + 4);
 
     this.isFlowing = true;
-    this.dirtyTextures = true;
+    this.dirtyMain = true;
   }
 
   // Truly isotropic 4th-order 9-point Bingham-fluid lubrication PDE: dh/dt = div(D(|grad h|, h, set) * grad h)
@@ -357,9 +372,9 @@ export class PancakeSim {
           const grad = Math.hypot(gx, gz);
 
           // Low interior yield so top levels smoothly into a plump ~0.88-1.02 pillow (ZERO central hump!),
-          // with gentle surface-tension rim pinning for a thick rounded outer shoulder.
-          const edgePin = hc < 0.22 ? 0.032 * (1.0 - hc / 0.22) : 0.0;
-          const tau = (0.0044 + edgePin + 0.34 * sc * sc) * edgeVar[idx];
+          // with smooth surface-tension rim pinning for a plump rounded shoulder with silky anti-aliased edge.
+          const edgePin = hc < 0.22 ? 0.036 * (1.0 - hc / 0.22) : 0.0;
+          const tau = (0.0040 + edgePin + 0.30 * sc * sc * sc) * edgeVar[idx];
 
           let D = 0;
           if (grad > tau) {
@@ -370,9 +385,9 @@ export class PancakeSim {
             D = (excess / (grad + 0.0015)) * hBoost * rateScale;
           }
 
-          // Subtle isotropic surface-tension smoothing near the wet rim keeps silhouette silky smooth!
-          if (hc < 0.24 && sc < 0.55) {
-            D += 0.016 * (1.0 - sc / 0.55) * Math.min(1.0, subDt * 60.0);
+          // Smooth isotropic surface-tension rounding near wet rim eliminates 1-texel diagonal stair-stepping!
+          if (hc < 0.15 && sc < 0.50) {
+            D += 0.011 * (1.0 - sc / 0.50) * Math.min(1.0, subDt * 60.0);
           }
 
           // Stability clamp: 0.140 * (10/3) = 0.467 < 0.5 -> strictly positive & unconditionally stable
@@ -471,12 +486,17 @@ export class PancakeSim {
     if (maxDelta < 0.00004) {
       this.isFlowing = false;
     }
-    this.dirtyTextures = true;
+    this.dirtyMain = true;
   }
 
   // Thermal cooking, browning, drying, and realistic bubble/crater lifecycle
   stepCook(dt, panSim, onBubblePop) {
     if (!this.cookedOnPan || this.flip.active) return;
+
+    // Skip expensive grid walk completely when pan is cool, batter has settled, and no live bubbles remain
+    if (panSim.temp < 80 && !this.isFlowing && this.bubbles.length === 0 && !this.hasDomes && this.area > 0) {
+      return;
+    }
 
     const N = GRID;
     const h = this.h;
@@ -501,15 +521,29 @@ export class PancakeSim {
     let cookUpSum = 0;
     let maxCook = 0;
     let maxR2 = 0.02;
+    let minLx = 1e9;
+    let maxLx = -1e9;
+    let minLz = 1e9;
+    let maxLz = -1e9;
 
     const bubbleCandidates = [];
 
-    for (let j = 1; j < N - 1; j++) {
+    const jMin = Math.max(1, this.bboxMinJ - 1);
+    const jMax = Math.min(N - 2, this.bboxMaxJ + 1);
+    const iMin = Math.max(1, this.bboxMinI - 1);
+    const iMax = Math.min(N - 2, this.bboxMaxI + 1);
+    const prevCenterLx = this.centerLx;
+    const prevCenterLz = this.centerLz;
+    const invBoundsR = 1.0 / Math.max(0.22, this.shadowRadius);
+
+    for (let j = jMin; j <= jMax; j++) {
       const row = j * N;
       const lz = ((j + 0.5) / N - 0.5) * GRID_SPAN;
       const wz = this.cz + (this.flipped ? -lz : lz);
+      const dlz = lz - prevCenterLz;
+      const dlz2 = dlz * dlz;
 
-      for (let i = 1; i < N - 1; i++) {
+      for (let i = iMin; i <= iMax; i++) {
         const idx = row + i;
         const hc = h[idx];
         if (hc < 0.018) continue;
@@ -518,6 +552,12 @@ export class PancakeSim {
         const wx = this.cx + lx;
         const r2 = lx * lx + lz * lz;
         if (r2 > maxR2) maxR2 = r2;
+        if (hc >= 0.020) {
+          if (lx < minLx) minLx = lx;
+          if (lx > maxLx) maxLx = lx;
+          if (lz < minLz) minLz = lz;
+          if (lz > maxLz) maxLz = lz;
+        }
 
         activeCells++;
         volSum += hc;
@@ -526,7 +566,8 @@ export class PancakeSim {
         const T = panSim.getTempAt(wx, wz);
 
         // Thin outer band heats and dries noticeably faster -> crisp matte dry ring moves inward!
-        const rNorm = Math.sqrt(r2) / Math.max(0.25, this.boundsRadius);
+        const dlx = lx - prevCenterLx;
+        const rNorm = Math.sqrt(dlx * dlx + dlz2) * invBoundsR;
         const edgeProx = smoothstep(0.55, 0.98, rNorm);
         const thinBoost = 1.0 + 1.85 * edgeProx;
 
@@ -538,7 +579,7 @@ export class PancakeSim {
         const sc = set[idx];
 
         if (T > 90) {
-          wetDown[idx] = Math.max(0.0, wetDown[idx] - ((T - 85) / 85) * 0.16 * dt);
+          wetDown[idx] = Math.max(0.0, wetDown[idx] - ((T - 85) / 85) * 0.22 * dt);
         }
 
         // Upward surface dries progressively from the edge inward with unmistakable matte-vs-glossy contrast
@@ -550,14 +591,16 @@ export class PancakeSim {
           wetUp[idx] = Math.max(targetWetUp, wetUp[idx] - 0.30 * dt);
         }
 
-        // Pan contact: flat contact almost right to the very edge (only thin rounded side rim stays pale cream!)
-        const contact = smoothstep(0.015, 0.056, hc);
-        if (T > 105 && contact > 0.01) {
+        // Pan contact: flat contact almost right to the very edge (only thin 2-3% rounded side rim stays pale cream!)
+        // Brief bottom moisture flash-off before Maillard browning ramps up prevents central pour-point dark bullseye!
+        const contact = smoothstep(0.015, 0.042, hc);
+        const bottomReady = smoothstep(0.95, 0.48, wetDown[idx]);
+        if (T > 105 && contact > 0.01 && bottomReady > 0.005) {
           const normT = Math.max(0, (T - 100) / 100);
-          const maillard = Math.pow(normT, 2.35) * 0.041;
-          // Smooth radial gradient: rich warm center (#9a5823) -> warm golden-brown periphery (#b97a3c)
-          const centerBias = 1.12 - 0.22 * clamp(rNorm * rNorm, 0, 1);
-          const rate = maillard * contact * centerBias * mottle[idx];
+          const maillard = Math.pow(normT, 2.35) * 0.040;
+          // Very gentle radial warmth so browning varies in broad soft clouds, never a dark central spot
+          const centerBias = 1.02 - 0.04 * clamp(rNorm * rNorm, 0, 1);
+          const rate = maillard * contact * bottomReady * centerBias * mottle[idx];
           const curC = cookDown[idx];
           const damp = curC > 0.78 ? 0.56 : 1.0;
           cookDown[idx] = Math.min(1.0, curC + rate * damp * dt);
@@ -582,6 +625,11 @@ export class PancakeSim {
     this.volume = volSum;
     this.maxH = maxH;
     this.boundsRadius = Math.sqrt(maxR2);
+    if (maxLx >= minLx && maxLz >= minLz) {
+      this.centerLx = 0.5 * (minLx + maxLx);
+      this.centerLz = 0.5 * (minLz + maxLz);
+      this.shadowRadius = Math.max(0.08, 0.25 * ((maxLx - minLx) + (maxLz - minLz)));
+    }
     if (activeCells > 0) {
       this.meanSet = setSum / activeCells;
       this.meanCookDown = cookDownSum / activeCells;
@@ -645,16 +693,36 @@ export class PancakeSim {
     }
 
     this.updateBubbles(dt, onBubblePop);
-    this.dirtyTextures = true;
+    if (panSim.temp >= 80 || this.isFlowing) {
+      this.dirtyMain = true;
+    }
   }
 
   updateBubbles(dt, onBubblePop) {
+    if (this.bubbles.length === 0 && !this.hasDomes) return;
+
     const N = GRID;
     const BN = BUBBLE_GRID;
     const set = this.set;
 
-    this.domeA.fill(0);
-    this.domeB.fill(0);
+    // Clear ONLY the dirty bounding box from previous frame's domes (saves ~200k+ writes/frame on mobile!)
+    if (this.hasDomes && this.domeMinX <= this.domeMaxX && this.domeMinY <= this.domeMaxY) {
+      const y0 = Math.max(0, this.domeMinY);
+      const y1 = Math.min(BN - 1, this.domeMaxY);
+      const x0 = Math.max(0, this.domeMinX);
+      const x1 = Math.min(BN - 1, this.domeMaxX);
+      for (let y = y0; y <= y1; y++) {
+        const base = y * BN;
+        this.domeA.fill(0, base + x0, base + x1 + 1);
+        this.domeB.fill(0, base + x0, base + x1 + 1);
+      }
+    }
+
+    let nextMinX = BN;
+    let nextMaxX = 0;
+    let nextMinY = BN;
+    let nextMaxY = 0;
+    let wroteAnyDome = false;
 
     for (let b = this.bubbles.length - 1; b >= 0; b--) {
       const bub = this.bubbles[b];
@@ -671,18 +739,28 @@ export class PancakeSim {
         const rCeil = Math.ceil(r + 1);
         const domeAmp = 0.86 * Math.sin(growP * Math.PI * 0.5);
 
-        for (let dy = -rCeil; dy <= rCeil; dy++) {
-          const yy = bub.bj + dy;
-          if (yy < 1 || yy >= BN - 1) continue;
-          for (let dx = -rCeil; dx <= rCeil; dx++) {
-            const xx = bub.bi + dx;
-            if (xx < 1 || xx >= BN - 1) continue;
-            const dist = Math.sqrt(dx * dx + dy * dy);
-            if (dist >= r) continue;
-            const norm = dist / r;
-            const t = 1.0 - norm * norm;
+        const minY = Math.max(1, bub.bj - rCeil);
+        const maxY = Math.min(BN - 2, bub.bj + rCeil);
+        const minX = Math.max(1, bub.bi - rCeil);
+        const maxX = Math.min(BN - 2, bub.bi + rCeil);
+        if (minX < nextMinX) nextMinX = minX;
+        if (maxX > nextMaxX) nextMaxX = maxX;
+        if (minY < nextMinY) nextMinY = minY;
+        if (maxY > nextMaxY) nextMaxY = maxY;
+        wroteAnyDome = true;
+
+        for (let yy = minY; yy <= maxY; yy++) {
+          const dy = yy - bub.bj;
+          const dy2 = dy * dy;
+          const row = yy * BN;
+          for (let xx = minX; xx <= maxX; xx++) {
+            const dx = xx - bub.bi;
+            const d2 = dx * dx + dy2;
+            if (d2 >= r * r) continue;
+            const norm2 = d2 / (r * r);
+            const t = 1.0 - norm2;
             const dome = t * (0.72 + 0.28 * t) * domeAmp;
-            const idx = yy * BN + xx;
+            const idx = row + xx;
             if (dome > dMap[idx]) dMap[idx] = dome;
           }
         }
@@ -726,6 +804,13 @@ export class PancakeSim {
         }
       }
     }
+
+    this.hasDomes = wroteAnyDome;
+    this.domeMinX = nextMinX;
+    this.domeMaxX = nextMaxX;
+    this.domeMinY = nextMinY;
+    this.domeMaxY = nextMaxY;
+    this.dirtyBubble = true;
   }
 
   startFlip(swipeSpeed, dirX = 0, dirZ = -1) {
@@ -850,7 +935,7 @@ export class PancakeSim {
   getWorldThickness() {
     const h = clamp(this.maxH, 0.2, 1.45);
     const domeCenter = smoothstep(0.15, 1.05, h);
-    const halfT = (0.034 + 0.052 * h + 0.014 * domeCenter) * this.puffScale;
+    const halfT = (0.042 + 0.046 * h + 0.014 * domeCenter) * this.puffScale;
     return halfT * 2.0;
   }
 
@@ -929,51 +1014,76 @@ export class PancakeSim {
     return { mean, std, maxCook, area: this.area, roundness, isTooBig, boundsRadius: this.boundsRadius };
   }
 
-  packTextures() {
+  packTextures(forceAll = false) {
     const N = GRID;
-    const len = N * N;
-    const main = this.texMainData;
-    const surf = this.texSurfData;
-    const h = this.h;
-    const cA = this.cookA;
-    const cB = this.cookB;
-    const st = this.set;
-    const wA = this.wetA;
-    const wB = this.wetB;
+    if (forceAll || this.dirtyMain) {
+      const main = this.texMainData;
+      const surf = this.texSurfData;
+      const h = this.h;
+      const cA = this.cookA;
+      const cB = this.cookB;
+      const st = this.set;
+      const wA = this.wetA;
+      const wB = this.wetB;
 
-    for (let k = 0; k < len; k++) {
-      const o = k * 4;
-      // Softly compress transient pour peaks above 1.25 so texture NEVER hard-clips into a flat central mesa!
-      const rawH = h[k];
-      const effH = rawH > 1.20 ? 1.20 + 0.24 * Math.tanh((rawH - 1.20) / 0.35) : rawH;
-      // Non-linear sqrt packing of height gives ~8x more precision near the pancake edge (eliminates stair-stepping!)
-      const hNorm = Math.min(1.0, Math.max(0.0, effH / 1.45));
-      main[o]     = Math.min(255, Math.max(0, Math.sqrt(hNorm) * 255 + 0.5) | 0);
-      main[o + 1] = Math.min(255, Math.max(0, cA[k] * 255 + 0.5) | 0);
-      main[o + 2] = Math.min(255, Math.max(0, cB[k] * 255 + 0.5) | 0);
-      main[o + 3] = Math.min(255, Math.max(0, st[k] * 255 + 0.5) | 0);
+      const j0 = forceAll ? 0 : Math.max(0, this.bboxMinJ - 2);
+      const j1 = forceAll ? N - 1 : Math.min(N - 1, this.bboxMaxJ + 2);
+      const i0 = forceAll ? 0 : Math.max(0, this.bboxMinI - 2);
+      const i1 = forceAll ? N - 1 : Math.min(N - 1, this.bboxMaxI + 2);
 
-      surf[o]     = 128;
-      surf[o + 1] = 128;
-      surf[o + 2] = Math.min(255, Math.max(0, wA[k] * 255 + 0.5) | 0);
-      surf[o + 3] = Math.min(255, Math.max(0, wB[k] * 255 + 0.5) | 0);
+      for (let j = j0; j <= j1; j++) {
+        const row = j * N;
+        for (let i = i0; i <= i1; i++) {
+          const k = row + i;
+          const o = k * 4;
+          // Softly compress transient pour peaks above 1.20 so texture NEVER hard-clips into a flat central mesa!
+          const rawH = h[k];
+          const effH = rawH > 1.20 ? 1.20 + 0.24 * Math.tanh((rawH - 1.20) / 0.35) : rawH;
+          // Non-linear sqrt packing of height gives ~8x more precision near the pancake edge (eliminates stair-stepping!)
+          const hNorm = Math.min(1.0, Math.max(0.0, effH / 1.45));
+          main[o]     = Math.min(255, Math.max(0, Math.sqrt(hNorm) * 255 + 0.5) | 0);
+          main[o + 1] = Math.min(255, Math.max(0, cA[k] * 255 + 0.5) | 0);
+          main[o + 2] = Math.min(255, Math.max(0, cB[k] * 255 + 0.5) | 0);
+          main[o + 3] = Math.min(255, Math.max(0, st[k] * 255 + 0.5) | 0);
+
+          surf[o]     = 128;
+          surf[o + 1] = 128;
+          surf[o + 2] = Math.min(255, Math.max(0, wA[k] * 255 + 0.5) | 0);
+          surf[o + 3] = Math.min(255, Math.max(0, wB[k] * 255 + 0.5) | 0);
+        }
+      }
+      this.dirtyMain = false;
+      this.texMainVersion++;
     }
 
-    const bLen = BUBBLE_GRID * BUBBLE_GRID;
-    const bub = this.texBubbleData;
-    const dA = this.domeA;
-    const cA2 = this.craterA;
-    const dB = this.domeB;
-    const cB2 = this.craterB;
-    for (let k = 0; k < bLen; k++) {
-      const o = k * 4;
-      bub[o]     = Math.min(255, Math.max(0, dA[k] * 255 + 0.5) | 0);
-      bub[o + 1] = Math.min(255, Math.max(0, cA2[k] * 255 + 0.5) | 0);
-      bub[o + 2] = Math.min(255, Math.max(0, dB[k] * 255 + 0.5) | 0);
-      bub[o + 3] = Math.min(255, Math.max(0, cB2[k] * 255 + 0.5) | 0);
-    }
+    if (forceAll || this.dirtyBubble) {
+      const BN = BUBBLE_GRID;
+      const bub = this.texBubbleData;
+      const dA = this.domeA;
+      const cA2 = this.craterA;
+      const dB = this.domeB;
+      const cB2 = this.craterB;
 
-    this.dirtyTextures = false;
+      const scale = BN / N;
+      const bj0 = forceAll ? 0 : Math.max(0, Math.floor((this.bboxMinJ - 2) * scale));
+      const bj1 = forceAll ? BN - 1 : Math.min(BN - 1, Math.ceil((this.bboxMaxJ + 2) * scale));
+      const bi0 = forceAll ? 0 : Math.max(0, Math.floor((this.bboxMinI - 2) * scale));
+      const bi1 = forceAll ? BN - 1 : Math.min(BN - 1, Math.ceil((this.bboxMaxI + 2) * scale));
+
+      for (let j = bj0; j <= bj1; j++) {
+        const row = j * BN;
+        for (let i = bi0; i <= bi1; i++) {
+          const k = row + i;
+          const o = k * 4;
+          bub[o]     = Math.min(255, Math.max(0, dA[k] * 255 + 0.5) | 0);
+          bub[o + 1] = Math.min(255, Math.max(0, cA2[k] * 255 + 0.5) | 0);
+          bub[o + 2] = Math.min(255, Math.max(0, dB[k] * 255 + 0.5) | 0);
+          bub[o + 3] = Math.min(255, Math.max(0, cB2[k] * 255 + 0.5) | 0);
+        }
+      }
+      this.dirtyBubble = false;
+      this.texBubbleVersion++;
+    }
   }
 }
 
@@ -1007,14 +1117,14 @@ export class PanSim {
 
   getTempAt(wx, wz) {
     const r = Math.hypot(wx, wz);
-    // Natural organic gas burner heat distribution (asymmetric hot-spot + gentle radial falloff, NO bullseye hole)
-    const hotX = Math.cos(this.hotAngle) * 0.24;
-    const hotZ = Math.sin(this.hotAngle) * 0.24;
+    // Broad gentle gas burner thermal distribution (large cloud-like warmth, NO tight central bullseye!)
+    const hotX = Math.cos(this.hotAngle) * 0.34;
+    const hotZ = Math.sin(this.hotAngle) * 0.34;
     const distHot = Math.hypot(wx - hotX, wz - hotZ);
-    const hotSpot = Math.exp(-(distHot * distHot) / 0.28) - 0.35;
-    const dirBias = (wx * Math.cos(this.hotAngle) + wz * Math.sin(this.hotAngle)) * 0.62;
-    const edgeCool = -smoothstep(0.60, 1.0, r) * 0.36;
-    const delta = (hotSpot * 32 + dirBias * 26 + edgeCool * 20) * this.unevenness;
+    const hotSpot = Math.exp(-(distHot * distHot) / 0.52) - 0.42;
+    const dirBias = (wx * Math.cos(this.hotAngle) + wz * Math.sin(this.hotAngle)) * 0.56;
+    const edgeCool = -smoothstep(0.66, 1.0, r) * 0.26;
+    const delta = (hotSpot * 26 + dirBias * 24 + edgeCool * 16) * this.unevenness;
     return Math.max(24, this.temp + delta);
   }
 
@@ -1164,15 +1274,24 @@ export class PanSim {
     }
 
     const cookDt = dt * this.speedMultiplier;
+    const skipTexturePack = !!callbacks.inPlateMode;
     for (let i = 0; i < this.pancakes.length; i++) {
       const p = this.pancakes[i];
       p.stepFlip(dt, callbacks.onLand);
       p.stepFluid(dt);
-      p.stepCook(cookDt, this, callbacks.onBubblePop);
 
+      // Run thermal grid cooking every 2 frames (accumulating dt) to halve mobile CPU + DataTexture upload load
+      p.cookDtAcc += cookDt;
       p.frameCounter++;
-      if (p.dirtyTextures && (p.isFlowing || (p.frameCounter & 1) === 0)) {
-        p.packTextures();
+      if ((p.frameCounter & 1) === 0 || p.area === 0) {
+        p.stepCook(p.cookDtAcc, this, callbacks.onBubblePop);
+        p.cookDtAcc = 0;
+      }
+
+      if (!skipTexturePack && (p.dirtyMain || p.dirtyBubble)) {
+        if (p.isFlowing || (p.frameCounter & 1) === 0) {
+          p.packTextures();
+        }
       }
     }
 
@@ -1276,7 +1395,7 @@ export class PanSim {
       for (let s = 0; s < 10; s++) {
         p.stepCook(0.05, this, null);
       }
-      p.packTextures();
+      p.packTextures(true);
     } else if (mode === 'bubbles') {
       this.heatLevel = 2;
       this.temp = 174;
@@ -1289,7 +1408,7 @@ export class PanSim {
         p.stepFluid(0.1);
         p.stepCook(0.1, this, null);
       }
-      p.packTextures();
+      p.packTextures(true);
     } else if (mode === 'flip' || mode === 'card') {
       this.heatLevel = 2;
       this.temp = 172;
@@ -1310,7 +1429,7 @@ export class PanSim {
       for (let s = 0; s < 24; s++) {
         p.stepCook(0.1, this, null);
       }
-      p.packTextures();
+      p.packTextures(true);
     } else if (mode === 'burnt') {
       this.heatLevel = 3;
       this.temp = 218;
@@ -1319,8 +1438,8 @@ export class PanSim {
       const p = new PancakeSim(0.02, 0.01, 5509);
       this.pancakes.push(p);
       this._pourDemoHotcake(p, 47);
-      // Overcook ~20s on uneven high heat -> organic charred patches + dark mahogany + toasted edge
-      for (let s = 0; s < 20 * 10; s++) {
+      // Overcook ~19s on uneven high heat -> organic charred patches + dark mahogany + toasted edge
+      for (let s = 0; s < 19 * 10; s++) {
         p.stepFluid(0.1);
         p.stepCook(0.1, this, null);
       }
@@ -1332,7 +1451,7 @@ export class PanSim {
       for (let s = 0; s < 22; s++) {
         p.stepCook(0.1, this, null);
       }
-      p.packTextures();
+      p.packTextures(true);
     }
   }
 }
@@ -1488,11 +1607,11 @@ function createProceduralPlatedCake(seed, opts = {}) {
         }
       }
 
-      const cloud = fbm2D(u * 2.6 + 1.3, v * 2.6 + 2.1, seed + 51, 3);
-      const detail = fbm2D(u * 5.4 + 4.1, v * 5.4 + 1.9, seed + 93, 2);
-      const contact = smoothstep(0.015, 0.056, h);
-      const radialBias = 1.10 - 0.20 * clamp(rNorm * rNorm, 0, 1);
-      let cookTop = targetCook * radialBias + (cloud - 0.5) * mottleAmp * 2.2 + (detail - 0.5) * mottleAmp;
+      const cloud = fbm2D(u * 2.2 + 1.3, v * 2.2 + 2.1, seed + 51, 3);
+      const detail = fbm2D(u * 4.4 + 4.1, v * 4.4 + 1.9, seed + 93, 2);
+      const contact = smoothstep(0.015, 0.042, h);
+      const radialBias = 1.03 - 0.06 * clamp(rNorm * rNorm, 0, 1);
+      let cookTop = targetCook * radialBias + (cloud - 0.5) * mottleAmp * 2.1 + (detail - 0.5) * mottleAmp;
       if (burntPatch) {
         const hotSpot = fbm2D(u * 3.0 + 0.8, v * 3.0 + 1.7, seed + 211, 3);
         cookTop = clamp(0.76 + (hotSpot - 0.38) * 0.55, 0.45, 0.99);
@@ -1516,7 +1635,7 @@ function createProceduralPlatedCake(seed, opts = {}) {
   }
 
   const domeCenter = smoothstep(0.15, 1.05, maxH);
-  const halfT = (0.034 + 0.052 * clamp(maxH, 0.2, 1.45) + 0.014 * domeCenter) * puffScale;
+  const halfT = (0.042 + 0.046 * clamp(maxH, 0.2, 1.45) + 0.014 * domeCenter) * puffScale;
 
   return {
     id: nextPlatedId++,
@@ -1552,11 +1671,11 @@ export class PlateSim {
   _createEmptySyrup() {
     // 5 natural drip channels (3-6 varied slim rivulets with distinct lengths & thresholds)
     const configs = [
-      { angle: 1.96, threshold: 0.22, maxLength: 0.56, width: 0.0115, speed: 0.24 }, // Front-left long drip reaching plate
-      { angle: 1.18, threshold: 0.28, maxLength: 0.36, width: 0.0102, speed: 0.21 }, // Front-right medium-long teardrop
-      { angle: 0.48, threshold: 0.35, maxLength: 0.21, width: 0.0090, speed: 0.18 }, // Right side medium-short drip
-      { angle: 2.58, threshold: 0.40, maxLength: 0.15, width: 0.0085, speed: 0.17 }, // Left side short delicate drop
-      { angle: 5.25, threshold: 0.32, maxLength: 0.44, width: 0.0105, speed: 0.20 }, // Back-right drip (seen on orbit)
+      { angle: 1.96, threshold: 0.16, maxLength: 0.56, width: 0.0115, speed: 0.34 }, // Front-left long drip reaching plate
+      { angle: 1.18, threshold: 0.22, maxLength: 0.36, width: 0.0102, speed: 0.30 }, // Front-right medium-long teardrop
+      { angle: 0.48, threshold: 0.28, maxLength: 0.22, width: 0.0090, speed: 0.26 }, // Right side medium-short drip
+      { angle: 2.58, threshold: 0.33, maxLength: 0.16, width: 0.0085, speed: 0.24 }, // Left side short delicate drop
+      { angle: 5.25, threshold: 0.25, maxLength: 0.44, width: 0.0105, speed: 0.28 }, // Back-right drip (seen on orbit)
     ];
     const drips = configs.map((c) => ({
       angle: c.angle,
@@ -1587,7 +1706,7 @@ export class PlateSim {
 
   // Freeze a real cooked PancakeSim from the pan and add it to the top of the plate stack!
   addCookedPancake(pancakeSim) {
-    pancakeSim.packTextures();
+    pancakeSim.packTextures(true);
 
     // Downsample older pancakes' 512x512 bubble textures to 64x64 to stay fast at 20-50 stack
     if (this.stack.length >= 2) {
@@ -1743,7 +1862,7 @@ export class PlateSim {
     sy.streamStrength += (targetStream - sy.streamStrength) * Math.min(1, dt * 12);
 
     if (sy.pouring) {
-      sy.amount = Math.min(1.0, sy.amount + dt * 0.24);
+      sy.amount = Math.min(1.0, sy.amount + dt * 0.44);
       // Gentle slow swirl around center of top hotcake
       const swirlR = 0.065 * Math.min(1, sy.amount * 1.8);
       sy.pourX = Math.cos(this.time * 1.9) * swirlR;
@@ -1753,26 +1872,26 @@ export class PlateSim {
     }
 
     const maxPuddleR = top.boundsRadius * 1.04;
-    const targetPuddleR = sy.amount > 0.005 ? (0.06 + Math.pow(sy.amount, 0.62) * (maxPuddleR - 0.06)) : 0;
-    sy.puddleR += (targetPuddleR - sy.puddleR) * Math.min(1, dt * 4.5);
+    const targetPuddleR = sy.amount > 0.005 ? (0.06 + Math.pow(sy.amount, 0.58) * (maxPuddleR - 0.06)) : 0;
+    sy.puddleR += (targetPuddleR - sy.puddleR) * Math.min(1, dt * 5.2);
 
     // Once puddle reaches near the edge, individual glossy amber drips run down the sides!
-    const stackH = Math.max(0.16, this.getStackHeight());
+    const stackH = Math.max(0.14, this.getStackHeight());
     let bottomHits = 0;
     for (let i = 0; i < sy.drips.length; i++) {
       const d = sy.drips[i];
       if (sy.amount > d.threshold) {
         const excess = clamp((sy.amount - d.threshold) / (1.0 - d.threshold), 0, 1);
-        const goalLen = Math.min(stackH * 0.98, d.maxLength * (0.45 + 1.35 * excess));
+        const goalLen = Math.min(stackH * 0.98, d.maxLength * (0.48 + 1.35 * excess));
         if (d.length < goalLen) {
-          d.length = Math.min(goalLen, d.length + d.speed * dt * (sy.pouring ? 1.35 : 0.55));
+          d.length = Math.min(goalLen, d.length + d.speed * dt * (sy.pouring ? 1.45 : 0.65));
         }
-        if (d.length >= stackH * 0.85) bottomHits++;
+        if (d.length >= stackH * 0.78) bottomHits++;
       }
     }
     if (bottomHits > 0) {
-      const targetPlatePool = Math.min(1.0, (bottomHits / sy.drips.length) * sy.amount * 1.25);
-      sy.platePool += (targetPlatePool - sy.platePool) * Math.min(1, dt * 1.2);
+      const targetPlatePool = Math.min(1.0, (bottomHits / sy.drips.length) * sy.amount * 1.35);
+      sy.platePool += (targetPlatePool - sy.platePool) * Math.min(1, dt * 1.6);
     }
   }
 

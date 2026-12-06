@@ -63,7 +63,7 @@ function profileHalfThickJS(h, puff) {
   const roundProf = Math.pow(Math.sqrt(Math.max(0, 1 - (1 - edgeT) * (1 - edgeT))), 0.82);
   const dt = Math.max(0, Math.min(1, (h - 0.15) / (1.05 - 0.15)));
   const domeCenter = dt * dt * (3 - 2 * dt);
-  return (0.034 + 0.052 * Math.max(0, Math.min(1.45, h)) + 0.014 * domeCenter) * puff * roundProf;
+  return (0.042 + 0.046 * Math.max(0, Math.min(1.45, h)) + 0.014 * domeCenter) * puff * roundProf;
 }
 
 // Build a custom tapered, surface-hugging teardrop rivulet mesh along a 3D curve.
@@ -286,14 +286,20 @@ export class HotcakeRenderer {
     this.buildAtmosphere();
     this.buildLandingPuff();
 
-    // Shared high-res pancake plane geometry (200x200 for pan, 144x144 & 80x80 for plated stack)
-    this.pancakeGeo = new THREE.PlaneGeometry(GRID_SPAN, GRID_SPAN, 200, 200);
+    // Shared pancake plane geometry (adapted for crisp silhouette + smooth mobile GPU perf)
+    const isMobile = Math.min(window.innerWidth, window.innerHeight) <= 520
+      || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+    const panSegs = isMobile ? 152 : 176;
+    const plateTopSegs = isMobile ? 120 : 140;
+    const plateLowSegs = isMobile ? 56 : 68;
+
+    this.pancakeGeo = new THREE.PlaneGeometry(GRID_SPAN, GRID_SPAN, panSegs, panSegs);
     this.pancakeGeo.rotateX(-Math.PI / 2);
 
-    this.plateTopGeo = new THREE.PlaneGeometry(GRID_SPAN, GRID_SPAN, 144, 144);
+    this.plateTopGeo = new THREE.PlaneGeometry(GRID_SPAN, GRID_SPAN, plateTopSegs, plateTopSegs);
     this.plateTopGeo.rotateX(-Math.PI / 2);
 
-    this.plateLowGeo = new THREE.PlaneGeometry(GRID_SPAN, GRID_SPAN, 76, 76);
+    this.plateLowGeo = new THREE.PlaneGeometry(GRID_SPAN, GRID_SPAN, plateLowSegs, plateLowSegs);
     this.plateLowGeo.rotateX(-Math.PI / 2);
 
     // Map pancakeId -> { group, topMesh, botMesh, texMain, texSurf, texBubble, topMat, botMat }
@@ -1152,7 +1158,18 @@ export class HotcakeRenderer {
     group.add(botMesh);
     this.panGroup.add(group);
 
-    view = { group, topMesh, botMesh, texMain, texSurf, texBubble, topMat, botMat };
+    view = {
+      group,
+      topMesh,
+      botMesh,
+      texMain,
+      texSurf,
+      texBubble,
+      topMat,
+      botMat,
+      lastMainVersion: p.texMainVersion,
+      lastBubbleVersion: p.texBubbleVersion,
+    };
     this.pancakeViews.set(p.id, view);
     return view;
   }
@@ -1706,13 +1723,14 @@ export class HotcakeRenderer {
         const cosA = Math.cos(ang);
         const sinA = Math.sin(ang);
 
-        // Smoothly roll out of the top syrup puddle using EXACT cake top surface height (zero floating back hook!)
-        const rInner = this._sampleCakeEdgeRadius(top, ang, 0.52);
-        const rShoulder = this._sampleCakeEdgeRadius(top, ang, 0.24);
-        const rOuter = this._sampleCakeEdgeRadius(top, ang, 0.019) + 0.008 + d.width * 0.25;
+        // Smoothly roll out of the top syrup puddle right near the outer rim (works cleanly for ANY pancake thickness!)
+        const rEdge = this._sampleCakeEdgeRadius(top, ang, 0.019);
+        const rInner = rEdge * 0.82;
+        const rShoulder = rEdge * 0.935;
+        const rOuter = rEdge + 0.007 + d.width * 0.25;
 
-        const yInner = top.y + profileHalfThickJS(this._sampleCakeHAt(top, ang, rInner), top.puffScale) + 0.001;
-        const yShoulder = top.y + profileHalfThickJS(this._sampleCakeHAt(top, ang, rShoulder), top.puffScale) + 0.001;
+        const yInner = top.y + profileHalfThickJS(this._sampleCakeHAt(top, ang, rInner), top.puffScale) - 0.002;
+        const yShoulder = top.y + profileHalfThickJS(this._sampleCakeHAt(top, ang, rShoulder), top.puffScale) + 0.0005;
         const yOuterStart = top.y + profileHalfThickJS(0.05, top.puffScale) * 0.55;
 
         pts.push(new THREE.Vector3(
@@ -2060,11 +2078,23 @@ export class HotcakeRenderer {
       activeIds.add(p.id);
       const view = this.ensurePancakeView(p);
 
-      view.texMain.needsUpdate = true;
-      view.texSurf.needsUpdate = true;
-      view.texBubble.needsUpdate = true;
+      // Upload DataTextures ONLY when simulation actually repacked them (saves >1MB/frame GPU upload on mobile!)
+      if (view.lastMainVersion !== p.texMainVersion) {
+        view.texMain.needsUpdate = true;
+        view.texSurf.needsUpdate = true;
+        view.lastMainVersion = p.texMainVersion;
+      }
+      if (view.lastBubbleVersion !== p.texBubbleVersion) {
+        view.texBubble.needsUpdate = true;
+        view.lastBubbleVersion = p.texBubbleVersion;
+      }
 
       const isAir = (p.flip.active || p.drag.lift > 0.02) ? 1.0 : 0.0;
+      const isFlatOnPan = !p.flip.active && p.drag.lift < 0.01 && Math.abs(p.rimTiltX) < 0.01 && Math.abs(p.rimTiltZ) < 0.01;
+      // Hide pan-facing underside shell while resting flat on pan (halves vertex shader load!)
+      view.topMesh.visible = !isFlatOnPan || !p.flipped;
+      view.botMesh.visible = !isFlatOnPan || p.flipped;
+
       view.topMat.uniforms.uPuff.value = p.puffScale;
       view.botMat.uniforms.uPuff.value = p.puffScale;
       view.topMat.uniforms.uTime.value = t;
@@ -2127,7 +2157,9 @@ export class HotcakeRenderer {
       );
 
       if (i < 4 && p.volume > 2) {
-        shadows[i].set(drawX, drawZ, Math.max(0.12, p.boundsRadius * 0.995), drawLift);
+        const shX = drawX + p.centerLx;
+        const shZ = drawZ + (p.flipped ? -p.centerLz : p.centerLz);
+        shadows[i].set(shX, shZ, Math.max(0.08, p.shadowRadius), drawLift);
       }
     }
 
