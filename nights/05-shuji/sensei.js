@@ -67,15 +67,20 @@ export class SenseiCritique {
     this.overlayCtx = this.overlayCanvas.getContext('2d');
     this.overlayCtx.scale(scale, scale);
 
+    this.lastMainComment = '';
     this.reset();
   }
 
   reset() {
     this.brush.clear();
+    // 先生の朱筆は豊かな墨量にしつつ、速い運筆やはらい先でわずかに筆筋が出る程度に
+    this.brush.ink = 0.78;
+    this.brush.darkness = 0.96;
     this.overlayCtx.clearRect(0, 0, PAPER_W, PAPER_H);
     this.active = false;
     this.phase = 'idle'; // 'idle' | 'pause' | 'drawing' | 'comment' | 'stamp' | 'done'
     this.timer = 0;
+    this.strokeGapTimer = 0;
     this.result = null;
     this.strokeQueue = [];
     this.currentStroke = null;
@@ -102,12 +107,10 @@ export class SenseiCritique {
     let totalInkMass = 0;
     let mainAreaInk = 0;
     let nameAreaInk = 0;
-    let borderInk = 0;
     let minY = EVAL_H;
     let maxY = 0;
     let minX = EVAL_W;
     let maxX = 0;
-    let borderHotspot = null;
 
     for (let y = 0; y < EVAL_H; y++) {
       for (let x = 0; x < EVAL_W; x++) {
@@ -129,22 +132,50 @@ export class SenseiCritique {
           if (x >= EVAL_W * 0.04 && x <= EVAL_W * 0.25 && y >= EVAL_H * 0.52 && y <= EVAL_H * 0.95) {
             nameAreaInk += a;
           }
-          // ふち近くのはみ出し領域
-          if (x <= 2 || x >= EVAL_W - 3 || y <= 2 || y >= EVAL_H - 3) {
-            borderInk += a;
-            if (!borderHotspot) {
-              borderHotspot = {
-                x: (x / EVAL_W) * PAPER_W,
-                y: (y / EVAL_H) * PAPER_H,
-              };
-            }
-          }
         }
       }
     }
 
+    // はみ出し専用チェック（100×138 で紙の端 3% 以内にある確かな墨だけを見る）
+    const edgeW = 100;
+    const edgeH = 138;
+    const edgeCanvas = document.createElement('canvas');
+    edgeCanvas.width = edgeW;
+    edgeCanvas.height = edgeH;
+    const edgeCtx = edgeCanvas.getContext('2d');
+    edgeCtx.drawImage(playerBrush.inkCanvas, 0, 0, edgeW, edgeH);
+    const edgeImg = edgeCtx.getImageData(0, 0, edgeW, edgeH).data;
+    const mx3 = Math.floor(edgeW * 0.03); // 3px (= 3.0%)
+    const my3 = Math.floor(edgeH * 0.03); // 4px (= 2.9%)
+
+    let borderInkMass = 0;
+    let borderSumX = 0;
+    let borderSumY = 0;
+    let borderWeight = 0;
+    for (let y = 0; y < edgeH; y++) {
+      const nearY = y < my3 || y >= edgeH - my3;
+      for (let x = 0; x < edgeW; x++) {
+        if (!nearY && x >= mx3 && x < edgeW - mx3) continue;
+        const a = edgeImg[(y * edgeW + x) * 4 + 3] / 255;
+        // 薄いにじみや消えかけのはらい先は除外し、はっきり墨が端にある時だけ集計
+        if (a > 0.26) {
+          borderInkMass += a;
+          borderSumX += x * a;
+          borderSumY += y * a;
+          borderWeight += a;
+        }
+      }
+    }
+    const borderHotspot =
+      borderWeight > 0
+        ? {
+            x: (borderSumX / borderWeight / edgeW) * PAPER_W,
+            y: (borderSumY / borderWeight / edgeH) * PAPER_H,
+          }
+        : null;
+
     const inkRatio = totalInkMass / (EVAL_W * EVAL_H);
-    const hasName = nameAreaInk > 7.5;
+    const hasName = nameAreaInk > 3.2;
 
     // 2. お手本の字を半紙上の書く位置に描いてぼかしたマスクと重なり（IoU寄り）を計算
     let shapeScore = 0.5;
@@ -254,9 +285,14 @@ export class SenseiCritique {
     const avgSpeed = playerBrush.getAverageSpeed();
     const dryRatio = playerBrush.getDryRatio();
     const bigPools = a.pools.filter((p) => p.radius > 16);
-    const hasOverflow = a.overflowPoints.length > 0 || borderInk > 4.5;
+    // 紙の外に実際に出た点（かつ端3%以内にもはっきり墨が届いている時だけ：はらいの消えかけ誤爆を防ぐ）
+    const realOutsidePts = a.overflowPoints.filter(
+      (pt) => pt.x < -1 || pt.x > PAPER_W + 1 || pt.y < -1 || pt.y > PAPER_H + 1
+    );
+    const hasOverflow =
+      borderInkMass >= 5.0 || (realOutsidePts.length > 0 && borderInkMass >= 2.0);
     const overflowPoint =
-      a.overflowPoints.length > 0 ? a.overflowPoints[0] : borderHotspot;
+      borderHotspot || (realOutsidePts.length > 0 ? realOutsidePts[0] : null);
 
     const hour = new Date().getHours();
     const isLateNight = hour >= 0 && hour <= 4;
@@ -351,9 +387,9 @@ export class SenseiCritique {
         markKind = 'maru';
       }
 
-      // 一言コメント選択（お題専用コメントをほどよく混ぜる）
+      // 一言コメント選択（候補からランダムに選び、毎回同じにならないようにする）
       const candidates = [];
-      if (odai.comments && odai.comments.length > 0 && Math.random() < 0.55) {
+      if (odai.comments && odai.comments.length > 0) {
         candidates.push(pick(odai.comments));
       }
       if (hasOverflow) {
@@ -364,7 +400,7 @@ export class SenseiCritique {
       }
       if (dryRatio > 0.44) {
         candidates.push('墨をつけましょう');
-      } else if (dryRatio >= 0.12 && dryRatio <= 0.36) {
+      } else if (dryRatio >= 0.11 && dryRatio <= 0.38) {
         candidates.push('かすれに味があります');
       }
       if (isTiny) {
@@ -375,25 +411,27 @@ export class SenseiCritique {
       }
       if (avgSpeed > 310) {
         candidates.push('はらいに勢いがあります。ありすぎます');
-      } else if (avgSpeed < 130 && a.tomeCount >= 2) {
-        candidates.push('とめがきれいです');
-        candidates.push('心が落ち着いていますね');
+      } else if (avgSpeed < 145 && a.tomeCount >= 2) {
+        candidates.push(pick(['とめがきれいです', '心が落ち着いていますね']));
+      }
+      if (shapeScore >= 0.56) {
+        candidates.push(pick(['のびのび書けました', '堂々としていますね', 'とめがきれいです']));
+      }
+      if (candidates.length < 2) {
+        candidates.push(
+          pick(['とめがきれいです', '心が落ち着いていますね', 'のびのび書けました', 'よい筆づかいです'])
+        );
       }
 
-      if (candidates.length > 0) {
-        mainComment = candidates[0];
-      } else if (odai.comments && odai.comments.length > 0) {
-        mainComment = pick(odai.comments);
-      } else {
-        mainComment = pick([
-          'とめがきれいです',
-          '心が落ち着いていますね',
-          'のびのび書けました',
-        ]);
-      }
+      // 重複を省き、直前と同じコメントをなるべく避けてランダムに1つ選ぶ
+      const unique = [...new Set(candidates)];
+      const fresh = unique.length > 1 ? unique.filter((c) => c !== this.lastMainComment) : unique;
+      mainComment = pick(fresh.length > 0 ? fresh : unique);
     }
 
-    // 名前欄に墨がない場合は、必ず「名前を書きましょう」を添える（仕様必須）
+    this.lastMainComment = mainComment;
+
+    // 名前欄に墨がない場合は、必ず「名前を書きましょう」を添える（仕様必須。全体で1〜2個まで）
     const nameMissing = !hasName && !isEmpty;
 
     return {
@@ -441,44 +479,24 @@ export class SenseiCritique {
     const r = clamp(res.bestCharPos.radius || 76, 60, 88);
 
     if (res.markKind === 'hanamaru') {
-      // とてもよい時の「花丸」：内から外へ勢いよくぐるぐる巻く渦巻き（2.6回転）
-      const spiral = [];
-      const steps = 84;
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const a = -0.6 + t * Math.PI * 5.3;
-        const rad = 5 + Math.pow(t, 0.92) * (r * 0.66);
-        spiral.push({
-          x: cx + Math.cos(a) * rad * 1.05,
-          y: cy + Math.sin(a) * rad * 0.96,
-          pressure: 0.46 + Math.sin(t * Math.PI) * 0.38,
-        });
-      }
-      strokes.push({ points: spiral, duration: 0.58 });
-
-      // まわりの花びら（6枚のふっくらした花弁をぐるりと一筆で描く）
-      const petals = [];
-      const petalCount = 6;
-      const pSteps = 120;
-      for (let i = 0; i <= pSteps; i++) {
-        const t = i / pSteps;
-        const a = -Math.PI * 0.45 + t * Math.PI * 2.04;
-        const lobe = Math.abs(Math.sin(t * petalCount * Math.PI));
-        // 谷（0.68r）と花びらの山（1.20r）をはっきりさせて花丸らしく
-        const rad = r * (0.68 + 0.52 * Math.pow(lobe, 0.58));
-        petals.push({
-          x: cx + Math.cos(a) * rad,
-          y: cy + Math.sin(a) * rad,
-          pressure: 0.38 + Math.pow(lobe, 0.6) * 0.42,
-        });
-      }
-      strokes.push({ points: petals, duration: 0.72 });
+      // とてもよい時の「花丸」：内から外へ勢いよくぐるぐる巻く渦巻き＋はずむ花びら
+      strokes.push({
+        points: this._makeSpiralPoints(cx, cy, r * 0.62, 92),
+        duration: 0.48,
+      });
+      strokes.push({
+        points: this._makePetalPoints(cx, cy, r, 132),
+        duration: 0.68,
+      });
     } else if (res.markKind === 'nijumaru') {
-      strokes.push({ points: this._makeCirclePoints(cx, cy, r * 0.92, 48), duration: 0.42 });
-      strokes.push({ points: this._makeCirclePoints(cx + 2, cy - 1, r * 0.58, 40), duration: 0.34 });
+      strokes.push({ points: this._makeCirclePoints(cx, cy, r * 0.92, 54), duration: 0.39 });
+      strokes.push({
+        points: this._makeCirclePoints(cx + 3, cy - 2, r * 0.56, 44),
+        duration: 0.31,
+      });
     } else {
       // 評価がよくなくても必ず1つは「〇」をつける
-      strokes.push({ points: this._makeCirclePoints(cx, cy, r * 0.78, 44), duration: 0.4 });
+      strokes.push({ points: this._makeCirclePoints(cx, cy, r * 0.78, 50), duration: 0.37 });
     }
 
     // もう1文字きれいに書けていれば、ささやかな「〇」を添える
@@ -488,79 +506,329 @@ export class SenseiCritique {
         const sx = clamp(sp.x, 90, PAPER_W - 90);
         const sy = clamp(sp.y, 100, PAPER_H - 110);
         const sr = clamp(sp.radius || 46, 36, 54);
-        strokes.push({ points: this._makeCirclePoints(sx, sy, sr, 36), duration: 0.32 });
+        strokes.push({ points: this._makeCirclePoints(sx, sy, sr, 42), duration: 0.31 });
       }
     }
 
     // 2. はみ出し or 墨だまりへの小さな囲み丸＋矢印（メインの花丸・◎と丸かぶりしない時のみ）
     const issuePoint = res.bigPool || res.overflowPoint;
-    if (issuePoint && !res.isEmpty && Math.hypot(issuePoint.x - cx, issuePoint.y - cy) > r * 0.72) {
+    if (issuePoint && !res.isEmpty && Math.hypot(issuePoint.x - cx, issuePoint.y - cy) > r * 0.78) {
       const ix = clamp(issuePoint.x, 32, PAPER_W - 32);
       const iy = clamp(issuePoint.y, 38, PAPER_H - 38);
       const ir = clamp((issuePoint.radius || 22) * 1.05, 18, 34);
 
-      // 小さな囲み丸
-      strokes.push({ points: this._makeCirclePoints(ix, iy, ir, 30), duration: 0.28 });
+      // 小さな囲み丸（さっと囲んで抜く）
+      strokes.push({ points: this._makeCirclePoints(ix, iy, ir, 36), duration: 0.27 });
 
-      // 少し離れた場所から指す矢印
-      const dirX = ix > PAPER_W * 0.5 ? -1 : 1;
-      const dirY = iy > PAPER_H * 0.5 ? -1 : 1;
-      const ax1 = clamp(ix + dirX * (ir + 44), 24, PAPER_W - 24);
-      const ay1 = clamp(iy + dirY * (ir + 28), 24, PAPER_H - 24);
-      const ax2 = ix + dirX * (ir + 6);
-      const ay2 = iy + dirY * (ir + 6);
-
-      // 矢印の軸
-      const shaft = [];
-      for (let i = 0; i <= 14; i++) {
-        const t = i / 14;
-        shaft.push({
-          x: ax1 + (ax2 - ax1) * t,
-          y: ay1 + (ay2 - ay1) * t,
-          pressure: 0.42 - t * 0.1,
-        });
+      // メインの〇・周囲の余白を見て重なりにくい方向から指す短い矢印
+      const arrowDirs = [
+        { dx: ix > PAPER_W * 0.5 ? -1 : 1, dy: iy > PAPER_H * 0.5 ? -1 : 1 },
+        { dx: ix > PAPER_W * 0.5 ? -1 : 1, dy: iy > PAPER_H * 0.5 ? 1 : -1 },
+        { dx: 0, dy: iy > PAPER_H * 0.5 ? -1 : 1 },
+        { dx: ix > PAPER_W * 0.5 ? 1 : -1, dy: iy > PAPER_H * 0.5 ? -1 : 1 },
+      ];
+      let bestArrow = null;
+      let bestClearance = -Infinity;
+      for (const d of arrowDirs) {
+        const len = Math.hypot(d.dx, d.dy) || 1;
+        const ux = d.dx / len;
+        const uy = d.dy / len;
+        const cAx1 = clamp(ix + ux * (ir + 38), 28, PAPER_W - 28);
+        const cAy1 = clamp(iy + uy * (ir + 36), 30, PAPER_H - 30);
+        const cAx2 = ix + ux * (ir + 7);
+        const cAy2 = iy + uy * (ir + 7);
+        const distStart = Math.hypot(cAx1 - cx, cAy1 - cy) - r * 1.05;
+        const distMid = Math.hypot((cAx1 + cAx2) * 0.5 - cx, (cAy1 + cAy2) * 0.5 - cy) - r * 1.05;
+        const actualLen = Math.hypot(cAx2 - cAx1, cAy2 - cAy1);
+        const score = Math.min(distStart, distMid) + Math.min(28, actualLen) * 0.4;
+        if (score > bestClearance) {
+          bestClearance = score;
+          bestArrow = { ax1: cAx1, ay1: cAy1, ax2: cAx2, ay2: cAy2, ux, uy };
+        }
       }
-      strokes.push({ points: shaft, duration: 0.2 });
+      const { ax1, ay1, ax2, ay2, ux, uy } = bestArrow;
+
+      // 少しだけ反りのある手書き矢印の軸（入り強め→すっと抜く）
+      const bend = 5.5;
+      const mx = (ax1 + ax2) * 0.5 - uy * bend;
+      const my = (ay1 + ay2) * 0.5 + ux * bend;
+      const shaft = [];
+      const shaftSteps = 18;
+      for (let i = 0; i <= shaftSteps; i++) {
+        const u = i / shaftSteps;
+        const omt = 1 - u;
+        const x = omt * omt * ax1 + 2 * omt * u * mx + u * u * ax2;
+        const y = omt * omt * ay1 + 2 * omt * u * my + u * u * ay2;
+        const pressure = u < 0.18 ? 0.72 - u * 0.8 : clamp(0.58 - (u - 0.18) * 0.58, 0.08, 0.62);
+        const speed = u < 0.15 ? 0.55 : u < 0.85 ? 1.15 : 0.85;
+        shaft.push({ x, y, pressure, speed });
+      }
+      strokes.push({ points: this._assignSpeedTimes(shaft), duration: 0.21 });
 
       // 矢じり（V字）
-      const ang = Math.atan2(ay2 - ay1, ax2 - ax1);
+      const ang = Math.atan2(ay2 - my, ax2 - mx);
       const barbLen = 14;
-      const b1x = ax2 - Math.cos(ang - 0.52) * barbLen;
-      const b1y = ay2 - Math.sin(ang - 0.52) * barbLen;
-      const b2x = ax2 - Math.cos(ang + 0.52) * barbLen;
-      const b2y = ay2 - Math.sin(ang + 0.52) * barbLen;
-      strokes.push({
-        points: [
-          { x: b1x, y: b1y, pressure: 0.35 },
-          { x: ax2, y: ay2, pressure: 0.48 },
-          { x: b2x, y: b2y, pressure: 0.32 },
-        ],
-        duration: 0.16,
-      });
+      const b1x = ax2 - Math.cos(ang - 0.54) * barbLen;
+      const b1y = ay2 - Math.sin(ang - 0.54) * barbLen;
+      const b2x = ax2 - Math.cos(ang + 0.54) * barbLen;
+      const b2y = ay2 - Math.sin(ang + 0.54) * barbLen;
+      const head = [
+        { x: b1x, y: b1y, pressure: 0.56, speed: 0.8 },
+        { x: (b1x + ax2) * 0.5, y: (b1y + ay2) * 0.5, pressure: 0.48, speed: 1.1 },
+        { x: ax2, y: ay2, pressure: 0.64, speed: 0.55 },
+        { x: (ax2 + b2x) * 0.5, y: (ay2 + b2y) * 0.5, pressure: 0.36, speed: 1.05 },
+        { x: b2x, y: b2y, pressure: 0.06, speed: 0.8 },
+      ];
+      strokes.push({ points: this._assignSpeedTimes(head), duration: 0.18 });
     }
 
     this.strokeQueue = strokes;
   }
 
+  // 各点の相対速度 speed から非線形な正規化時刻 t（0〜1）を割り振る（加速・減速の表現）
+  _assignSpeedTimes(pts) {
+    if (pts.length <= 1) return pts.map((p) => ({ ...p, t: 0 }));
+    const acc = [0];
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const dist = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      const sp = Math.max(0.2, ((pts[i].speed || 1) + (pts[i - 1].speed || 1)) * 0.5);
+      // 距離がほぼゼロの起筆も少しだけ時間を確保して「とん」と置く
+      const dt = Math.max(0.35, dist) / sp;
+      total += dt;
+      acc.push(total);
+    }
+    return pts.map((p, i) => ({
+      x: p.x,
+      y: p.y,
+      pressure: clamp(p.pressure, 0.04, 1),
+      t: total > 0 ? acc[i] / total : i / (pts.length - 1),
+    }));
+  }
+
+  // 先生のさっと書いた「〇」：書き始め強め(0.8)→途中軽め(0.45〜0.6)→書き始めを少し越えて重なり、すっと抜く（はらい）
   _makeCirclePoints(cx, cy, r, steps) {
     const pts = [];
-    const tilt = (Math.random() - 0.5) * 0.24;
-    const rx = r * (0.95 + Math.random() * 0.12);
-    const ry = r * (0.92 + Math.random() * 0.12);
-    const startA = -Math.PI * 0.35;
+    // 少しだけ傾けた、わずかにゆがんだ楕円
+    const tilt = -0.16 + (Math.random() - 0.5) * 0.30;
+    const rx = r * (0.94 + Math.random() * 0.17);
+    const ry = r * (0.86 + Math.random() * 0.15);
+    const phase1 = Math.random() * Math.PI * 2;
+    const phase2 = Math.random() * Math.PI * 2;
+    const startA = -Math.PI * (0.34 + Math.random() * 0.14);
+    // 完全に閉じずに書き始めを少し越えて重なって抜ける（2.16〜2.30周）
+    const totalAngle = Math.PI * (2.16 + Math.random() * 0.14);
+    const exitDrift = (Math.random() < 0.65 ? 1 : -0.7) * (0.10 + Math.random() * 0.06);
+    const cosT = Math.cos(tilt);
+    const sinT = Math.sin(tilt);
+
     for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const a = startA - t * Math.PI * 2.12;
-      const wobble = 1 + Math.sin(a * 3 + 1.2) * 0.04;
-      const lx = Math.cos(a) * rx * wobble;
-      const ly = Math.sin(a) * ry * wobble;
+      const s = i / steps;
+      const a = startA - s * totalAngle;
+      // 手書きらしいわずかなゆがみ
+      const wobble =
+        1 +
+        Math.sin(a * 2 + phase1) * 0.048 +
+        Math.cos(a * 3 + phase2) * 0.026;
+      // 終わりにかけて書き始めと少しずれて重なりながら外へ抜ける
+      const entryPull = s < 0.12 ? -0.045 * (1 - s / 0.12) : 0;
+      const exitFlare = s > 0.78 ? exitDrift * Math.pow((s - 0.78) / 0.22, 1.45) : 0;
+      const radScale = wobble + entryPull + exitFlare;
+
+      const lx = Math.cos(a) * rx * radScale;
+      const ly = Math.sin(a) * ry * radScale;
+
+      // 筆圧：書き始め強め(0.86)→途中は軽め(0.42〜0.58)→終わりは曲線にそってすっと細く抜く
+      let pressure;
+      if (s < 0.11) {
+        const u = s / 0.11;
+        pressure = 0.88 - u * 0.20; // 0.88 -> 0.68（起筆の強さ）
+      } else if (s < 0.76) {
+        const u = (s - 0.11) / 0.65;
+        // 下のカーブでほどよく乗り、右上がりで軽くなる抑揚
+        pressure = 0.52 - 0.10 * Math.cos(u * Math.PI * 1.5) + 0.05 * Math.sin(u * Math.PI * 2.2);
+        pressure = clamp(pressure, 0.42, 0.60);
+      } else {
+        const u = (s - 0.76) / 0.24;
+        pressure = 0.46 * Math.pow(1 - u, 1.85) + 0.04;
+      }
+
+      // 速さ：書き始めはゆっくり置き、途中は勢いよく加速、抜きは曲線を描きながら自然に抜ける（直線のトゲにならない速度に）
+      let speed;
+      if (s < 0.10) {
+        speed = 0.42 + (s / 0.10) * 0.48;
+      } else if (s < 0.80) {
+        const u = (s - 0.10) / 0.70;
+        speed = 1.05 + 0.36 * Math.sin(u * Math.PI) - 0.12 * Math.cos(u * Math.PI * 2);
+      } else {
+        const u = (s - 0.80) / 0.20;
+        // 抜きの前半は勢いよく、離す直前だけわずかに抑えて曲線のまま繊細に払い抜ける
+        speed = 1.38 - u * 0.56;
+      }
+
       pts.push({
-        x: cx + lx * Math.cos(tilt) - ly * Math.sin(tilt),
-        y: cy + lx * Math.sin(tilt) + ly * Math.cos(tilt),
-        pressure: 0.46 + Math.sin(t * Math.PI) * 0.3,
+        x: cx + lx * cosT - ly * sinT,
+        y: cy + lx * sinT + ly * cosT,
+        pressure,
+        speed,
       });
     }
-    return pts;
+    return this._assignSpeedTimes(pts);
+  }
+
+  // 花丸の渦巻き：中心から強めに入って軽やかに回り、外へ勢いよく抜ける
+  _makeSpiralPoints(cx, cy, maxRad, steps) {
+    const pts = [];
+    const tilt = -0.15 + (Math.random() - 0.5) * 0.22;
+    const cosT = Math.cos(tilt);
+    const sinT = Math.sin(tilt);
+    const ex = 1.06 + (Math.random() - 0.5) * 0.08;
+    const ey = 0.93 + (Math.random() - 0.5) * 0.08;
+    const startA = -0.55 + (Math.random() - 0.5) * 0.4;
+    const turns = 2.3 + Math.random() * 0.25;
+
+    for (let i = 0; i <= steps; i++) {
+      const s = i / steps;
+      const a = startA - s * Math.PI * 2 * turns;
+      const flare = s > 0.84 ? Math.pow((s - 0.84) / 0.16, 1.6) * maxRad * 0.18 : 0;
+      const rad = 4.5 + Math.pow(s, 0.95) * maxRad + flare;
+      const wobble = 1 + Math.sin(a * 2 + 0.7) * 0.04;
+      const lx = Math.cos(a) * rad * ex * wobble;
+      const ly = Math.sin(a) * rad * ey * wobble;
+
+      let pressure;
+      if (s < 0.09) {
+        pressure = 0.82 - (s / 0.09) * 0.18;
+      } else if (s < 0.78) {
+        const u = (s - 0.09) / 0.69;
+        pressure = 0.49 + 0.09 * Math.sin(a + 0.5) - u * 0.04;
+      } else {
+        const u = (s - 0.78) / 0.22;
+        pressure = 0.44 * Math.pow(1 - u, 1.8) + 0.04;
+      }
+
+      // 中心は少しゆっくり、外に広がるほど勢いよく回り、離す直前だけ曲線のまま抜ける
+      const speed =
+        s < 0.10
+          ? 0.48 + (s / 0.10) * 0.35
+          : s < 0.85
+            ? 0.90 + Math.pow(s, 1.1) * 0.75
+            : 1.50 - ((s - 0.85) / 0.15) * 0.65;
+
+      pts.push({
+        x: cx + lx * cosT - ly * sinT,
+        y: cy + lx * sinT + ly * cosT,
+        pressure,
+        speed,
+      });
+    }
+    return this._assignSpeedTimes(pts);
+  }
+
+  // 花丸の花びら：一筆でぽんぽんと勢いよく描く手書きの5〜6弁（最後は少し越えてすっと抜く）
+  _makePetalPoints(cx, cy, r, steps) {
+    const pts = [];
+    const petalCount = Math.random() < 0.45 ? 5 : 6;
+    const tilt = -0.14 + (Math.random() - 0.5) * 0.22;
+    const cosT = Math.cos(tilt);
+    const sinT = Math.sin(tilt);
+    const startA = -Math.PI * (0.42 + (Math.random() - 0.5) * 0.16);
+    // 1周＋少し重なって抜ける
+    const totalAngle = Math.PI * (2.06 + Math.random() * 0.08);
+
+    // 各花びらごとの自然な大きさ・幅のゆらぎ
+    const amps = [];
+    const weights = [];
+    let wSum = 0;
+    for (let k = 0; k < petalCount; k++) {
+      amps.push(0.92 + Math.random() * 0.18);
+      const w = 0.92 + Math.random() * 0.16;
+      weights.push(w);
+      wSum += w;
+    }
+    const cumA = [0];
+    let acc = 0;
+    for (let k = 0; k < petalCount; k++) {
+      acc += (weights[k] / wSum) * totalAngle;
+      cumA.push(acc);
+    }
+
+    const perPetal = Math.max(16, Math.round(steps / petalCount));
+    for (let k = 0; k < petalCount; k++) {
+      const a0 = startA - cumA[k];
+      const a1 = startA - cumA[k + 1];
+      const span = a1 - a0; // 負の値（反時計回り）
+      const amp = amps[k];
+      const rIn = r * (0.64 + (Math.random() - 0.5) * 0.05);
+      const rOut = r * (1.16 * amp);
+
+      const jStart = k === 0 ? 0 : 1;
+      for (let j = jStart; j <= perPetal; j++) {
+        const u = j / perPetal; // 1枚の花びら内の進行 0..1
+        const s = (k + u) / petalCount; // 全体の進行 0..1
+        const lobe = Math.sin(u * Math.PI);
+        // ふっくら丸い花弁（外周で少し横にも膨らむ）
+        const aBulge = Math.sin(u * Math.PI * 2) * 0.055 * span;
+        const a = a0 + span * u - aBulge;
+        const tailFlare = s > 0.88 ? Math.pow((s - 0.88) / 0.12, 1.5) * r * 0.18 : 0;
+        const rad = rIn + (rOut - rIn) * Math.pow(lobe, 0.72) + tailFlare;
+
+        const lx = Math.cos(a) * rad * 1.03;
+        const ly = Math.sin(a) * rad * 0.96;
+
+        // 筆圧：書き始め強め(0.84)→花弁の谷は軽く(0.40)・山はほどよく(0.58)→最後は曲線のまま細く抜く
+        let pressure;
+        if (s < 0.06) {
+          pressure = 0.84 - (s / 0.06) * 0.24;
+        } else if (s > 0.84) {
+          const eu = (s - 0.84) / 0.16;
+          pressure = (0.46 + 0.10 * lobe) * Math.pow(1 - eu, 1.85) + 0.04;
+        } else {
+          pressure = 0.40 + 0.20 * Math.pow(lobe, 0.8);
+        }
+
+        // 速さ：谷でわずかに溜め、花弁の丸みで勢いよく加速、最後は曲線のまま自然に払い抜く
+        let speed = 0.62 + 0.78 * lobe;
+        if (s < 0.06) speed *= 0.65;
+        if (s > 0.86) {
+          const eu = (s - 0.86) / 0.14;
+          speed = 1.32 - eu * 0.55;
+        }
+
+        pts.push({
+          x: cx + lx * cosT - ly * sinT,
+          y: cy + lx * sinT + ly * cosT,
+          pressure,
+          speed,
+        });
+      }
+    }
+    return this._assignSpeedTimes(pts);
+  }
+
+  // 正規化時刻 normT（0〜1）における位置・筆圧を補間取得
+  _sampleStrokeAt(pts, normT) {
+    if (normT <= 0) return pts[0];
+    const last = pts[pts.length - 1];
+    if (normT >= 1) return last;
+
+    // 単調増加する t 列から該当区間を探す
+    let lo = 0;
+    let hi = pts.length - 1;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (pts[mid].t <= normT) lo = mid;
+      else hi = mid;
+    }
+    const p0 = pts[lo];
+    const p1 = pts[hi];
+    const span = p1.t - p0.t;
+    const frac = span > 1e-6 ? clamp((normT - p0.t) / span, 0, 1) : 1;
+    return {
+      x: p0.x + (p1.x - p0.x) * frac,
+      y: p0.y + (p1.y - p0.y) * frac,
+      pressure: p0.pressure + (p1.pressure - p0.pressure) * frac,
+    };
   }
 
   // reducedMotion 時の即時描画
@@ -570,12 +838,17 @@ export class SenseiCritique {
       const pts = st.points;
       if (pts.length < 2) continue;
       this.brush.beginStroke(pts[0].x, pts[0].y, { pressure: pts[0].pressure });
-      for (let i = 1; i < pts.length; i++) {
-        this.brush.moveStroke(pts[i].x, pts[i].y, { pressure: pts[i].pressure });
-        this.brush.update(0.016);
+      const steps = Math.max(12, Math.ceil(st.duration / 0.012));
+      const subDt = st.duration / steps;
+      for (let s = 1; s <= steps; s++) {
+        const cur = this._sampleStrokeAt(pts, s / steps);
+        this.brush.moveStroke(cur.x, cur.y, { pressure: cur.pressure });
+        this.brush.update(subDt);
       }
       this.brush.endStroke();
-      for (let k = 0; k < 8; k++) this.brush.update(0.016);
+      for (let k = 0; k < 20 && this.brush.isCoasting; k++) {
+        this.brush.update(0.014);
+      }
     }
     this._drawComments(1.0);
     this._drawHanko(this.result.stamp);
@@ -601,6 +874,16 @@ export class SenseiCritique {
 
     if (this.phase === 'drawing') {
       if (!this.currentStroke) {
+        // 前の画のはらい余韻（coast）を最後まで描き切ってから次の画へ進む
+        if (this.brush.isCoasting) {
+          this.brush.update(dt);
+          return true;
+        }
+        if (this.strokeGapTimer > 0) {
+          this.strokeGapTimer = Math.max(0, this.strokeGapTimer - dt);
+          this.brush.update(dt);
+          return true;
+        }
         if (this.strokeQueue.length === 0) {
           // 朱筆の余韻が終わったらコメント表示へ
           const still = this.brush.update(dt);
@@ -626,22 +909,16 @@ export class SenseiCritique {
 
       for (let s = 1; s <= subSteps; s++) {
         const curT = clamp((prevTime + subDt * s) / dur, 0, 1);
-        const fIdx = curT * (pts.length - 1);
-        const i0 = Math.floor(fIdx);
-        const i1 = Math.min(pts.length - 1, i0 + 1);
-        const frac = fIdx - i0;
-
-        const tx = pts[i0].x + (pts[i1].x - pts[i0].x) * frac;
-        const ty = pts[i0].y + (pts[i1].y - pts[i0].y) * frac;
-        const tp = pts[i0].pressure + (pts[i1].pressure - pts[i0].pressure) * frac;
-
-        this.brush.moveStroke(tx, ty, { pressure: tp });
+        const sample = this._sampleStrokeAt(pts, curT);
+        this.brush.moveStroke(sample.x, sample.y, { pressure: sample.pressure });
         this.brush.update(subDt);
       }
 
       if (this.currentStrokeTime >= dur) {
         this.brush.endStroke();
         this.currentStroke = null;
+        // 次の画までのごく短い筆を運ぶ間
+        this.strokeGapTimer = 0.06;
       }
       return true;
     }
@@ -748,16 +1025,30 @@ export class SenseiCritique {
     tctx.strokeStyle = '#cf351b';
     tctx.fillStyle = '#cf351b';
 
-    // 外枠の二重丸
-    tctx.lineWidth = 3.4;
-    tctx.beginPath();
-    tctx.arc(cx, cy, R, 0, Math.PI * 2);
-    tctx.stroke();
+    // 外枠の二重丸（手彫り印らしいごくわずかなゆらぎ）
+    const traceStampRing = (radius, seedOff) => {
+      tctx.beginPath();
+      const segs = 72;
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const jitter =
+          Math.sin(a * 3 + seedOff) * 0.45 +
+          Math.cos(a * 7 + seedOff * 1.7) * 0.25;
+        const rr = radius + jitter;
+        const x = cx + Math.cos(a) * rr;
+        const y = cy + Math.sin(a) * rr;
+        if (i === 0) tctx.moveTo(x, y);
+        else tctx.lineTo(x, y);
+      }
+      tctx.closePath();
+      tctx.stroke();
+    };
+    const ringSeed = Math.random() * 6.28;
+    tctx.lineWidth = 3.5;
+    traceStampRing(R, ringSeed);
 
     tctx.lineWidth = 1.2;
-    tctx.beginPath();
-    tctx.arc(cx, cy, R - 5.2, 0, Math.PI * 2);
-    tctx.stroke();
+    traceStampRing(R - 5.2, ringSeed + 1.4);
 
     // はんこの文言を横書き中央ぞろえ（1〜3段）で読みやすく配置
     const rows = this._splitHankoRows(text);

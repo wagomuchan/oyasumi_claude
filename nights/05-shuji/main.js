@@ -32,8 +32,17 @@ const otehonModalText = document.getElementById('otehon-modal-text');
 
 const wallView = document.getElementById('wall-view');
 const wallGrid = document.getElementById('wall-grid');
+const wallNoticeNote = document.getElementById('wall-notice-note');
 const wallBtnDownload = document.getElementById('wall-btn-download');
 const wallBtnAnother = document.getElementById('wall-btn-another');
+
+// 壁の掲示につけるくすっとする一言
+const WALL_NOTICE_NOTES = [
+  '※ 名前を忘れずに',
+  '※ こたつの上で書かないこと',
+  '※ 名前を忘れずに（先生より）',
+  '※ 墨をこぼしたら正直に言うこと',
+];
 
 // 各モジュールの初期化
 const sound = new ShujiSound();
@@ -49,6 +58,8 @@ let pointerAction = 'none'; // 'none' | 'write' | 'grind'
 let lastGrindPt = null;
 let hasDippedDuringStroke = false;
 let hasWrittenAnyStroke = false;
+let hasWrittenThisSheet = false;
+let nameHintDismissed = false; // 初回だけの「名前は小筆で」案内を閉じたか
 let targetPaperShiftY = 0;
 
 // はんこ押印時のわずかな画面揺れ
@@ -117,8 +128,12 @@ function resetSheet({ playPaperSound = true, keepHint = false } = {}) {
 
   if (!keepHint) {
     desk.hintAlpha = 0;
+    desk.nameHintAlpha = 0;
     hasWrittenAnyStroke = true;
+    nameHintDismissed = true;
   }
+  hasWrittenThisSheet = false;
+  desk.nameGuideAlpha = 1;
 
   deskControls.classList.remove('is-hidden');
   critiqueControls.classList.add('is-hidden');
@@ -149,6 +164,9 @@ btnBrushMode.addEventListener('click', () => {
   sound.unlock();
   sound.playWoodClick();
   brush.setMode(brush.mode === 'large' ? 'small' : 'large');
+  if (brush.mode === 'small') {
+    nameHintDismissed = true;
+  }
   syncBrushModeUI();
 });
 
@@ -180,7 +198,9 @@ btnSensei.addEventListener('click', () => {
   pointerAction = 'none';
   desk.grindStickPos = null;
   desk.hintAlpha = 0;
+  desk.nameHintAlpha = 0;
   hasWrittenAnyStroke = true;
+  nameHintDismissed = true;
 
   appPhase = 'critique';
   deskControls.classList.add('is-hidden');
@@ -323,19 +343,49 @@ function openWallView(gallery) {
   wallView.classList.remove('is-hidden');
   document.body.classList.add('wall-open');
 
+  if (wallNoticeNote) {
+    // 初回は分かりやすく「※ 名前を忘れずに」、2枚目以降はくすっとする一言も混ぜる
+    wallNoticeNote.textContent =
+      gallery.length <= 1
+        ? WALL_NOTICE_NOTES[0]
+        : WALL_NOTICE_NOTES[Math.floor(Math.random() * WALL_NOTICE_NOTES.length)];
+  }
+
   renderWallGrid(gallery);
+}
+
+// 壁の空きに置く「前に貼ってあった日焼け跡と画びょうの穴」
+function createWallGhost(tiltDeg) {
+  const ghost = document.createElement('div');
+  ghost.className = 'wall-ghost';
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.style.setProperty('--tilt', `${tiltDeg}deg`);
+
+  const holeL = document.createElement('span');
+  holeL.className = 'wall-pinhole wall-pinhole-left';
+  const holeR = document.createElement('span');
+  holeR.className = 'wall-pinhole wall-pinhole-right';
+  ghost.appendChild(holeL);
+  ghost.appendChild(holeR);
+  return ghost;
 }
 
 function renderWallGrid(gallery) {
   wallGrid.innerHTML = '';
-  gallery.forEach((item, idx) => {
+
+  const presetTilts = [-2.1, 1.5, -1.2, 2.2, -1.7, 1.1, -2.4, 1.8, -0.9, 2.0, -1.5, 1.3];
+  const makeCard = (item, idx) => {
     const card = document.createElement('article');
     card.className = 'wall-item';
     if (item.id === selectedWallId || (!selectedWallId && idx === 0)) {
       card.classList.add('is-selected');
       selectedWallId = item.id;
     }
-    card.style.setProperty('--tilt', `${item.tilt || 0}deg`);
+    const tilt =
+      typeof item.tilt === 'number' && Math.abs(item.tilt) > 0.35
+        ? item.tilt
+        : presetTilts[idx % presetTilts.length];
+    card.style.setProperty('--tilt', `${tilt}deg`);
 
     const paper = document.createElement('div');
     paper.className = 'wall-paper';
@@ -376,9 +426,29 @@ function renderWallGrid(gallery) {
       }
       card.classList.add('is-selected');
     });
+    return card;
+  };
 
-    wallGrid.appendChild(card);
-  });
+  // 作品数が少ないときは中央寄せの作品のまわりに日焼け跡＋画びょう穴を添える
+  const isCompactWall = window.innerWidth < 760;
+  if (gallery.length === 1) {
+    if (!isCompactWall) {
+      wallGrid.appendChild(createWallGhost(-1.6));
+      wallGrid.appendChild(makeCard(gallery[0], 0));
+      wallGrid.appendChild(createWallGhost(1.4));
+    } else {
+      wallGrid.appendChild(makeCard(gallery[0], 0));
+      wallGrid.appendChild(createWallGhost(1.3));
+    }
+  } else {
+    gallery.forEach((item, idx) => {
+      wallGrid.appendChild(makeCard(item, idx));
+    });
+    // 2〜3枚なら右側に1枚だけ日焼け跡を残す（まだ出していない人の席）
+    if (gallery.length <= 3) {
+      wallGrid.appendChild(createWallGhost(gallery.length % 2 === 0 ? -1.4 : 1.7));
+    }
+  }
 }
 
 // 壁画面の「持ち帰る」
@@ -454,6 +524,7 @@ stage.addEventListener('pointerdown', (e) => {
     pointerAction = 'write';
     hasDippedDuringStroke = false;
     hasWrittenAnyStroke = true;
+    hasWrittenThisSheet = true;
 
     try {
       stage.setPointerCapture(e.pointerId);
@@ -462,6 +533,10 @@ stage.addEventListener('pointerdown', (e) => {
     }
 
     const p = desk.screenToPaper(pt.x, pt.y);
+    // 左下の名前欄に書き始めたら「名前は小筆で」案内を静かに消す
+    if (p.x < PAPER_W * 0.27 && p.y > PAPER_H * 0.5) {
+      nameHintDismissed = true;
+    }
     brush.beginStroke(p.x, p.y, {
       pointerType: e.pointerType,
       pressure: e.pressure,
@@ -544,6 +619,18 @@ function tick(ts) {
   if (hasWrittenAnyStroke && desk.hintAlpha > 0) {
     desk.hintAlpha = Math.max(0, desk.hintAlpha - dt * 3.2);
   }
+  if (nameHintDismissed && desk.nameHintAlpha > 0) {
+    desk.nameHintAlpha = Math.max(0, desk.nameHintAlpha - dt * 3.0);
+  }
+  // 名前欄の薄い点線枠：書き始めるとさらに控えめに、添削中は消す
+  const targetGuideAlpha =
+    appPhase !== 'writing' ? 0 : hasWrittenThisSheet ? 0.42 : 1.0;
+  const guideStep = dt * 3.5;
+  if (desk.nameGuideAlpha < targetGuideAlpha) {
+    desk.nameGuideAlpha = Math.min(targetGuideAlpha, desk.nameGuideAlpha + guideStep);
+  } else if (desk.nameGuideAlpha > targetGuideAlpha) {
+    desk.nameGuideAlpha = Math.max(targetGuideAlpha, desk.nameGuideAlpha - guideStep);
+  }
 
   // 半紙の先生側へのスライド補間
   const shiftSmooth = reducedMotionQuery.matches ? 1 : 1 - Math.pow(1 - 0.16, dt * 60);
@@ -585,6 +672,7 @@ function tick(ts) {
       isWriting: pointerAction === 'write' || brush.isCoasting,
       shakeX,
       shakeY,
+      hideCompactOtehon: appPhase === 'critique' || appPhase === 'reviewed',
     });
   }
 
