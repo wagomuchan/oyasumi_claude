@@ -203,6 +203,7 @@ export class SenseiCritique {
 
       // 各文字枠ごとの出来を測り、一番よい字に ◎ / 花丸 を置く
       let bestSlotScore = -1;
+      const scoredSlots = [];
       for (const slot of charSlots) {
         let sInter = 0;
         let sInk = 0;
@@ -216,10 +217,21 @@ export class SenseiCritique {
           }
         }
         const slotScore = sInk > 8 ? sInter / Math.sqrt(sInk + 12) : 0;
+        scoredSlots.push({ slot, slotScore, sInk });
         if (slotScore > bestSlotScore) {
           bestSlotScore = slotScore;
           bestCharPos = { x: slot.paperX, y: slot.paperY, radius: slot.radius };
         }
+      }
+
+      // 2番目に墨が入っている文字枠（添削の賑やかさ用に小さな〇を添えられる位置）
+      scoredSlots.sort((a, b) => b.slotScore - a.slotScore);
+      if (scoredSlots.length >= 2 && scoredSlots[1].sInk > 22) {
+        bestCharPos.secondaryPos = {
+          x: scoredSlots[1].slot.paperX,
+          y: scoredSlots[1].slot.paperY,
+          radius: scoredSlots[1].slot.radius * 0.72,
+        };
       }
     } else {
       // 「自由に書く」：書いた領域の中心付近を高く評価
@@ -254,6 +266,33 @@ export class SenseiCritique {
     const isEmpty = inkRatio < 0.004 || a.strokeCount === 0;
     const isSuperFast = a.strokeCount >= 2 && elapsedSec < 10;
 
+    // はんこの押印位置：右下周辺の候補から墨の重なりが最も少ない余白を選ぶ（文字が読めるように）
+    const stampCandidates = [
+      { x: PAPER_W - 80, y: PAPER_H - 86 },
+      { x: PAPER_W - 80, y: PAPER_H - 184 },
+      { x: PAPER_W - 166, y: PAPER_H - 86 },
+      { x: 96, y: PAPER_H - 86 },
+    ];
+    let stampPos = stampCandidates[0];
+    let minStampInk = Infinity;
+    for (const cand of stampCandidates) {
+      const ex = (cand.x / PAPER_W) * EVAL_W;
+      const ey = (cand.y / PAPER_H) * EVAL_H;
+      const radE = (58 / PAPER_W) * EVAL_W;
+      let inkOverlap = 0;
+      for (let yy = Math.max(0, Math.floor(ey - radE)); yy <= Math.min(EVAL_H - 1, Math.ceil(ey + radE)); yy++) {
+        for (let xx = Math.max(0, Math.floor(ex - radE)); xx <= Math.min(EVAL_W - 1, Math.ceil(ex + radE)); xx++) {
+          if (Math.hypot(xx - ex, yy - ey) <= radE) {
+            inkOverlap += inkMask[yy * EVAL_W + xx];
+          }
+        }
+      }
+      if (inkOverlap < minStampInk) {
+        minStampInk = inkOverlap;
+        stampPos = cand;
+      }
+    }
+
     // 4. はんこ・コメント・花丸ランクを決定（ゆるくて、くすっとする判定）
     let stamp = 'よくできました';
     let markKind = 'maru'; // 'hanamaru' | 'nijumaru' | 'maru' | 'none'
@@ -262,15 +301,15 @@ export class SenseiCritique {
 
     if (isEmpty) {
       stamp = 'もうすこし';
-      markKind = 'none';
+      markKind = 'maru'; // 白紙でも励ましの〇を1つ
       mainComment = 'まだ白紙ですよ';
     } else if (isLateNight && Math.random() < 0.48) {
       stamp = 'ねむそう';
-      markKind = shapeScore > 0.55 ? 'nijumaru' : 'maru';
+      markKind = shapeScore > 0.55 ? 'hanamaru' : 'maru';
       mainComment = odai.comments && Math.random() < 0.6
         ? pick(odai.comments)
         : '夜ふかししないで寝ましょう';
-    } else if (!odai.isFree && shapeScore < 0.2 && inkRatio > 0.04) {
+    } else if (!odai.isFree && shapeScore < 0.18 && inkRatio > 0.04) {
       // 自由奔放すぎる場合：くすっとする「読めません」か「天才」
       if (avgSpeed > 260 || a.strokeCount >= 7) {
         stamp = Math.random() < 0.4 ? '天才' : '読めません';
@@ -286,25 +325,25 @@ export class SenseiCritique {
       }
     } else {
       // 総合スコア（形＋バランス＋名前＋かすれの味）
-      let score = shapeScore * 0.65;
-      if (inkRatio >= 0.04 && inkRatio <= 0.26) score += 0.16;
+      let score = shapeScore * 0.66;
+      if (inkRatio >= 0.035 && inkRatio <= 0.28) score += 0.18;
       if (hasName) score += 0.12;
-      if (dryRatio >= 0.1 && dryRatio <= 0.34) score += 0.07; // 味のあるかすれ
-      if (bigPools.length >= 2) score -= 0.08;
-      if (isTiny) score -= 0.18;
+      if (dryRatio >= 0.08 && dryRatio <= 0.38) score += 0.08; // 味のあるかすれ
+      if (bigPools.length >= 2) score -= 0.07;
+      if (isTiny) score -= 0.15;
 
-      if (score >= 0.78 && !isTiny) {
+      if (score >= 0.72 && !isTiny) {
         stamp = Math.random() < 0.22 ? '天才' : 'たいへんよくできました';
         markKind = 'hanamaru';
         isGold = true;
-      } else if (score >= 0.56) {
+      } else if (score >= 0.54) {
         stamp = 'よくできました';
-        markKind = score >= 0.68 ? 'hanamaru' : 'nijumaru';
-        if (score >= 0.73 && hasName) isGold = true;
+        markKind = score >= 0.62 ? 'hanamaru' : 'nijumaru';
+        if (score >= 0.68 && hasName) isGold = true;
       } else if (avgSpeed > 310) {
         stamp = '勢いはある';
         markKind = 'nijumaru';
-      } else if (score >= 0.36) {
+      } else if (score >= 0.34) {
         stamp = 'がんばりました';
         markKind = 'maru';
       } else {
@@ -364,6 +403,7 @@ export class SenseiCritique {
       nameMissing,
       isGold,
       bestCharPos,
+      stampPos,
       bigPool: bigPools.length > 0 ? bigPools[0] : null,
       overflowPoint: hasOverflow ? overflowPoint : null,
       isEmpty,
@@ -395,53 +435,66 @@ export class SenseiCritique {
   _buildBrushStrokes(res) {
     const strokes = [];
 
-    // 1. 評価マーク（花丸 / ◎ / 〇）
-    const cx = clamp(res.bestCharPos.x, 120, PAPER_W - 110);
-    const cy = clamp(res.bestCharPos.y, 130, PAPER_H - 130);
-    const r = clamp(res.bestCharPos.radius || 70, 52, 84);
+    // 1. 評価マーク（花丸 / ◎ / 〇）— 評価がよくなくても必ず1つは〇をつける
+    const cx = clamp(res.bestCharPos.x, 128, PAPER_W - 118);
+    const cy = clamp(res.bestCharPos.y, 132, PAPER_H - 138);
+    const r = clamp(res.bestCharPos.radius || 76, 60, 88);
 
     if (res.markKind === 'hanamaru') {
-      // 勢いのある渦巻き（内から外へ 2.1 回転）
+      // とてもよい時の「花丸」：内から外へ勢いよくぐるぐる巻く渦巻き（2.6回転）
       const spiral = [];
-      const steps = 68;
+      const steps = 84;
       for (let i = 0; i <= steps; i++) {
         const t = i / steps;
-        const a = -0.5 + t * Math.PI * 4.3;
-        const rad = 8 + t * (r * 0.72);
+        const a = -0.6 + t * Math.PI * 5.3;
+        const rad = 5 + Math.pow(t, 0.92) * (r * 0.66);
         spiral.push({
-          x: cx + Math.cos(a) * rad * 1.04,
+          x: cx + Math.cos(a) * rad * 1.05,
           y: cy + Math.sin(a) * rad * 0.96,
-          pressure: 0.48 + Math.sin(t * Math.PI) * 0.34,
+          pressure: 0.46 + Math.sin(t * Math.PI) * 0.38,
         });
       }
-      strokes.push({ points: spiral, duration: 0.56 });
+      strokes.push({ points: spiral, duration: 0.58 });
 
-      // 花びら（6枚を勢いよくひと筆でぐるりと描く）
+      // まわりの花びら（6枚のふっくらした花弁をぐるりと一筆で描く）
       const petals = [];
       const petalCount = 6;
-      const pSteps = 96;
+      const pSteps = 120;
       for (let i = 0; i <= pSteps; i++) {
         const t = i / pSteps;
-        const a = -Math.PI * 0.5 + t * Math.PI * 2.04;
+        const a = -Math.PI * 0.45 + t * Math.PI * 2.04;
         const lobe = Math.abs(Math.sin(t * petalCount * Math.PI));
-        const rad = r * (0.76 + 0.36 * Math.pow(lobe, 0.75));
+        // 谷（0.68r）と花びらの山（1.20r）をはっきりさせて花丸らしく
+        const rad = r * (0.68 + 0.52 * Math.pow(lobe, 0.58));
         petals.push({
           x: cx + Math.cos(a) * rad,
           y: cy + Math.sin(a) * rad,
-          pressure: 0.42 + lobe * 0.36,
+          pressure: 0.38 + Math.pow(lobe, 0.6) * 0.42,
         });
       }
-      strokes.push({ points: petals, duration: 0.68 });
+      strokes.push({ points: petals, duration: 0.72 });
     } else if (res.markKind === 'nijumaru') {
-      strokes.push({ points: this._makeCirclePoints(cx, cy, r * 0.88, 48), duration: 0.42 });
-      strokes.push({ points: this._makeCirclePoints(cx + 2, cy - 1, r * 0.56, 40), duration: 0.34 });
-    } else if (res.markKind === 'maru') {
-      strokes.push({ points: this._makeCirclePoints(cx, cy, r * 0.76, 44), duration: 0.4 });
+      strokes.push({ points: this._makeCirclePoints(cx, cy, r * 0.92, 48), duration: 0.42 });
+      strokes.push({ points: this._makeCirclePoints(cx + 2, cy - 1, r * 0.58, 40), duration: 0.34 });
+    } else {
+      // 評価がよくなくても必ず1つは「〇」をつける
+      strokes.push({ points: this._makeCirclePoints(cx, cy, r * 0.78, 44), duration: 0.4 });
     }
 
-    // 2. はみ出し or 墨だまりへの小さな囲み丸＋矢印
+    // もう1文字きれいに書けていれば、ささやかな「〇」を添える
+    if (res.bestCharPos.secondaryPos && !res.isEmpty) {
+      const sp = res.bestCharPos.secondaryPos;
+      if (Math.hypot(sp.x - cx, sp.y - cy) > r * 1.35) {
+        const sx = clamp(sp.x, 90, PAPER_W - 90);
+        const sy = clamp(sp.y, 100, PAPER_H - 110);
+        const sr = clamp(sp.radius || 46, 36, 54);
+        strokes.push({ points: this._makeCirclePoints(sx, sy, sr, 36), duration: 0.32 });
+      }
+    }
+
+    // 2. はみ出し or 墨だまりへの小さな囲み丸＋矢印（メインの花丸・◎と丸かぶりしない時のみ）
     const issuePoint = res.bigPool || res.overflowPoint;
-    if (issuePoint && !res.isEmpty) {
+    if (issuePoint && !res.isEmpty && Math.hypot(issuePoint.x - cx, issuePoint.y - cy) > r * 0.72) {
       const ix = clamp(issuePoint.x, 32, PAPER_W - 32);
       const iy = clamp(issuePoint.y, 38, PAPER_H - 38);
       const ir = clamp((issuePoint.radius || 22) * 1.05, 18, 34);
@@ -677,138 +730,116 @@ export class SenseiCritique {
     ctx.restore();
   }
 
-  // 丸い朱色のはんこ（ノイズでインクかすれ・ほんの少し傾く）
+  // 丸い朱色のはんこ（中央ぞろえ横書き1〜3段で正しく読める＋自然な朱肉のかすれ・わずかに傾く）
   _drawHanko(text) {
-    // 独立した一時キャンバスにはんこを描き、かすれマスクを抜いてからオーバーレイへ転写
-    const size = 136;
+    // 高精細な一時キャンバスにはんこを描き、朱肉のかすれを抜いてからオーバーレイへ転写
+    const size = 148;
+    const sc = 2;
     const tmp = document.createElement('canvas');
-    tmp.width = size;
-    tmp.height = size;
+    tmp.width = size * sc;
+    tmp.height = size * sc;
     const tctx = tmp.getContext('2d');
+    tctx.scale(sc, sc);
 
     const cx = size * 0.5;
     const cy = size * 0.5;
-    const R = 50;
+    const R = 53;
 
     tctx.strokeStyle = '#cf351b';
     tctx.fillStyle = '#cf351b';
 
-    // 外枠の二重丸（少し手彫り風のゆらぎ）
-    tctx.lineWidth = 3.2;
+    // 外枠の二重丸
+    tctx.lineWidth = 3.4;
     tctx.beginPath();
     tctx.arc(cx, cy, R, 0, Math.PI * 2);
     tctx.stroke();
 
-    tctx.lineWidth = 1.1;
+    tctx.lineWidth = 1.2;
     tctx.beginPath();
-    tctx.arc(cx, cy, R - 4.8, 0, Math.PI * 2);
+    tctx.arc(cx, cy, R - 5.2, 0, Math.PI * 2);
     tctx.stroke();
 
-    // はんこの文言を縦書き列に配置
-    const cols = this._splitHankoText(text);
+    // はんこの文言を横書き中央ぞろえ（1〜3段）で読みやすく配置
+    const rows = this._splitHankoRows(text);
     tctx.textAlign = 'center';
     tctx.textBaseline = 'middle';
 
-    const maxCharsInCol = Math.max(...cols.map((c) => c.length));
-    const fontSize =
-      cols.length === 1
-        ? maxCharsInCol <= 2
-          ? 27
-          : 19
-        : cols.length === 2
-          ? maxCharsInCol <= 3
-            ? 19
-            : 15
-          : 15;
+    const maxChars = Math.max(...rows.map((r) => Array.from(r).length));
+    let fontSize;
+    let lineStep;
+    if (rows.length === 1) {
+      fontSize = maxChars <= 2 ? 31 : 22;
+      lineStep = fontSize * 1.1;
+    } else if (rows.length === 2) {
+      fontSize = maxChars <= 3 ? 21 : 18.5;
+      lineStep = fontSize * 1.32;
+    } else {
+      // 3段（「たいへん／よくでき／ました」）
+      fontSize = 16.5;
+      lineStep = fontSize * 1.26;
+    }
 
-    tctx.font = `600 ${fontSize}px ${MINCHO_STACK}`;
-    const colSpacing = cols.length === 1 ? 0 : cols.length === 2 ? fontSize * 1.32 : fontSize * 1.18;
-
-    cols.forEach((colChars, cIdx) => {
-      // 右から左へ列を並べる（日本の縦書き印章）
-      const xOffset = ((cols.length - 1) * 0.5 - cIdx) * colSpacing;
-      const lineStep = fontSize * 1.08;
-      const totalH = (colChars.length - 1) * lineStep;
-      colChars.forEach((ch, rIdx) => {
-        const yOffset = -totalH * 0.5 + rIdx * lineStep;
-        tctx.fillText(ch, cx + xOffset, cy + yOffset);
-      });
+    tctx.font = `700 ${fontSize}px ${MINCHO_STACK}`;
+    const totalH = (rows.length - 1) * lineStep;
+    rows.forEach((rowText, rIdx) => {
+      const yPos = cy - totalH * 0.5 + rIdx * lineStep;
+      tctx.fillText(rowText, cx, yPos);
     });
 
-    // 朱肉のかすれ（ノイズで微細に欠けさせる）
+    // 朱肉の自然な微細かすれ（文字が欠けて読めなくならないよう細かく控えめに）
     tctx.globalCompositeOperation = 'destination-out';
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 280; i++) {
       const a = Math.random() * Math.PI * 2;
-      const dist = Math.sqrt(Math.random()) * (R + 4);
+      const dist = Math.sqrt(Math.random()) * (R + 3);
       const nx = cx + Math.cos(a) * dist;
       const ny = cy + Math.sin(a) * dist;
-      const rw = 0.7 + Math.random() * 2.1;
-      const rh = 0.6 + Math.random() * 1.6;
-      tctx.fillStyle = `rgba(0,0,0,${(0.25 + Math.random() * 0.58).toFixed(2)})`;
+      const rw = 0.5 + Math.random() * 1.35;
+      const rh = 0.5 + Math.random() * 1.15;
+      tctx.fillStyle = `rgba(0,0,0,${(0.16 + Math.random() * 0.34).toFixed(2)})`;
       tctx.fillRect(nx, ny, rw, rh);
     }
-    // ごくわずかな押印ムラ（片隅が少しだけ薄い）
+    // 外縁の片隅だけごくわずかに押印ムラ
     const edgeA = Math.random() * Math.PI * 2;
     const grad = tctx.createRadialGradient(
-      cx + Math.cos(edgeA) * R,
-      cy + Math.sin(edgeA) * R,
+      cx + Math.cos(edgeA) * (R + 4),
+      cy + Math.sin(edgeA) * (R + 4),
       2,
-      cx + Math.cos(edgeA) * R,
-      cy + Math.sin(edgeA) * R,
-      36
+      cx + Math.cos(edgeA) * (R + 4),
+      cy + Math.sin(edgeA) * (R + 4),
+      30
     );
-    grad.addColorStop(0, 'rgba(0,0,0,0.34)');
+    grad.addColorStop(0, 'rgba(0,0,0,0.28)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     tctx.fillStyle = grad;
     tctx.fillRect(0, 0, size, size);
 
-    // 半紙の右下〜中右寄りにほんの少し傾けて押印
-    const stampX = PAPER_W - 86;
-    const stampY = PAPER_H - 96;
-    const tilt = (Math.random() - 0.5) * 0.22 - 0.04;
+    // 墨と重なりにくい右下余白へ、ほんの少し傾けて押印
+    const pos = (this.result && this.result.stampPos) || { x: PAPER_W - 80, y: PAPER_H - 86 };
+    const tilt = (Math.random() - 0.5) * 0.16 - 0.04;
 
     const ctx = this.overlayCtx;
     ctx.save();
-    ctx.translate(stampX, stampY);
+    ctx.translate(pos.x, pos.y);
     ctx.rotate(tilt);
-    ctx.drawImage(tmp, -size * 0.5, -size * 0.5);
+    ctx.drawImage(tmp, -size * 0.5, -size * 0.5, size, size);
     ctx.restore();
   }
 
-  _splitHankoText(text) {
+  _splitHankoRows(text) {
     const map = {
-      たいへんよくできました: [
-        ['た', 'い', 'へ', 'ん'],
-        ['よ', 'く', 'で', 'き'],
-        ['ま', 'し', 'た'],
-      ],
-      よくできました: [
-        ['よ', 'く', 'で'],
-        ['き', 'ま', 'し', 'た'],
-      ],
-      がんばりました: [
-        ['が', 'ん', 'ば'],
-        ['り', 'ま', 'し', 'た'],
-      ],
-      もうすこし: [
-        ['も', 'う'],
-        ['す', 'こ', 'し'],
-      ],
-      勢いはある: [
-        ['勢', 'い', 'は'],
-        ['あ', 'る'],
-      ],
-      ねむそう: [
-        ['ね', 'む'],
-        ['そ', 'う'],
-      ],
-      読めません: [
-        ['読', 'め'],
-        ['ま', 'せ', 'ん'],
-      ],
-      天才: [['天', '才']],
+      たいへんよくできました: ['たいへん', 'よくでき', 'ました'],
+      よくできました: ['よくでき', 'ました'],
+      がんばりました: ['がんばり', 'ました'],
+      もうすこし: ['もう', 'すこし'],
+      勢いはある: ['勢いは', 'ある'],
+      ねむそう: ['ねむ', 'そう'],
+      読めません: ['読め', 'ません'],
+      天才: ['天才'],
     };
     if (map[text]) return map[text];
-    return [Array.from(text)];
+    const chars = Array.from(text);
+    if (chars.length <= 3) return [text];
+    const mid = Math.ceil(chars.length / 2);
+    return [chars.slice(0, mid).join(''), chars.slice(mid).join('')];
   }
 }

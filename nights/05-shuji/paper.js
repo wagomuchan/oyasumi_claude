@@ -247,16 +247,38 @@ export class DeskRenderer {
 
   _createStoneGrainCanvas() {
     const c = document.createElement('canvas');
-    c.width = 160;
-    c.height = 240;
+    c.width = 180;
+    c.height = 260;
     const ctx = c.getContext('2d');
     const rng = mulberry32(777);
-    for (let i = 0; i < 1800; i++) {
+
+    // マットな頁岩・粘板岩の細かな粒子ノイズ
+    for (let i = 0; i < 3600; i++) {
       const x = rng() * c.width;
       const y = rng() * c.height;
-      const light = rng() > 0.5;
-      ctx.fillStyle = light ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.09)';
-      ctx.fillRect(x, y, 1 + rng() * 1.6, 1 + rng() * 1.4);
+      const light = rng() > 0.48;
+      ctx.fillStyle = light
+        ? `rgba(235,236,242,${(0.025 + rng() * 0.045).toFixed(3)})`
+        : `rgba(4,4,6,${(0.05 + rng() * 0.09).toFixed(3)})`;
+      ctx.fillRect(x, y, 0.9 + rng() * 1.4, 0.9 + rng() * 1.4);
+    }
+
+    // 硯石らしいごく控えめな石紋（かすかな斜めの層理）
+    ctx.strokeStyle = 'rgba(215, 218, 226, 0.032)';
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 18; i++) {
+      const y0 = rng() * c.height;
+      ctx.beginPath();
+      ctx.moveTo(0, y0);
+      ctx.bezierCurveTo(
+        c.width * 0.35,
+        y0 + (rng() - 0.5) * 18,
+        c.width * 0.65,
+        y0 + (rng() - 0.5) * 18,
+        c.width,
+        y0 + (rng() - 0.5) * 14
+      );
+      ctx.stroke();
     }
     return c;
   }
@@ -672,8 +694,8 @@ export class DeskRenderer {
     ctx.imageSmoothingEnabled = true;
     ctx.globalCompositeOperation = 'multiply';
 
-    // プレイヤーのにじみ輪
-    ctx.globalAlpha = 0.56;
+    // プレイヤーのにじみ輪（外側2〜4pxの薄い灰色にじみ）
+    ctx.globalAlpha = 0.64;
     ctx.drawImage(brush.bleedCanvas, p.x, py, p.w, p.h);
 
     // プレイヤーの墨本体
@@ -895,121 +917,292 @@ export class DeskRenderer {
     ctx.restore();
   }
 
-  // 硯（すずり）：黒灰色の石。海（墨池）と陸（丘）
+  // 硯（すずり）：厚みのある黒灰色石・わずかな欠けと石目・半月形の海（濡れツヤと白い映り込み）・明るめマットな陸
   _drawSuzuri(ctx, sRect, uRect, oRect, darkness) {
+    const { x, y, w, h, horizontal } = sRect;
+    const minSide = Math.min(w, h);
+    const cornerR = Math.round(minSide * 0.17);
+    const rimThick = Math.max(8, Math.round(minSide * 0.125));
+
+    // 自然石らしいわずかな丸みと、縁に小さな欠け（チップ）を含む外周パス
+    const traceStoneOutline = (pad = 0) => {
+      const ox = x + pad;
+      const oy = y + pad;
+      const ow = w - pad * 2;
+      const oh = h - pad * 2;
+      const r = Math.max(4, cornerR - pad * 0.7);
+
+      ctx.beginPath();
+      // 上辺（わずかに中央がふくらむ手彫り輪郭）
+      ctx.moveTo(ox + r, oy);
+      ctx.quadraticCurveTo(ox + ow * 0.5, oy - 0.8, ox + ow - r, oy);
+      ctx.quadraticCurveTo(ox + ow, oy, ox + ow, oy + r);
+
+      // 右辺（小さな石の欠けを1か所だけ控えめに）
+      if (pad === 0 && !horizontal) {
+        const chipY = oy + oh * 0.68;
+        ctx.lineTo(ox + ow, chipY - 4);
+        ctx.lineTo(ox + ow - 1.7, chipY);
+        ctx.lineTo(ox + ow - 0.8, chipY + 3.5);
+        ctx.lineTo(ox + ow, chipY + 6);
+      }
+      ctx.lineTo(ox + ow, oy + oh - r);
+      ctx.quadraticCurveTo(ox + ow, oy + oh, ox + ow - r, oy + oh);
+
+      // 下辺（横置きのときは下辺にごく小さな欠け）
+      if (pad === 0 && horizontal) {
+        const chipX = ox + ow * 0.66;
+        ctx.lineTo(chipX + 4, oy + oh);
+        ctx.lineTo(chipX, oy + oh - 1.5);
+        ctx.lineTo(chipX - 3.5, oy + oh - 0.6);
+        ctx.lineTo(chipX - 6, oy + oh);
+      }
+      ctx.lineTo(ox + r, oy + oh);
+      ctx.quadraticCurveTo(ox, oy + oh, ox, oy + oh - r);
+
+      // 左辺（上寄りにごく小さな摩耗欠け）
+      if (pad === 0 && !horizontal) {
+        const chipY2 = oy + oh * 0.24;
+        ctx.lineTo(ox, chipY2 + 3.5);
+        ctx.lineTo(ox + 1.3, chipY2);
+        ctx.lineTo(ox, chipY2 - 3);
+      }
+      ctx.lineTo(ox, oy + r);
+      ctx.quadraticCurveTo(ox, oy, ox + r, oy);
+      ctx.closePath();
+    };
+
+    // 内側の彫り込み（池＋丘の全体）パス
+    const inX = x + rimThick;
+    const inY = y + rimThick * 0.92;
+    const inW = w - rimThick * 2;
+    const inH = h - rimThick * 1.84;
+    const inR = Math.max(6, cornerR * 0.68);
+
+    // 半月形の「海」（墨池）パスを生成
+    const traceUmiCrescent = () => {
+      ctx.beginPath();
+      if (!horizontal) {
+        // 縦置き：上側が丸く、下縁が半月状にゆるく弧を描いて陸へ連なる
+        const topY = inY + 1;
+        const sideBottomY = inY + inH * 0.34;
+        const dipY = inY + inH * 0.43;
+        ctx.moveTo(inX + inR, topY);
+        ctx.lineTo(inX + inW - inR, topY);
+        ctx.quadraticCurveTo(inX + inW, topY, inX + inW, topY + inR);
+        ctx.lineTo(inX + inW, sideBottomY);
+        // 半月形のカーブ（下が丸くふくらむ）
+        ctx.bezierCurveTo(
+          inX + inW * 0.78,
+          dipY,
+          inX + inW * 0.22,
+          dipY,
+          inX,
+          sideBottomY
+        );
+        ctx.lineTo(inX, topY + inR);
+        ctx.quadraticCurveTo(inX, topY, inX + inR, topY);
+      } else {
+        // 横置き（スマホ）：左側が丸く、右縁が半月状に弧を描く
+        const leftX = inX + 1;
+        const sideRightX = inX + inW * 0.34;
+        const dipX = inX + inW * 0.44;
+        ctx.moveTo(leftX + inR, inY);
+        ctx.lineTo(sideRightX, inY);
+        ctx.bezierCurveTo(
+          dipX,
+          inY + inH * 0.22,
+          dipX,
+          inY + inH * 0.78,
+          sideRightX,
+          inY + inH
+        );
+        ctx.lineTo(leftX + inR, inY + inH);
+        ctx.quadraticCurveTo(leftX, inY + inH, leftX, inY + inH - inR);
+        ctx.lineTo(leftX, inY + inR);
+        ctx.quadraticCurveTo(leftX, inY, leftX + inR, inY);
+      }
+      ctx.closePath();
+    };
+
     ctx.save();
 
-    // 硯の外影
+    // 1. 硯本体の厚み影＋黒灰色マット石ボディ
     ctx.save();
-    ctx.shadowColor = 'rgba(10, 6, 4, 0.48)';
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetX = 2;
-    ctx.shadowOffsetY = 4;
+    ctx.shadowColor = 'rgba(8, 5, 3, 0.56)';
+    ctx.shadowBlur = 11;
+    ctx.shadowOffsetX = 3;
+    ctx.shadowOffsetY = 5;
 
-    // 硯の石の輪郭（わずかに丸みのある長方形）
-    const bodyGrad = ctx.createLinearGradient(sRect.x, sRect.y, sRect.x + sRect.w, sRect.y + sRect.h);
-    bodyGrad.addColorStop(0, '#36363b');
-    bodyGrad.addColorStop(0.5, '#28282d');
-    bodyGrad.addColorStop(1, '#1d1d21');
-    ctx.fillStyle = bodyGrad;
-    ctx.beginPath();
-    ctx.roundRect(sRect.x, sRect.y, sRect.w, sRect.h, 8);
+    const rimGrad = ctx.createLinearGradient(x, y, x + w, y + h);
+    rimGrad.addColorStop(0, '#46474d');
+    rimGrad.addColorStop(0.28, '#36373d');
+    rimGrad.addColorStop(0.74, '#292a2f');
+    rimGrad.addColorStop(1, '#1d1e22');
+    ctx.fillStyle = rimGrad;
+    traceStoneOutline(0);
     ctx.fill();
     ctx.restore();
 
-    // 石の縁の面取り
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(sRect.x + 1, sRect.y + 1, sRect.w - 2, sRect.h - 2, 7.5);
+    // 石の質感（細かいマット粒子＋石紋）を全体に重ねる
+    ctx.save();
+    traceStoneOutline(0);
+    ctx.clip();
+    ctx.drawImage(this.stoneGrainCanvas, x, y, w, h);
+
+    // 厚みのある縁の面取りハイライト（左上）と底側シャドウ（右下）
+    ctx.strokeStyle = 'rgba(235, 236, 240, 0.14)';
+    ctx.lineWidth = 2.0;
+    traceStoneOutline(1.5);
     ctx.stroke();
 
-    // 石のきめ（ノイズ重ね）
-    ctx.save();
+    ctx.strokeStyle = 'rgba(10, 10, 12, 0.42)';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.roundRect(sRect.x, sRect.y, sRect.w, sRect.h, 8);
-    ctx.clip();
-    ctx.drawImage(this.stoneGrainCanvas, sRect.x, sRect.y, sRect.w, sRect.h);
+    ctx.roundRect(x + 2, y + 2, w - 3, h - 3, cornerR);
+    ctx.stroke();
+
+    // 縁の上面に柔らかな丸み（斜面の陰影）
+    const bevelGrad = ctx.createLinearGradient(x, y, x + w, y + h);
+    bevelGrad.addColorStop(0, 'rgba(255,255,255,0.06)');
+    bevelGrad.addColorStop(0.5, 'rgba(0,0,0,0)');
+    bevelGrad.addColorStop(1, 'rgba(0,0,0,0.22)');
+    ctx.fillStyle = bevelGrad;
+    ctx.fillRect(x, y, w, h);
     ctx.restore();
 
-    // 内側の彫り込み枠
-    const innerPad = Math.min(sRect.w, sRect.h) * 0.1;
-    const inX = sRect.x + innerPad;
-    const inY = sRect.y + innerPad * 0.8;
-    const inW = sRect.w - innerPad * 2;
-    const inH = sRect.h - innerPad * 1.6;
-
-    ctx.fillStyle = '#222226';
+    // 2. 内側の彫り込み（縁の内壁段差）
+    ctx.save();
     ctx.beginPath();
-    ctx.roundRect(inX, inY, inW, inH, 5);
+    ctx.roundRect(inX - 1.5, inY - 1.5, inW + 3, inH + 3, inR + 1);
+    ctx.fillStyle = '#18181c';
     ctx.fill();
 
-    // 陸（平らな所）：墨をするたびにツヤっと濡れて広がる
-    ctx.save();
     ctx.beginPath();
-    ctx.roundRect(oRect.x, oRect.y, oRect.w, oRect.h, 4);
+    ctx.roundRect(inX, inY, inW, inH, inR);
     ctx.clip();
 
-    const okaGrad = ctx.createLinearGradient(oRect.x, oRect.y, oRect.x, oRect.y + oRect.h);
-    okaGrad.addColorStop(0, '#202024');
-    okaGrad.addColorStop(1, '#2d2d33');
+    // 3. 陸（おか）：少し明るいマットな黒灰色石面（海に向かってごく緩やかに暗く傾斜）
+    const okaGrad = horizontal
+      ? ctx.createLinearGradient(inX, inY, inX + inW, inY)
+      : ctx.createLinearGradient(inX, inY, inX, inY + inH);
+    okaGrad.addColorStop(0, '#2e2f34');
+    okaGrad.addColorStop(0.42, '#414248');
+    okaGrad.addColorStop(0.75, '#4b4c52');
+    okaGrad.addColorStop(1, '#3f4046');
     ctx.fillStyle = okaGrad;
-    ctx.fillRect(oRect.x, oRect.y, oRect.w, oRect.h);
+    ctx.fillRect(inX, inY, inW, inH);
 
-    // すった墨の濡れツヤ
-    const wetRad = Math.max(oRect.w, oRect.h) * (0.34 + this.grindWetness * 0.42);
+    // 陸のマットな石目（はっきり石と分かる細かい質感）
+    ctx.globalAlpha = 0.9;
+    ctx.drawImage(this.stoneGrainCanvas, inX, inY, inW, inH);
+    ctx.globalAlpha = 1.0;
+
+    // 陸の上で「墨をすった所だけ」濡れて黒くツヤがある表現
     const wetCx = oRect.x + oRect.w * 0.5;
-    const wetCy = oRect.y + oRect.h * 0.48;
-    const wetGrad = ctx.createRadialGradient(wetCx, wetCy, 2, wetCx, wetCy, wetRad);
-    const wetAlpha = clamp(0.28 + this.grindWetness * 0.52 * darkness, 0.25, 0.86);
-    wetGrad.addColorStop(0, `rgba(10, 10, 11, ${wetAlpha.toFixed(3)})`);
-    wetGrad.addColorStop(0.68, `rgba(14, 14, 16, ${(wetAlpha * 0.65).toFixed(3)})`);
-    wetGrad.addColorStop(1, 'rgba(20, 20, 24, 0)');
-    ctx.fillStyle = wetGrad;
-    ctx.fillRect(oRect.x, oRect.y, oRect.w, oRect.h);
+    const wetCy = oRect.y + oRect.h * 0.5;
+    const wetScale = clamp(this.grindWetness, 0.2, 1.0);
+    const wetRx = oRect.w * (0.24 + wetScale * 0.27);
+    const wetRy = oRect.h * (0.22 + wetScale * 0.26);
 
-    // 濡れた陸のほのかな光沢
-    if (this.grindWetness > 0.3) {
-      ctx.fillStyle = `rgba(245, 240, 232, ${((this.grindWetness - 0.25) * 0.11).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.ellipse(
-        wetCx - oRect.w * 0.12,
-        wetCy - oRect.h * 0.1,
-        oRect.w * 0.22 * this.grindWetness,
-        oRect.h * 0.11 * this.grindWetness,
-        -0.3,
-        0,
-        Math.PI * 2
-      );
-      ctx.fill();
-    }
+    // すり跡の濡れた黒だまり（いびつな楕円状）
+    ctx.save();
+    ctx.translate(wetCx, wetCy);
+    ctx.rotate(horizontal ? -0.15 : 0.12);
+    const wetGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, Math.max(wetRx, wetRy) * 1.15);
+    const wetAlpha = clamp(0.48 + wetScale * 0.44 * darkness, 0.45, 0.92);
+    wetGrad.addColorStop(0, `rgba(11, 11, 13, ${wetAlpha.toFixed(3)})`);
+    wetGrad.addColorStop(0.55, `rgba(16, 16, 19, ${(wetAlpha * 0.82).toFixed(3)})`);
+    wetGrad.addColorStop(0.84, `rgba(28, 28, 32, ${(wetAlpha * 0.35).toFixed(3)})`);
+    wetGrad.addColorStop(1, 'rgba(42, 43, 48, 0)');
+    ctx.fillStyle = wetGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, wetRx * 1.15, wetRy * 1.15, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 濡れたすり面だけの柔らかなツヤ（輪郭の硬い楕円にならない放射グラデ）
+    const sheenRad = Math.max(wetRx, wetRy) * 0.65;
+    const sheenGrad = ctx.createRadialGradient(-wetRx * 0.2, -wetRy * 0.18, 1, -wetRx * 0.15, -wetRy * 0.14, sheenRad);
+    sheenGrad.addColorStop(0, `rgba(244, 242, 236, ${(0.09 + wetScale * 0.08).toFixed(3)})`);
+    sheenGrad.addColorStop(0.55, `rgba(244, 242, 236, ${(0.03 + wetScale * 0.03).toFixed(3)})`);
+    sheenGrad.addColorStop(1, 'rgba(244, 242, 236, 0)');
+    ctx.fillStyle = sheenGrad;
+    ctx.beginPath();
+    ctx.ellipse(-wetRx * 0.16, -wetRy * 0.15, wetRx * 0.62, wetRy * 0.42, -0.32, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
 
-    // 海（墨がたまっている深い所、黒くてツヤ）
+    // 4. 半月形の「海」（深くくぼんだ墨池：黒い墨＋濡れたツヤ＋白い映り込み）
     ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(uRect.x, uRect.y, uRect.w, uRect.h, 5);
+    traceUmiCrescent();
     ctx.clip();
 
-    const inkTone = Math.round(18 - darkness * 10); // するほど真っ黒に
-    ctx.fillStyle = `rgb(${inkTone}, ${inkTone}, ${inkTone + 1})`;
-    ctx.fillRect(uRect.x, uRect.y, uRect.w, uRect.h);
+    // 深い墨池のベース（するほど真っ黒に）
+    const inkTone = Math.round(14 - darkness * 8);
+    const umiGrad = horizontal
+      ? ctx.createLinearGradient(inX, inY, inX + inW * 0.45, inY)
+      : ctx.createLinearGradient(inX, inY, inX, inY + inH * 0.44);
+    umiGrad.addColorStop(0, `rgb(${Math.max(4, inkTone - 3)},${Math.max(4, inkTone - 3)},${Math.max(5, inkTone - 2)})`);
+    umiGrad.addColorStop(0.68, `rgb(${inkTone},${inkTone},${inkTone + 1})`);
+    umiGrad.addColorStop(1, `rgb(${inkTone + 12},${inkTone + 12},${inkTone + 14})`);
+    ctx.fillStyle = umiGrad;
+    ctx.fillRect(inX, inY, inW, inH);
 
-    // 墨液面の落ち着いたツヤ（メニスカス反射）
-    const sheenGrad = ctx.createLinearGradient(uRect.x, uRect.y, uRect.x + uRect.w, uRect.y + uRect.h);
-    sheenGrad.addColorStop(0, 'rgba(255, 250, 240, 0.13)');
-    sheenGrad.addColorStop(0.35, 'rgba(255, 250, 240, 0.03)');
-    sheenGrad.addColorStop(0.7, 'rgba(0, 0, 0, 0.12)');
-    sheenGrad.addColorStop(1, 'rgba(255, 250, 240, 0.07)');
-    ctx.fillStyle = sheenGrad;
-    ctx.fillRect(uRect.x, uRect.y, uRect.w, uRect.h);
+    // くぼみの深い内壁影（上端・左端）
+    const depthShadow = horizontal
+      ? ctx.createLinearGradient(inX, inY, inX + 14, inY)
+      : ctx.createLinearGradient(inX, inY, inX, inY + 14);
+    depthShadow.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
+    depthShadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = depthShadow;
+    ctx.fillRect(inX, inY, inW, inH);
+
+    // 墨液面の白い映り込み（濡れた液面の柔らかな映り込み＋縁の繊細なメニスカス反射）
+    ctx.save();
+    if (!horizontal) {
+      const rx = inX + inW * 0.34;
+      const ry = inY + inH * 0.13;
+      const reflGrad = ctx.createRadialGradient(rx, ry, 1, rx, ry, inW * 0.34);
+      reflGrad.addColorStop(0, 'rgba(250, 248, 242, 0.24)');
+      reflGrad.addColorStop(0.45, 'rgba(250, 248, 242, 0.09)');
+      reflGrad.addColorStop(1, 'rgba(250, 248, 242, 0)');
+      ctx.fillStyle = reflGrad;
+      ctx.fillRect(inX, inY, inW, inH * 0.44);
+
+      // 液面縁の細いメニスカス反射線（白い映り込みを少し）
+      ctx.strokeStyle = 'rgba(252, 250, 244, 0.32)';
+      ctx.lineWidth = 1.25;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(inX + inW * 0.15, inY + inH * 0.14);
+      ctx.quadraticCurveTo(inX + inW * 0.28, inY + inH * 0.075, inX + inW * 0.47, inY + inH * 0.09);
+      ctx.stroke();
+    } else {
+      const rx = inX + inW * 0.14;
+      const ry = inY + inH * 0.34;
+      const reflGrad = ctx.createRadialGradient(rx, ry, 1, rx, ry, inH * 0.34);
+      reflGrad.addColorStop(0, 'rgba(250, 248, 242, 0.24)');
+      reflGrad.addColorStop(0.45, 'rgba(250, 248, 242, 0.09)');
+      reflGrad.addColorStop(1, 'rgba(250, 248, 242, 0)');
+      ctx.fillStyle = reflGrad;
+      ctx.fillRect(inX, inY, inW * 0.44, inH);
+
+      ctx.strokeStyle = 'rgba(252, 250, 244, 0.32)';
+      ctx.lineWidth = 1.15;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(inX + inW * 0.13, inY + inH * 0.48);
+      ctx.quadraticCurveTo(inX + inW * 0.075, inY + inH * 0.28, inX + inW * 0.15, inY + inH * 0.14);
+      ctx.stroke();
+    }
+    ctx.restore();
 
     // 墨をつけたときの波紋
     for (const r of this.dipRipples) {
       const rx = uRect.x + uRect.w * 0.5;
       const ry = uRect.y + uRect.h * 0.5;
-      const maxRad = Math.min(uRect.w, uRect.h) * 0.48;
-      ctx.strokeStyle = `rgba(235, 228, 215, ${((1 - r.t) * 0.28).toFixed(3)})`;
+      const maxRad = Math.min(uRect.w, uRect.h) * 0.52;
+      ctx.strokeStyle = `rgba(242, 238, 228, ${((1 - r.t) * 0.34).toFixed(3)})`;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.ellipse(rx, ry, maxRad * r.t * 1.15, maxRad * r.t * 0.85, 0, 0, Math.PI * 2);
@@ -1017,19 +1210,28 @@ export class DeskRenderer {
     }
     ctx.restore();
 
-    // 海の縁の内影
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(uRect.x, uRect.y, uRect.w, uRect.h, 5);
+    // 半月形の海と陸の境界のなめらかな濡れ段差
+    ctx.save();
+    traceUmiCrescent();
+    ctx.strokeStyle = 'rgba(10, 10, 12, 0.45)';
+    ctx.lineWidth = 1.4;
     ctx.stroke();
+    ctx.restore();
 
-    // 硯の下に控えめな案内文字（「墨をつける／する」が直感的に分かる程度）
-    if (!sRect.horizontal) {
+    // 内側彫り込み全体の内影（彫り込みの深さを出す）
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.roundRect(inX + 0.5, inY + 0.5, inW - 1, inH - 1, inR);
+    ctx.stroke();
+    ctx.restore(); // inner basin clip end
+
+    // 硯の下に控えめな案内文字（PC）
+    if (!horizontal) {
       ctx.fillStyle = 'rgba(244, 236, 224, 0.34)';
       ctx.font = `400 10px ${MINCHO_STACK}`;
       ctx.textAlign = 'center';
-      ctx.fillText('海でつける・陸でする', sRect.x + sRect.w * 0.5, sRect.y + sRect.h + 15);
+      ctx.fillText('海でつける・陸でする', x + w * 0.5, y + h + 15);
     }
 
     ctx.restore();
@@ -1086,49 +1288,96 @@ export class DeskRenderer {
     ctx.restore();
   }
 
-  // 筆（竹の軸＋白〜黒の穂先。含んだ墨量で穂先の黒さが変わる）
+  // 筆と白い陶器の筆置き（白い山形の陶器小物の上に竹軸＋穂先を置く）
   _drawRestingBrush(ctx, rest, brush, isWriting) {
     ctx.save();
 
-    // 筆置き（小さな竹片）
+    const isSmall = brush.mode === 'small';
+    const compactScale = rest.compact ? 0.8 : 1.0;
+    const shaftLen = rest.length * 0.76;
+    const tuftLen = rest.length * (isSmall ? 0.17 : 0.23);
+    const shaftR = (isSmall ? 3.2 : 5.0) * compactScale;
+    const tuftR = (isSmall ? 3.4 : 6.0) * compactScale;
+    const xStart = -shaftLen * 0.58;
+    const xEnd = shaftLen * 0.42;
+
+    // 1. 小さな白い陶器の「筆置き」（山形の磁器小物：筆の穂先寄りの首の下にそっと敷く）
+    // 十字の刀のつばに見えないよう、白磁の山形の小物を筆軸の首元（口金の手前）の下に配置する
+    const restOffsetAlong = xEnd - shaftLen * 0.16;
+    const perpDownX = rest.compact ? -Math.sin(rest.angle) * 5.5 : 0;
+    const perpDownY = rest.compact ? Math.cos(rest.angle) * 5.5 : 0;
+    const rx = rest.x + Math.cos(rest.angle) * restOffsetAlong + perpDownX;
+    const ry = rest.y + Math.sin(rest.angle) * restOffsetAlong + perpDownY;
+
     ctx.save();
-    ctx.translate(rest.x, rest.y);
-    ctx.rotate(rest.angle + Math.PI * 0.5);
-    ctx.fillStyle = '#8b6f47';
-    ctx.shadowColor = 'rgba(10, 6, 4, 0.35)';
-    ctx.shadowBlur = 4;
-    ctx.shadowOffsetY = 2;
+    ctx.translate(rx, ry);
+    // 机の上にちょこんと置かれた白い山形の陶器（筆の下に敷く）
+    const holderAngle = rest.compact ? rest.angle : rest.angle + Math.PI * 0.5;
+    ctx.rotate(holderAngle);
+
+    const hw = rest.compact ? 16 : 15; // 半幅（左右の裾）
+    const hh = rest.compact ? 7.2 : 7.5; // 山の高さ方向
+
+    // 陶器の柔らかな接地影
+    ctx.save();
+    ctx.shadowColor = 'rgba(12, 8, 5, 0.42)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetX = 1.5;
+    ctx.shadowOffsetY = 2.5;
+
+    // 白い山形の陶器シルエット（なだらかな双峰・中央が筆を受けるくぼみ）
     ctx.beginPath();
-    ctx.roundRect(-14, -3.5, 28, 7, 2.5);
+    ctx.moveTo(-hw, hh * 0.55);
+    ctx.bezierCurveTo(-hw * 0.72, -hh * 1.15, -hw * 0.32, -hh * 1.05, 0, -hh * 0.22);
+    ctx.bezierCurveTo(hw * 0.32, -hh * 1.05, hw * 0.72, -hh * 1.15, hw, hh * 0.55);
+    ctx.quadraticCurveTo(hw * 0.5, hh * 0.92, 0, hh * 0.78);
+    ctx.quadraticCurveTo(-hw * 0.5, hh * 0.92, -hw, hh * 0.55);
+    ctx.closePath();
+
+    const ceramicGrad = ctx.createLinearGradient(-hw * 0.4, -hh, hw * 0.4, hh);
+    ceramicGrad.addColorStop(0, '#f5f2eb');
+    ceramicGrad.addColorStop(0.45, '#e8e4da');
+    ceramicGrad.addColorStop(0.82, '#cfc9bc');
+    ceramicGrad.addColorStop(1, '#b8b1a3');
+    ctx.fillStyle = ceramicGrad;
     ctx.fill();
     ctx.restore();
 
-    // 書いている間は筆を持ち上げている状態（筆置きが空になる）
+    // 白磁の釉薬のほのかなツヤと中央のくぼみ陰影
+    ctx.strokeStyle = 'rgba(110, 102, 90, 0.25)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+
+    // 2つの山の頂に白磁のハイライト
+    ctx.fillStyle = 'rgba(255, 254, 250, 0.65)';
+    ctx.beginPath();
+    ctx.ellipse(-hw * 0.46, -hh * 0.32, hw * 0.18, hh * 0.18, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(hw * 0.46, -hh * 0.32, hw * 0.18, hh * 0.18, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 筆軸が乗る中央の浅いくぼみ影
+    ctx.fillStyle = 'rgba(92, 86, 76, 0.16)';
+    ctx.beginPath();
+    ctx.ellipse(0, hh * 0.18, hw * 0.22, hh * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 書いている間は筆を持ち上げている状態（白い陶器の筆置きだけが残る）
     if (isWriting) {
       ctx.restore();
       return;
     }
 
-    const isSmall = brush.mode === 'small';
-    const compactScale = rest.compact ? 0.78 : 1.0;
-    const shaftLen = rest.length * 0.76;
-    const tuftLen = rest.length * (isSmall ? 0.17 : 0.23);
-    const shaftR = (isSmall ? 3.2 : 5.0) * compactScale;
-    const tuftR = (isSmall ? 3.4 : 6.0) * compactScale;
-
     ctx.translate(rest.x, rest.y);
     ctx.rotate(rest.angle);
 
-    // 影
+    // 2. 竹の軸（筆置きの上に軽やかに乗る）
     ctx.save();
     ctx.shadowColor = 'rgba(10, 6, 4, 0.42)';
     ctx.shadowBlur = 6;
     ctx.shadowOffsetX = 2;
     ctx.shadowOffsetY = 3;
 
-    // 竹の軸（-shaftLen*0.58 〜 +shaftLen*0.42）
-    const xStart = -shaftLen * 0.58;
-    const xEnd = shaftLen * 0.42;
     const bambooGrad = ctx.createLinearGradient(0, -shaftR, 0, shaftR);
     bambooGrad.addColorStop(0, '#c8ae7a');
     bambooGrad.addColorStop(0.42, '#b09158');
@@ -1216,7 +1465,7 @@ export class DeskRenderer {
 
     ctx.save();
     ctx.globalCompositeOperation = 'multiply';
-    ctx.globalAlpha = 0.56;
+    ctx.globalAlpha = 0.64;
     ctx.drawImage(brush.bleedCanvas, 0, 0, width, height);
     ctx.globalAlpha = 1.0;
     ctx.drawImage(brush.inkCanvas, 0, 0, width, height);
