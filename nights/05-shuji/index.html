@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>書き初め</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 机・半紙・硯・筆を描くメインキャンバス -->
+  <canvas id="stage" aria-label="習字の机と半紙"></canvas>
+
+  <!-- 上部ナビゲーション（枕元にもどる・音のオンオフ） -->
+  <header class="hud-top">
+    <a class="back-link" href="../../" aria-label="枕元にもどる">← 枕元にもどる</a>
+    <button class="sound-btn" id="sound-btn" type="button" aria-label="音のオンオフ" aria-pressed="true">
+      <svg class="icon-sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11 5L6 9H3v6h3l5 4V5z"/>
+        <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+        <path d="M18.5 5.8a9 9 0 0 1 0 12.4"/>
+      </svg>
+      <svg class="icon-sound-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11 5L6 9H3v6h3l5 4V5z"/>
+        <path d="M22 9l-6 6"/>
+        <path d="M16 9l6 6"/>
+      </svg>
+    </button>
+  </header>
+
+  <!-- 書いている間の木札操作ボタン -->
+  <nav class="kifuda-bar" id="desk-controls" aria-label="習字の操作">
+    <button class="kifuda kifuda-brush" id="btn-brush-mode" type="button" aria-label="大筆と小筆の切り替え">
+      <span class="kifuda-pin" aria-hidden="true"></span>
+      <span class="kifuda-label" id="brush-mode-label">大筆</span>
+      <span class="kifuda-sub" id="brush-mode-sub">小筆へ</span>
+    </button>
+    <button class="kifuda" id="btn-rewrite" type="button">
+      <span class="kifuda-pin" aria-hidden="true"></span>
+      <span class="kifuda-label">書き直す</span>
+    </button>
+    <button class="kifuda kifuda-accent" id="btn-sensei" type="button">
+      <span class="kifuda-pin" aria-hidden="true"></span>
+      <span class="kifuda-label">先生に見せる</span>
+    </button>
+    <button class="kifuda" id="btn-odai" type="button">
+      <span class="kifuda-pin" aria-hidden="true"></span>
+      <span class="kifuda-label">お題をかえる</span>
+    </button>
+  </nav>
+
+  <!-- 添削完了後の木札操作ボタン -->
+  <nav class="kifuda-bar is-hidden" id="critique-controls" aria-label="添削後の操作">
+    <button class="kifuda kifuda-accent" id="btn-exhibit" type="button">
+      <span class="kifuda-pin" aria-hidden="true"></span>
+      <span class="kifuda-label">貼り出す</span>
+    </button>
+    <button class="kifuda" id="btn-download" type="button">
+      <span class="kifuda-pin" aria-hidden="true"></span>
+      <span class="kifuda-label">持ち帰る</span>
+    </button>
+    <button class="kifuda" id="btn-another" type="button">
+      <span class="kifuda-pin" aria-hidden="true"></span>
+      <span class="kifuda-label">もう一枚</span>
+    </button>
+  </nav>
+
+  <!-- お手本の拡大表示（スマホでタップ、PCでもクリックで確認可） -->
+  <div class="otehon-modal is-hidden" id="otehon-modal" role="dialog" aria-modal="true" aria-label="お手本の拡大">
+    <div class="otehon-sheet" id="otehon-modal-sheet">
+      <div class="otehon-tag">お手本</div>
+      <div class="otehon-chars" id="otehon-modal-text">二度寝</div>
+      <div class="otehon-close-note">ふれて閉じる</div>
+    </div>
+  </div>
+
+  <!-- 貼り出し（教室の壁・書き初め展） -->
+  <section class="wall-view is-hidden" id="wall-view" aria-label="書き初め展（教室の壁）">
+    <div class="wall-rail-top" aria-hidden="true"></div>
+    <div class="wall-scroll">
+      <div class="wall-banner" aria-label="書き初め展">
+        <span>書</span><span>き</span><span>初</span><span>め</span><span>展</span>
+      </div>
+      <div class="wall-grid" id="wall-grid"></div>
+    </div>
+    <div class="wall-actions">
+      <button class="kifuda" id="wall-btn-download" type="button">
+        <span class="kifuda-pin" aria-hidden="true"></span>
+        <span class="kifuda-label">持ち帰る</span>
+      </button>
+      <button class="kifuda kifuda-accent" id="wall-btn-another" type="button">
+        <span class="kifuda-pin" aria-hidden="true"></span>
+        <span class="kifuda-label">もう一枚</span>
+      </button>
+    </div>
+  </section>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>

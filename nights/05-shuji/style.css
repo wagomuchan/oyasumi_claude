@@ -1,0 +1,599 @@
+/* 第5夜「書き初め」和の習字机・木札・教室の壁スタイル */
+
+:root {
+  --font-mincho: "Yu Kyokasho", "YuKyokasho", "Klee One", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", "Noto Serif CJK JP", serif;
+  --ink: #121010;
+  --washi: #f4f0e6;
+  --felt: #1d1c1f;
+  --desk: #5c412e;
+  --shu: #d23a1f;
+  --brass: #a8884a;
+  --wood-tag: #d9c49e;
+  --wood-tag-dark: #bfa57b;
+  --wood-border: #695032;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--desk);
+  color: var(--ink);
+  font-family: var(--font-mincho);
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+.is-hidden {
+  display: none !important;
+}
+
+/* メインキャンバス */
+#stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+/* 上部ナビゲーション（和の控えめな佇まい） */
+.hud-top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding:
+    max(10px, env(safe-area-inset-top))
+    max(14px, env(safe-area-inset-right))
+    6px
+    max(14px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+
+.back-link {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  color: rgba(244, 240, 230, 0.82);
+  text-decoration: none;
+  font-family: var(--font-mincho);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  background: rgba(29, 25, 22, 0.44);
+  border: 1px solid rgba(244, 240, 230, 0.14);
+  border-radius: 2px;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.back-link:hover,
+.back-link:active {
+  background: rgba(29, 25, 22, 0.68);
+  color: #fffbf2;
+}
+
+.sound-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  color: rgba(244, 240, 230, 0.84);
+  background: rgba(29, 25, 22, 0.44);
+  border: 1px solid rgba(244, 240, 230, 0.14);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.sound-btn:hover,
+.sound-btn:active {
+  background: rgba(29, 25, 22, 0.68);
+  color: #fffbf2;
+}
+
+.sound-btn[aria-pressed="true"] .icon-sound-off {
+  display: none;
+}
+
+.sound-btn[aria-pressed="false"] .icon-sound-on {
+  display: none;
+}
+
+.sound-btn[aria-pressed="false"] {
+  color: rgba(244, 240, 230, 0.45);
+}
+
+/* 教室の壁が開いている間は上部ボタンの文字を暗めにして見やすく */
+body.wall-open .back-link,
+body.wall-open .sound-btn {
+  color: #2b241d;
+  background: rgba(244, 240, 230, 0.78);
+  border-color: rgba(105, 80, 50, 0.28);
+}
+
+/* 木札ボタン（普通の丸いボタンは禁止・角を落とした檜の木札） */
+.kifuda-bar {
+  position: fixed;
+  z-index: 20;
+  right: max(26px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(2, minmax(122px, 138px));
+  gap: 10px;
+  pointer-events: none;
+}
+
+#critique-controls {
+  grid-template-columns: minmax(146px, 166px);
+}
+
+.kifuda {
+  pointer-events: auto;
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 12px 7px;
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+  font-family: var(--font-mincho);
+  color: var(--ink);
+  letter-spacing: 0.14em;
+  text-align: center;
+  /* 木札らしい角切り形状 */
+  clip-path: polygon(
+    6px 0%,
+    calc(100% - 6px) 0%,
+    100% 6px,
+    100% 100%,
+    0% 100%,
+    0% 6px
+  );
+  /* 控えめな檜の木目地 */
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(120, 86, 46, 0.03) 0px,
+      rgba(120, 86, 46, 0.03) 2px,
+      transparent 2px,
+      transparent 7px
+    ),
+    linear-gradient(180deg, #dfd0b0 0%, #d2bd96 58%, #c4ac81 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(105, 80, 50, 0.52),
+    inset 0 1px 0 rgba(255, 250, 236, 0.55),
+    inset 0 -2px 0 rgba(88, 64, 38, 0.25);
+  filter: drop-shadow(0 3px 4px rgba(16, 10, 6, 0.36));
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.kifuda:hover {
+  filter: drop-shadow(0 4px 5px rgba(16, 10, 6, 0.44)) brightness(1.03);
+}
+
+.kifuda:active {
+  transform: translateY(1.5px);
+  filter: drop-shadow(0 1px 2px rgba(16, 10, 6, 0.35));
+}
+
+/* 木札の上の小さな紐穴 */
+.kifuda-pin {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(58, 42, 24, 0.52);
+  box-shadow: 0 1px 0 rgba(255, 248, 232, 0.4);
+}
+
+.kifuda-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  padding-top: 3px;
+  white-space: nowrap;
+}
+
+.kifuda-sub {
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: rgba(40, 32, 24, 0.65);
+  margin-top: 1px;
+}
+
+/* 「先生に見せる」「貼り出す」の朱差し木札 */
+.kifuda-accent {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(196, 54, 28, 0.58),
+    inset 0 1px 0 rgba(255, 250, 236, 0.55),
+    inset 0 -2px 0 rgba(120, 44, 24, 0.26);
+}
+
+.kifuda-accent .kifuda-label {
+  color: #8f2210;
+}
+
+.kifuda-accent .kifuda-pin {
+  background: rgba(196, 54, 28, 0.65);
+}
+
+/* 小筆モード選択中 */
+.kifuda-brush[data-mode="small"] {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(120, 86, 46, 0.03) 0px,
+      rgba(120, 86, 46, 0.03) 2px,
+      transparent 2px,
+      transparent 7px
+    ),
+    linear-gradient(180deg, #e7d9bc 0%, #d9c6a0 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(28, 24, 20, 0.65),
+    inset 0 1px 0 rgba(255, 250, 236, 0.65);
+}
+
+/* お手本拡大モーダル */
+.otehon-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(18, 14, 10, 0.64);
+  padding: 24px;
+  touch-action: manipulation;
+}
+
+.otehon-sheet {
+  position: relative;
+  width: min(240px, 68vw);
+  min-height: min(470px, 72vh);
+  background: var(--washi);
+  border: 1px solid rgba(130, 118, 96, 0.35);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 46px 24px 34px;
+}
+
+.otehon-tag {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 16px;
+  background: #f5ede0;
+  border: 1px solid rgba(210, 58, 31, 0.78);
+  color: var(--shu);
+  font-size: 13px;
+  letter-spacing: 0.18em;
+}
+
+.otehon-chars {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.16em;
+  font-family: var(--font-mincho);
+  font-size: clamp(44px, 10vh, 66px);
+  font-weight: 500;
+  line-height: 1.05;
+  color: #191716;
+}
+
+.otehon-char {
+  display: block;
+}
+
+.otehon-chars.is-free {
+  font-size: 30px;
+  gap: 0.22em;
+  color: rgba(45, 40, 36, 0.6);
+}
+
+.otehon-close-note {
+  position: absolute;
+  bottom: 10px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: rgba(70, 62, 52, 0.56);
+}
+
+/* 教室の壁（貼り出し・書き初め展） */
+.wall-view {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  /* くすんだ白い漆喰の教室壁 */
+  background:
+    radial-gradient(circle at 20% 25%, rgba(255, 253, 246, 0.35) 0%, transparent 55%),
+    radial-gradient(circle at 80% 75%, rgba(160, 150, 134, 0.18) 0%, transparent 60%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(90, 82, 70, 0.015) 0px,
+      rgba(90, 82, 70, 0.015) 3px,
+      transparent 3px,
+      transparent 9px
+    ),
+    #dad4c7;
+  touch-action: pan-y;
+}
+
+/* 教室の壁の上部鴨居（木の長押） */
+.wall-rail-top {
+  height: 14px;
+  flex-shrink: 0;
+  background: linear-gradient(180deg, #6d533b 0%, #58412d 85%, #3d2c1e 100%);
+  box-shadow: 0 3px 6px rgba(24, 16, 10, 0.25);
+}
+
+.wall-scroll {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 46px 20px 104px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  touch-action: pan-y;
+}
+
+/* 壁の上の細長い紙「書き初め展」 */
+.wall-banner {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 34px;
+  margin-bottom: 26px;
+  background: var(--washi);
+  border: 1px solid rgba(118, 106, 88, 0.32);
+  box-shadow: 0 3px 8px rgba(32, 24, 16, 0.16);
+  color: var(--ink);
+  font-size: clamp(18px, 3vw, 24px);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.wall-banner::before,
+.wall-banner::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #d9c088, #8c6d38);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.wall-banner::before {
+  left: 11px;
+}
+
+.wall-banner::after {
+  right: 11px;
+}
+
+/* 掲示された作品グリッド */
+.wall-grid {
+  width: min(1080px, 100%);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+  gap: 28px 22px;
+  justify-items: center;
+}
+
+.wall-item {
+  position: relative;
+  width: 100%;
+  max-width: 190px;
+  transform: rotate(var(--tilt, 0deg));
+  cursor: pointer;
+  transition: transform 0.18s ease;
+}
+
+.wall-item:hover {
+  transform: rotate(0deg) translateY(-2px);
+}
+
+.wall-item.is-selected .wall-paper {
+  box-shadow: 2px 7px 18px rgba(24, 18, 12, 0.34), 0 0 0 1px rgba(105, 80, 50, 0.38);
+}
+
+.wall-paper {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 242 / 333;
+  background: var(--washi);
+  box-shadow: 1px 4px 11px rgba(24, 18, 12, 0.24);
+  overflow: visible;
+}
+
+.wall-paper img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 画びょう（左右の上角に2つ） */
+.wall-pin {
+  position: absolute;
+  top: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #e6d3a7 0%, #a8884a 60%, #634d25 100%);
+  box-shadow: 0 1.5px 2.5px rgba(15, 10, 6, 0.45);
+  z-index: 2;
+}
+
+.wall-pin-left {
+  left: 8px;
+}
+
+.wall-pin-right {
+  right: 8px;
+}
+
+/* 金賞の金色紙札 */
+.gold-ribbon {
+  position: absolute;
+  top: -8px;
+  right: -7px;
+  z-index: 3;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  padding: 7px 5px 8px;
+  background: linear-gradient(165deg, #dfbe68 0%, #c69f42 52%, #a8822d 100%);
+  border: 1px solid rgba(112, 82, 22, 0.55);
+  box-shadow: 1px 2px 5px rgba(24, 16, 6, 0.32);
+  color: #3d2808;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  transform: rotate(3deg);
+}
+
+.wall-meta {
+  margin-top: 7px;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: rgba(42, 34, 26, 0.72);
+}
+
+.wall-actions {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(218, 212, 199, 0) 0%, rgba(218, 212, 199, 0.92) 34%, #d2cbbd 100%);
+  pointer-events: none;
+}
+
+.wall-actions .kifuda {
+  min-width: 126px;
+}
+
+/* スマホ縦レイアウト（画面幅 759px 以下または縦長画面） */
+@media (max-width: 759px), (max-aspect-ratio: 9/10) {
+  .hud-top {
+    padding:
+      max(8px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      4px
+      max(10px, env(safe-area-inset-left));
+  }
+
+  .back-link {
+    font-size: 11px;
+    padding: 4px 9px;
+  }
+
+  .sound-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .kifuda-bar {
+    left: 10px;
+    right: 10px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .kifuda-bar .kifuda {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 40px;
+    padding: 6px 4px 5px;
+    clip-path: polygon(
+      4px 0%,
+      calc(100% - 4px) 0%,
+      100% 4px,
+      100% 100%,
+      0% 100%,
+      0% 4px
+    );
+  }
+
+  .kifuda-label {
+    font-size: 11.5px;
+    letter-spacing: 0.06em;
+  }
+
+  .kifuda-sub {
+    font-size: 8.5px;
+    letter-spacing: 0.04em;
+  }
+
+  .kifuda-pin {
+    top: 3px;
+    width: 3.5px;
+    height: 3.5px;
+  }
+
+  .wall-grid {
+    grid-template-columns: repeat(2, minmax(120px, 1fr));
+    gap: 20px 14px;
+  }
+}
+
+/* 動きを減らす設定への配慮 */
+@media (prefers-reduced-motion: reduce) {
+  .kifuda,
+  .wall-item,
+  .back-link,
+  .sound-btn {
+    transition: none;
+  }
+}
