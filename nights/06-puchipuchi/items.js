@@ -4,7 +4,7 @@ export const ITEMS = [
   {
     id: 'tebukuro',
     name: '右手だけの軍手',
-    price: 10,
+    price: 20,
     desc: '道路に片方だけ落ちている、あれ。ついに保護された。',
     origin: '国道246号線の路肩。',
     shopkeeper: '左手は、まだ逃げてる。',
@@ -12,7 +12,7 @@ export const ITEMS = [
   {
     id: 'fu',
     name: '一枚だけの歩',
-    price: 12,
+    price: 24,
     desc: '将棋の駒。盤も仲間もいないが、いつか「と金」になる日を待っている。',
     origin: '公民館の押し入れ。',
     shopkeeper: '前にしか進めない子なんだ。',
@@ -20,7 +20,7 @@ export const ITEMS = [
   {
     id: 'earphone',
     name: '片耳のイヤホン',
-    price: 15,
+    price: 30,
     desc: 'もう片方を探している。ときどき小さく音が漏れる。曲はいつも同じ演歌。',
     origin: '電車の座席のすき間。',
     shopkeeper: 'もう片方は、たぶん海の向こうだね。',
@@ -28,7 +28,7 @@ export const ITEMS = [
   {
     id: 'chikuwa',
     name: 'ちくわの望遠鏡',
-    price: 18,
+    price: 36,
     desc: 'のぞくと、少し先の未来が見える。だいたい、晩ごはんがおでん。',
     origin: '天体観測クラブの部室。',
     shopkeeper: '賞味期限は、未来じゃなくて今だよ。',
@@ -36,7 +36,7 @@ export const ITEMS = [
   {
     id: 'kagi',
     name: '誰かの家の鍵',
-    price: 20,
+    price: 40,
     desc: 'どこかの家の鍵。合う家はまだ見つかっていない。キーホルダーの熊は、なにか知っている顔をしている。',
     origin: '駅のベンチに、三年間。',
     shopkeeper: '合う家が見つかっても、入っちゃだめだよ。',
@@ -44,7 +44,7 @@ export const ITEMS = [
   {
     id: 'daruma',
     name: 'うしろを向いただるま',
-    price: 25,
+    price: 50,
     desc: '目を入れようとすると、くるりと向こうを向く。何か気まずいことがあったらしい。',
     origin: '選挙事務所の片づけ。',
     shopkeeper: 'そっとしといてやって。',
@@ -52,7 +52,7 @@ export const ITEMS = [
   {
     id: 'hone',
     name: '毛糸で編んだ魚の骨',
-    price: 28,
+    price: 56,
     desc: 'ていねいなメリヤス編み。猫は興味を示さない。',
     origin: '手芸教室の課題「冬の食卓」。',
     shopkeeper: '食べられないからね。念のため。',
@@ -60,7 +60,7 @@ export const ITEMS = [
   {
     id: 'nasu',
     name: 'ネクタイを締めたなす',
-    price: 30,
+    price: 60,
     desc: '面接の帰り。結果はまだ聞いていない。',
     origin: '八百屋の、いちばん奥の段ボール。',
     shopkeeper: '本人は、受かったと思ってる。',
@@ -68,7 +68,7 @@ export const ITEMS = [
   {
     id: 'ishi',
     name: '毛の生えた石',
-    price: 35,
+    price: 70,
     desc: '三か月に一度、散髪が必要。好きな髪型はスポーツ刈り。',
     origin: '河原で、なでてくれと言われた気がした。',
     shopkeeper: 'シャンプーは石用のを使ってね。',
@@ -76,7 +76,7 @@ export const ITEMS = [
   {
     id: 'makura',
     name: 'すでにへこんだ枕',
-    price: 40,
+    price: 80,
     desc: '誰かの頭の形にへこんでいる。使うと、知らない人の二度寝の夢を見る。',
     origin: '日曜日の朝十時。',
     shopkeeper: '二度寝するなら、これだよ。',
@@ -84,7 +84,7 @@ export const ITEMS = [
   {
     id: 'isu',
     name: '米つぶ用の椅子',
-    price: 45,
+    price: 90,
     desc: 'ちゃんと座れる。米つぶなら。',
     origin: '家具職人が、ルーペで三年かけて。',
     shopkeeper: '座らせるなら、新米がいいね。',
@@ -92,7 +92,7 @@ export const ITEMS = [
   {
     id: 'manekineko',
     name: '招かない招き猫',
-    price: 50,
+    price: 100,
     desc: '手をおろしている。定時を過ぎたので。',
     origin: '夜九時の商店街。',
     shopkeeper: 'この子は残業しない主義でね。',
@@ -100,7 +100,7 @@ export const ITEMS = [
   {
     id: 'kokeshi',
     name: '正座するこけし',
-    price: 55,
+    price: 110,
     desc: '足があった。ずっと正座していたので、しびれている。',
     origin: '法事のあとの座敷。',
     shopkeeper: 'さわらないであげて。しびれてるから。',
@@ -108,7 +108,7 @@ export const ITEMS = [
   {
     id: 'snowdome',
     name: '雨のスノードーム',
-    price: 60,
+    price: 120,
     desc: '振ると、雪ではなく雨が降る。中の小さな町は、いつも傘を忘れている。',
     origin: '梅雨の終わりの、ガラス工房。',
     shopkeeper: '振りすぎると浸水するよ。',
@@ -116,7 +116,7 @@ export const ITEMS = [
   {
     id: 'tofu',
     name: '豆腐の文鎮',
-    price: 65,
+    price: 130,
     desc: '半紙を押さえるつもりで置いたが、半紙のほうが強かった。',
     origin: '書道教室の、二度寝した先生の机。',
     shopkeeper: 'やわらかいけど、気持ちは重いよ。',
@@ -124,7 +124,7 @@ export const ITEMS = [
   {
     id: 'tamago',
     name: '指輪ケースの温泉たまご',
-    price: 70,
+    price: 140,
     desc: 'プロポーズに使われる予定だった。',
     origin: '箱根の、ある旅館の庭。',
     shopkeeper: '返事は「保留」だったらしい。',
@@ -132,7 +132,7 @@ export const ITEMS = [
   {
     id: 'kingyo',
     name: '傘をさした金魚',
-    price: 75,
+    price: 150,
     desc: '水の中なのに、傘をさしている。用心深い性格。',
     origin: '夏祭りの金魚すくい、最後の一匹。',
     shopkeeper: '雨の日は機嫌がいいんだ。',
@@ -140,7 +140,7 @@ export const ITEMS = [
   {
     id: 'yakan',
     name: '足の生えたやかん',
-    price: 80,
+    price: 160,
     desc: '沸くと、少しだけ歩く。台所から出ようとしたことが二回ある。',
     origin: '引っ越しの日、荷台から自分で降りてきた。',
     shopkeeper: '火から目を離さないでね。逃げるから。',
@@ -148,7 +148,7 @@ export const ITEMS = [
   {
     id: 'juwaki',
     name: '鳴る受話器',
-    price: 90,
+    price: 180,
     desc: 'コードは途中で切れている。それでも、ときどき鳴る。出ると、知らないおばあちゃんが天気の話をする。',
     origin: '取り壊された公衆電話。',
     shopkeeper: '出るかどうかは、あんた次第だ。',
@@ -156,7 +156,7 @@ export const ITEMS = [
   {
     id: 'onigiri',
     name: '半分のおにぎり（化石）',
-    price: 110,
+    price: 220,
     desc: '約七千年前のもの。具は梅らしい。',
     origin: '遠足のあとの地層。',
     shopkeeper: '残りの半分は、博物館にある。',
@@ -164,7 +164,7 @@ export const ITEMS = [
   {
     id: 'yuugata',
     name: '瓶詰めの夕方',
-    price: 120,
+    price: 240,
     desc: 'ふたを開けると、少しだけ帰りたくなる。開けっぱなしにすると、部屋がゆっくり暗くなる。',
     origin: '1987年の、ある河川敷。',
     shopkeeper: 'ふたは固めに閉めといたから。',
@@ -172,7 +172,7 @@ export const ITEMS = [
   {
     id: 'robot',
     name: '引退したお掃除ロボット',
-    price: 150,
+    price: 300,
     desc: '長年のお勤めを終え、小さな花束をもらった。いまは同じ場所をゆっくり一周するだけ。',
     origin: 'ある家の、リビングのすみっこ。',
     shopkeeper: '余生はのんびりさせてやって。',
@@ -180,7 +180,7 @@ export const ITEMS = [
   {
     id: 'tsuki',
     name: 'ビー玉に入った月',
-    price: 180,
+    price: 360,
     desc: 'ちゃんと満ち欠けする。新月の日は、ただのビー玉。',
     origin: '縁日の、ラムネのびんの底。',
     shopkeeper: '割ったら、夜がひとつ減るよ。',
@@ -188,7 +188,7 @@ export const ITEMS = [
   {
     id: 'kumo',
     name: '雲のかけら',
-    price: 200,
+    price: 400,
     desc: '小皿にのっている。ときどき小雨をこぼすので、下にふきんを敷くこと。',
     origin: '飛行機の窓から、手をのばして。',
     shopkeeper: 'ちぎれたやつだから、安くしとくよ。',
