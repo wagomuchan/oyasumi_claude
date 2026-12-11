@@ -39,8 +39,13 @@ export class CurioShop {
     this.selectedItem = null;
     this.isWrapping = false;
     this.wrapTimer = null;
+    this.lastCols = null;
 
     this._bindEvents();
+  }
+
+  _getShelfCols() {
+    return window.innerWidth <= 680 ? 3 : 6;
   }
 
   _bindEvents() {
@@ -66,6 +71,14 @@ export class CurioShop {
     this.modalBuyBtn.addEventListener('click', () => {
       if (!this.selectedItem || this.isWrapping) return;
       this._purchaseSelected();
+    });
+
+    window.addEventListener('resize', () => {
+      if (this.rootEl.classList.contains('is-hidden')) return;
+      const cols = this._getShelfCols();
+      if (cols !== this.lastCols) {
+        this.renderShelves();
+      }
     });
   }
 
@@ -94,42 +107,81 @@ export class CurioShop {
 
   renderShelves() {
     const state = this.getState();
+    const cols = this._getShelfCols();
+    this.lastCols = cols;
     this.shelfEl.innerHTML = '';
 
-    // 棚板ごとに並べる（スマホ3列 / PC4列の段構成をCSS Grid＋棚段で表現）
+    // 木の棚板を横に並べる（PC 6個 / スマホ 3個）
     const fragment = document.createDocumentFragment();
-    for (const item of ITEMS) {
-      const owned = !!state.owned[item.id];
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'shop-item-card';
-      if (owned) card.classList.add('is-sold');
-      card.setAttribute('aria-label', `${item.name} ${owned ? '売り切れ' : `${item.price}コイン`}`);
+    for (let i = 0; i < ITEMS.length; i += cols) {
+      const rowItems = ITEMS.slice(i, i + cols);
+      const rowEl = document.createElement('div');
+      rowEl.className = 'shop-shelf-row';
 
-      // 商品絵（または丸い札）
-      const visual = createItemVisual(item, 'sm');
-      card.appendChild(visual);
+      const itemsRow = document.createElement('div');
+      itemsRow.className = 'shop-shelf-items';
+      itemsRow.style.setProperty('--shelf-cols', String(cols));
 
-      // 値札（茶色いクラフト紙の札、ひもで結んである）
-      const tag = document.createElement('span');
-      tag.className = owned ? 'price-tag price-tag--sold' : 'price-tag';
-      tag.innerHTML = owned
-        ? '<span class="price-tag-string" aria-hidden="true"></span><span class="price-tag-text">売り切れ</span>'
-        : `<span class="price-tag-string" aria-hidden="true"></span><span class="price-tag-text">${item.price}<small>枚</small></span>`;
-      card.appendChild(tag);
+      for (const item of rowItems) {
+        const owned = !!state.owned[item.id];
+        const spot = document.createElement('button');
+        spot.type = 'button';
+        spot.className = 'shop-shelf-spot';
+        if (owned) spot.classList.add('is-sold');
+        spot.setAttribute(
+          'aria-label',
+          `${item.name} ${owned ? '売り切れ' : `${item.price}コイン`}`
+        );
 
-      // 商品名
-      const nameEl = document.createElement('span');
-      nameEl.className = 'shop-item-name';
-      nameEl.textContent = item.name;
-      card.appendChild(nameEl);
+        const stage = document.createElement('span');
+        stage.className = 'shop-spot-stage';
 
-      card.addEventListener('click', () => {
-        this.sound.playUiClick();
-        this._openDetail(item);
-      });
+        if (owned) {
+          // 売り切れ：商品は棚から消えて、ほこりの跡だけが残る
+          const dust = document.createElement('span');
+          dust.className = 'shop-dust-mark';
+          dust.setAttribute('aria-hidden', 'true');
+          stage.appendChild(dust);
+        } else {
+          // 棚板の上に直接置かれた商品＋下の小さな影の楕円
+          const shadow = document.createElement('span');
+          shadow.className = 'shop-item-shadow';
+          shadow.setAttribute('aria-hidden', 'true');
+          stage.appendChild(shadow);
 
-      fragment.appendChild(card);
+          const visual = createItemVisual(item, 'shop');
+          stage.appendChild(visual);
+        }
+
+        // 値札（商品の横にひもで垂れ下がったクラフト紙の札 / 売り切れは赤い札）
+        const tag = document.createElement('span');
+        tag.className = owned ? 'price-tag price-tag--sold' : 'price-tag';
+        tag.innerHTML = owned
+          ? '<span class="price-tag-string" aria-hidden="true"></span><span class="price-tag-text">売り切れ</span>'
+          : `<span class="price-tag-string" aria-hidden="true"></span><span class="price-tag-text">${item.price}<small>枚</small></span>`;
+        stage.appendChild(tag);
+
+        spot.appendChild(stage);
+
+        spot.addEventListener('click', () => {
+          this.sound.playUiClick();
+          this._openDetail(item);
+        });
+
+        itemsRow.appendChild(spot);
+      }
+
+      rowEl.appendChild(itemsRow);
+
+      // 棚板（横1本の木の板＋左右の受け金具）
+      const plank = document.createElement('div');
+      plank.className = 'shop-shelf-plank';
+      plank.setAttribute('aria-hidden', 'true');
+      plank.innerHTML =
+        '<span class="shop-plank-top"></span><span class="shop-plank-front"></span><span class="shop-plank-bracket shop-plank-bracket--l"></span><span class="shop-plank-bracket shop-plank-bracket--r"></span>';
+      rowEl.appendChild(plank);
+
+      fragment.appendChild(rowEl);
     }
 
     this.shelfEl.appendChild(fragment);

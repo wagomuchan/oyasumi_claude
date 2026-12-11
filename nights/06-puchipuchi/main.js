@@ -59,6 +59,8 @@ function todayIsoDate() {
 
 // DOM 参照
 const stageCanvas = document.getElementById('stage');
+const fxCanvas = document.getElementById('fx-stage');
+const fxCtx = fxCanvas ? fxCanvas.getContext('2d') : null;
 const soundBtn = document.getElementById('sound-btn');
 const coinDigitsEl = document.getElementById('coin-digits');
 const segCounterEl = coinDigitsEl.closest('.seg-counter');
@@ -76,6 +78,8 @@ const cabinetScreenEl = document.getElementById('cabinet-screen');
 
 const pachiDom = {
   trayEl: document.getElementById('lower-tray'),
+  trayDishEl: document.getElementById('lower-tray-dish'),
+  coinTargetEl: document.getElementById('coin-digits'),
   cutinOverlay: document.getElementById('cutin-overlay'),
   cutinText: document.getElementById('cutin-text'),
   cutinSub: document.getElementById('cutin-sub'),
@@ -87,6 +91,8 @@ const pachiDom = {
   rushEndBanner: document.getElementById('rush-end-banner'),
   rushEndSub: document.getElementById('rush-end-sub'),
 };
+
+const IS_DEBUG = new URLSearchParams(window.location.search).get('debug') === '1';
 
 // アプリ状態
 const state = loadState();
@@ -225,6 +231,13 @@ function setView(view) {
   wrap.inputEnabled = isMain;
   pachi.setPaused(!isMain);
   mainBottomDock.classList.toggle('is-hidden', !isMain);
+  if (fxCanvas) {
+    fxCanvas.classList.toggle('is-hidden', !isMain);
+    if (!isMain && fxCtx) {
+      fxCtx.setTransform(1, 0, 0, 1, 0, 0);
+      fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+    }
+  }
 
   if (view === 'shop') {
     cabinet.close();
@@ -290,11 +303,41 @@ document.addEventListener(
 
 // リサイズ＆初回シート生成
 function handleResize() {
-  wrap.resize(window.innerWidth, window.innerHeight);
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  wrap.resize(vw, vh);
+  if (fxCanvas) {
+    fxCanvas.width = Math.round(vw * dpr);
+    fxCanvas.height = Math.round(vh * dpr);
+    fxCanvas.style.width = `${vw}px`;
+    fxCanvas.style.height = `${vh}px`;
+  }
 }
 handleResize();
 pachi.seedSheet();
 window.addEventListener('resize', handleResize);
+
+// デバッグ機能（?debug=1 時のみキーボード 1:カットイン 2:リーチ 3:RUSH 4:キリン柄）
+if (IS_DEBUG) {
+  window.addEventListener('keydown', (e) => {
+    if (currentView !== 'main') return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === '1') {
+      sound.unlock();
+      pachi.debugTriggerCutin();
+    } else if (e.key === '2') {
+      sound.unlock();
+      pachi.debugTriggerReach();
+    } else if (e.key === '3') {
+      sound.unlock();
+      pachi.debugTriggerRush();
+    } else if (e.key === '4') {
+      sound.unlock();
+      pachi.debugTriggerKirin();
+    }
+  });
+}
 
 // 60fps メインループ
 let lastTime = performance.now();
@@ -305,9 +348,13 @@ function loop(now) {
   if (currentView === 'main') {
     wrap.update(dt);
     pachi.update(dt);
-    wrap.render((ctx) => {
-      pachi.renderCoins(ctx);
-    });
+    wrap.render();
+    if (fxCtx && fxCanvas) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      pachi.renderCoins(fxCtx);
+    }
   }
 
   window.requestAnimationFrame(loop);

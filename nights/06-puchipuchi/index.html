@@ -90,8 +90,9 @@
       <!-- パチンコ台の受け皿風「下皿」 -->
       <div class="lower-tray" id="lower-tray" aria-label="コイン受け皿">
         <div class="lower-tray-rim">
-          <div class="lower-tray-dish">
-            <span class="lower-tray-grooves" aria-hidden="true"></span>
+          <div class="lower-tray-dish" id="lower-tray-dish">
+            <span class="lower-tray-chute" aria-hidden="true"></span>
+            <span class="lower-tray-sheen" aria-hidden="true"></span>
             <span class="lower-tray-stamp">下皿</span>
           </div>
         </div>
@@ -130,6 +131,9 @@
       </div>
     </div>
   </div>
+
+  <!-- コイン落下・下皿コイン描画用オーバーレイキャンバス（下皿より手前に表示） -->
+  <canvas id="fx-stage" aria-hidden="true"></canvas>
 
   <!-- 画面2：変なもの屋 -->
   <section class="overlay-screen shop-screen is-hidden" id="shop-screen" aria-label="変なもの屋">
@@ -217,31 +221,48 @@
         </div>
       </div>
 
-      <!-- 戸棚の上（全24点そろうと金のプチプチが現れる） -->
+      <!-- 戸棚の上の冠飾り板（全24点そろうと金のプチプチが現れる） -->
       <div class="cabinet-roof">
+        <div class="cabinet-crown" aria-hidden="true"></div>
         <div class="cabinet-final-slot is-hidden" id="cabinet-final-slot"></div>
       </div>
 
       <!-- 茶だんす本体 -->
       <div class="cabinet-body">
+        <!-- 四隅の真鍮金具 -->
+        <span class="cabinet-brass cabinet-brass--tl" aria-hidden="true"></span>
+        <span class="cabinet-brass cabinet-brass--tr" aria-hidden="true"></span>
+        <span class="cabinet-brass cabinet-brass--bl" aria-hidden="true"></span>
+        <span class="cabinet-brass cabinet-brass--br" aria-hidden="true"></span>
+
         <div class="cabinet-inner-scroll">
           <div class="cabinet-shelves" id="cabinet-shelves"></div>
         </div>
 
-        <!-- ガラス戸（タップで開く・外光の斜め映りこみ） -->
+        <!-- ガラス戸（タップで開く・ほぼ透明＋斜め反射帯2本＋小さな木のつまみ） -->
         <div class="cabinet-doors" id="cabinet-doors" role="button" tabindex="0" aria-label="ガラス戸をあける">
           <div class="glass-door glass-door--left">
             <span class="glass-sheen" aria-hidden="true"></span>
             <span class="glass-mullion" aria-hidden="true"></span>
-            <span class="glass-handle" aria-hidden="true"></span>
           </div>
           <div class="glass-door glass-door--right">
             <span class="glass-sheen" aria-hidden="true"></span>
             <span class="glass-mullion" aria-hidden="true"></span>
-            <span class="glass-handle" aria-hidden="true"></span>
           </div>
-          <span class="cabinet-door-hint">ふれて戸をあける</span>
+          <div class="cabinet-door-knob-wrap" aria-hidden="true">
+            <div class="cabinet-door-knobs">
+              <span class="cabinet-wood-knob"></span>
+              <span class="cabinet-wood-knob"></span>
+            </div>
+            <span class="cabinet-door-hint">ふれて戸をあける</span>
+          </div>
         </div>
+      </div>
+
+      <!-- 茶だんすの脚・台輪 -->
+      <div class="cabinet-base" aria-hidden="true">
+        <span class="cabinet-foot"></span>
+        <span class="cabinet-foot"></span>
       </div>
     </div>
 

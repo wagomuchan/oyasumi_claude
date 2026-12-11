@@ -51,10 +51,12 @@ export class PachiEngine {
     this.rushRemaining = 0;
     this.rushCoins = 0;
 
-    // 飛び出しコイン & 下皿コイン
-    this.flyingCoins = []; // { x, y, vx, vy, rot, spin, targetX, targetY, value }
-    this.trayCoins = []; // { offsetX, offsetY, rot, age, collectAt, value }
+    // 飛び出しコイン & 下皿コイン & 持玉への吸い込みコイン
+    this.flyingCoins = []; // { x, y, startX, startY, ctrlX, ctrlY, targetX, targetY, age, dur, rot, spin, value }
+    this.trayCoins = []; // 最大20枚重なって表示 { relX, relY, rot, age, collectAt, value, layer }
+    this.suckingCoins = []; // 下皿から持玉へ吸い込まれる演出 { startX, startY, ctrlX, ctrlY, targetX, targetY, age, dur, rot, value }
     this.trayBounce = 0;
+    this.nextTrayDrainAt = 0;
 
     // カットイン / アナウンス / RUSH終了タイマー
     this.cutinTimeout = null;
@@ -108,8 +110,10 @@ export class PachiEngine {
     let total = 0;
     for (const c of this.flyingCoins) total += c.value;
     for (const c of this.trayCoins) total += c.value;
+    for (const c of this.suckingCoins) total += c.value;
     this.flyingCoins.length = 0;
     this.trayCoins.length = 0;
+    this.suckingCoins.length = 0;
     if (total > 0 && this.onCoinAwarded) {
       this.onCoinAwarded(total);
     }
@@ -133,7 +137,7 @@ export class PachiEngine {
       } else if (idx === 2) {
         const b0Popped = this.reachState.bubbles[0].state === 'popped';
         const b1Popped = this.reachState.bubbles[1].state === 'popped';
-        if (b0Popped && b1Popped) {
+        if (this.reachState.litCount >= 3 || (b0Popped && b1Popped)) {
           isReachFinisher = true;
         }
         this.clearReach();
@@ -199,8 +203,8 @@ export class PachiEngine {
         coins = 2;
       }
     } else {
-      // 通常時 1/40（1〜3枚）
-      if (Math.random() < 1 / 40) {
+      // 通常時 1/28（1〜3枚）
+      if (Math.random() < 1 / 28) {
         won = true;
         coins = 1 + Math.floor(Math.random() * 3);
       }
@@ -274,13 +278,15 @@ export class PachiEngine {
   }
 
   _getTrayCenter() {
-    const trayEl = this.dom.trayEl;
-    if (trayEl) {
-      const r = trayEl.getBoundingClientRect();
+    const dishEl = this.dom.trayDishEl || this.dom.trayEl;
+    if (dishEl) {
+      const r = dishEl.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) {
         return {
           x: r.left + r.width * 0.5,
-          y: r.top + r.height * 0.52,
+          y: r.top + r.height * 0.54,
+          left: r.left,
+          top: r.top,
           w: r.width,
           h: r.height,
         };
@@ -289,9 +295,119 @@ export class PachiEngine {
     return {
       x: this.wrap.vw * 0.5,
       y: this.wrap.vh - 68,
+      left: this.wrap.vw * 0.5 - 65,
+      top: this.wrap.vh - 85,
       w: 130,
       h: 34,
     };
+  }
+
+  _getCoinCounterTarget() {
+    const el = this.dom.coinTargetEl;
+    if (el) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 };
+      }
+    }
+    return { x: this.wrap.vw - 70, y: 26 };
+  }
+
+  _addCoinToTray(value) {
+    const MAX_VISIBLE = 20;
+    if (this.trayCoins.length >= MAX_VISIBLE) {
+      // すでに20枚たまっているときは既存の皿内コインに価値を合算
+      const target = this.trayCoins[Math.floor(Math.random() * this.trayCoins.length)];
+      target.value += value;
+      return;
+    }
+
+    // 皿の中に自然に重なって溜まる位置（左右に広がりつつ中央にやや厚く）
+    const idx = this.trayCoins.length;
+    const relX = (Math.random() - 0.5) * 0.72;
+    const relY = (Math.random() - 0.5) * 0.34 + 0.04;
+    // 数秒（2.2〜4.2秒）かけて順番に持ち玉へ吸い込まれるようずらす
+    const baseWait = 2.0 + Math.min(idx, 12) * 0.18 + Math.random() * 0.55;
+    this.trayCoins.push({
+      relX,
+      relY,
+      rot: (Math.random() - 0.5) * 0.45,
+      age: 0,
+      collectAt: baseWait,
+      value,
+      layer: idx,
+    });
+  }
+
+  // デバッグ用トリガー（?debug=1 時のみ main.js から呼び出し）
+  debugTriggerCutin() {
+    this.showCutin('激アツ', { gold: true, duration: 2200 });
+  }
+
+  debugTriggerReach() {
+    if (this.rushRemaining > 0) {
+      this._endRush();
+    }
+    this.clearReach();
+    const byRow = new Map();
+    for (const b of this.wrap.bubbles) {
+      if (b.state === 'popped') continue;
+      if (!byRow.has(b.row)) byRow.set(b.row, []);
+      byRow.get(b.row).push(b);
+    }
+
+    const candidates = [];
+    for (const rowList of byRow.values()) {
+      rowList.sort((a, b) => a.col - b.col);
+      for (let i = 0; i <= rowList.length - 3; i++) {
+        if (
+          rowList[i + 1].col === rowList[i].col + 1 &&
+          rowList[i + 2].col === rowList[i].col + 2
+        ) {
+          candidates.push([rowList[i], rowList[i + 1], rowList[i + 2]]);
+        }
+      }
+    }
+    if (candidates.length === 0) return;
+
+    // 中央付近の3粒を選んで即座にリーチ状態に
+    const trio = candidates[Math.floor(candidates.length * 0.5)];
+    this.reachState = {
+      bubbles: trio,
+      lightTimer: 1.0,
+      litCount: 3,
+    };
+    this.wrap.reachBubbles = trio;
+    this.wrap.reachStep = 2;
+    this.sound.playReachStep(2);
+    const pos = this.wrap.sheetToScreen(trio[2].x, trio[2].y);
+    this.wrap.addFloatText(pos.x, pos.y - 24, 'リーチ！', '#ffe67a', 15, 1.4);
+  }
+
+  debugTriggerRush() {
+    this.startRush();
+    // 下皿にもコインがたまった様子がすぐわかるよう数枚追加
+    for (let i = 0; i < 8; i++) {
+      this._addCoinToTray(1);
+    }
+  }
+
+  debugTriggerKirin() {
+    const unpopped = this.wrap.getUnpoppedBubbles();
+    if (unpopped.length === 0) return;
+    const cx = this.wrap.sheetRect.w * 0.5;
+    const cy = this.wrap.sheetRect.h * 0.5;
+    const sorted = [...unpopped].sort((a, b) => {
+      const aKirin = a.reserve === 'kirin' ? 1 : 0;
+      const bKirin = b.reserve === 'kirin' ? 1 : 0;
+      if (aKirin !== bKirin) return aKirin - bKirin;
+      return Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy);
+    });
+    const target = sorted[0];
+    this.wrap.setBubbleReserve(target, 'kirin', true);
+    this.sound.playKyuin(4);
+    const pos = this.wrap.sheetToScreen(target.x, target.y);
+    this.wrap.addFloatText(pos.x, pos.y - 22, 'キリン柄！', '#ffe46a', 14, 1.1);
   }
 
   // カットイン表示（ガセ対応）
@@ -531,14 +647,7 @@ export class PachiEngine {
         this.flyingCoins.splice(i, 1);
         landedThisFrame++;
         this.trayBounce = 1;
-        this.trayCoins.push({
-          offsetX: c.targetX - this._getTrayCenter().x,
-          offsetY: (Math.random() - 0.5) * 6,
-          rot: (Math.random() - 0.5) * 0.5,
-          age: 0,
-          collectAt: 0.42 + Math.random() * 0.22,
-          value: c.value,
-        });
+        this._addCoinToTray(c.value);
       }
     }
 
@@ -551,13 +660,38 @@ export class PachiEngine {
       }
     }
 
-    // 下皿にたまったコインを自動で持ちコインに加算
+    // 下皿にたまったコインを数秒かけて持ち玉へ吸い上げて加算
+    const tray = this._getTrayCenter();
+    const counterTarget = this._getCoinCounterTarget();
     for (let i = this.trayCoins.length - 1; i >= 0; i--) {
       const tc = this.trayCoins[i];
       tc.age += dt;
       if (tc.age >= tc.collectAt) {
-        const val = tc.value;
         this.trayCoins.splice(i, 1);
+        const sx = tray.x + tc.relX * tray.w;
+        const sy = tray.y + tc.relY * tray.h;
+        this.suckingCoins.push({
+          startX: sx,
+          startY: sy,
+          ctrlX: sx + (counterTarget.x - sx) * 0.35 + (Math.random() - 0.5) * 40,
+          ctrlY: Math.min(sy, counterTarget.y) + (sy - counterTarget.y) * 0.32,
+          targetX: counterTarget.x,
+          targetY: counterTarget.y,
+          age: 0,
+          dur: 0.42,
+          rot: tc.rot,
+          value: tc.value,
+        });
+      }
+    }
+
+    // 持ち玉へ吸い込まれ中のコイン更新
+    for (let i = this.suckingCoins.length - 1; i >= 0; i--) {
+      const sc = this.suckingCoins[i];
+      sc.age += dt;
+      if (sc.age >= sc.dur) {
+        const val = sc.value;
+        this.suckingCoins.splice(i, 1);
         if (this.onCoinAwarded) this.onCoinAwarded(val);
       }
     }
@@ -567,25 +701,54 @@ export class PachiEngine {
     }
   }
 
-  // キャンバス上に飛び出すコイン＆下皿内のコインを描画
+  // キャンバス上に飛び出すコイン＆下皿内のコイン＆吸い込みコインを描画
   renderCoins(ctx) {
-    // 1. 下皿の中にたまったコイン
+    // 1. 下皿の中にたまったコイン（最大20枚くらいが重なって見える）
     if (this.trayCoins.length > 0) {
       const tray = this._getTrayCenter();
+      ctx.save();
+      // 皿の内側丸角にクリップ
+      const rx = tray.left + 3;
+      const ry = tray.top + 2;
+      const rw = Math.max(10, tray.w - 6);
+      const rh = Math.max(10, tray.h - 4);
+      const rad = Math.min(rh * 0.48, 16);
+      ctx.beginPath();
+      ctx.roundRect(rx, ry, rw, rh, rad);
+      ctx.clip();
+
       for (const tc of this.trayCoins) {
-        const fade = tc.age > tc.collectAt - 0.14 ? (tc.collectAt - tc.age) / 0.14 : 1;
-        const cx = tray.x + tc.offsetX;
-        const cy = tray.y + tc.offsetY - (1 - fade) * 14;
+        const cx = tray.x + tc.relX * (tray.w - 20);
+        const cy = tray.y + tc.relY * (tray.h - 12);
+        // 吸い込まれる直前にわずかに浮き上がる
+        const liftT = tc.age > tc.collectAt - 0.25 ? (tc.age - (tc.collectAt - 0.25)) / 0.25 : 0;
+        const lift = Math.max(0, Math.min(1, liftT)) * 3;
         ctx.save();
-        ctx.globalAlpha = Math.max(0, Math.min(1, fade));
-        ctx.translate(cx, cy);
+        ctx.translate(cx, cy - lift);
         ctx.rotate(tc.rot);
-        this._drawGoldCoin(ctx, 8.5, 0.55);
+        this._drawTrayCoin(ctx, 8.2);
         ctx.restore();
       }
+      ctx.restore();
     }
 
-    // 2. 粒から飛び出してくるくる回転するコイン
+    // 2. 下皿から持ち玉へ吸い込まれていくコイン
+    for (const sc of this.suckingCoins) {
+      const t = Math.min(1, sc.age / sc.dur);
+      const ease = t * t * (3 - 2 * t);
+      const inv = 1 - ease;
+      const x = inv * inv * sc.startX + 2 * inv * ease * sc.ctrlX + ease * ease * sc.targetX;
+      const y = inv * inv * sc.startY + 2 * inv * ease * sc.ctrlY + ease * ease * sc.targetY;
+      const scale = 1 - ease * 0.48;
+      ctx.save();
+      ctx.globalAlpha = 1 - Math.max(0, (t - 0.72) / 0.28);
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      this._drawGoldCoin(ctx, 8.5, 0.45 + 0.55 * Math.abs(Math.cos(t * 9)));
+      ctx.restore();
+    }
+
+    // 3. 粒から飛び出してくるくる回転するコイン
     for (const c of this.flyingCoins) {
       if (c.age < 0) continue;
       ctx.save();
@@ -595,6 +758,46 @@ export class PachiEngine {
       this._drawGoldCoin(ctx, 10, squash);
       ctx.restore();
     }
+  }
+
+  // 下皿に平たく重なって置かれたメダル描画（上から斜めに見た楕円）
+  _drawTrayCoin(ctx, r) {
+    ctx.save();
+    ctx.scale(1, 0.68);
+
+    // 落ち影
+    ctx.fillStyle = 'rgba(20, 14, 8, 0.34)';
+    ctx.beginPath();
+    ctx.arc(1, 2.2, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // メダルの厚み側面
+    ctx.fillStyle = '#996412';
+    ctx.beginPath();
+    ctx.arc(0, 1.5, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // メダル表面
+    const g = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r);
+    g.addColorStop(0, '#fff4b6');
+    g.addColorStop(0.5, '#f0be36');
+    g.addColorStop(1, '#b37b16');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#7c4e0a';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 248, 206, 0.72)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
   }
 
   _drawGoldCoin(ctx, r, scaleX) {

@@ -37,34 +37,37 @@ function traceOrganicBubblePath(ctx, cx, cy, r, randSeed) {
 
 const RESERVE_STYLES = {
   blue: {
-    fillInner: 'rgba(95, 195, 255, 0.34)',
-    fillOuter: 'rgba(35, 130, 225, 0.24)',
-    rim: 'rgba(145, 220, 255, 0.88)',
-    glow: 'rgba(70, 175, 255, 0.45)',
+    fillInner: 'rgba(72, 174, 240, 0.28)',
+    fillOuter: 'rgba(42, 142, 222, 0.36)',
+    rim: 'rgba(92, 190, 252, 0.78)',
+    shiver: 'rgba(110, 205, 255, 0.9)',
   },
   green: {
-    fillInner: 'rgba(115, 232, 145, 0.36)',
-    fillOuter: 'rgba(42, 168, 76, 0.25)',
-    rim: 'rgba(165, 245, 185, 0.9)',
-    glow: 'rgba(75, 212, 108, 0.48)',
+    fillInner: 'rgba(78, 198, 110, 0.28)',
+    fillOuter: 'rgba(46, 166, 78, 0.36)',
+    rim: 'rgba(98, 214, 128, 0.78)',
+    shiver: 'rgba(120, 232, 148, 0.9)',
   },
+  // 朱（あたたかい朱色）
   red: {
-    fillInner: 'rgba(255, 115, 98, 0.40)',
-    fillOuter: 'rgba(218, 42, 34, 0.28)',
-    rim: 'rgba(255, 170, 155, 0.94)',
-    glow: 'rgba(240, 68, 52, 0.56)',
+    fillInner: 'rgba(232, 74, 42, 0.30)',
+    fillOuter: 'rgba(212, 52, 26, 0.38)',
+    rim: 'rgba(238, 86, 52, 0.84)',
+    shiver: 'rgba(255, 114, 78, 0.92)',
   },
+  // 金（からし色）
   gold: {
-    fillInner: 'rgba(255, 234, 130, 0.46)',
-    fillOuter: 'rgba(218, 158, 28, 0.32)',
-    rim: 'rgba(255, 244, 178, 0.96)',
-    glow: 'rgba(246, 192, 48, 0.64)',
+    fillInner: 'rgba(222, 176, 40, 0.30)',
+    fillOuter: 'rgba(196, 146, 22, 0.38)',
+    rim: 'rgba(224, 178, 44, 0.86)',
+    shiver: 'rgba(246, 204, 72, 0.94)',
   },
+  // キリン柄（黄色地に茶色の不規則なまだら模様）
   kirin: {
-    fillInner: 'rgba(245, 195, 76, 0.48)',
-    fillOuter: 'rgba(196, 136, 30, 0.36)',
-    rim: 'rgba(255, 236, 145, 0.98)',
-    glow: 'rgba(245, 184, 42, 0.72)',
+    fillInner: 'rgba(240, 200, 56, 0.32)',
+    fillOuter: 'rgba(216, 170, 34, 0.38)',
+    rim: 'rgba(218, 170, 38, 0.86)',
+    shiver: 'rgba(248, 208, 66, 0.95)',
   },
 };
 
@@ -155,18 +158,18 @@ export class WrapStage {
 
   _computeSheetRect() {
     const isMobile = this.vw < 640;
-    const topSafe = isMobile ? 64 : 62;
-    const bottomSafe = isMobile ? 168 : 138;
+    const topSafe = isMobile ? 62 : 66;
+    const bottomSafe = isMobile ? 168 : 144;
     const availH = Math.max(240, this.vh - topSafe - bottomSafe);
 
     let w;
     let h;
     if (isMobile) {
-      w = Math.round(this.vw * 0.92);
-      h = Math.round(Math.min(availH * 0.97, this.vh * 0.72));
+      w = Math.round(this.vw * 0.88);
+      h = Math.round(Math.min(availH * 0.95, this.vh * 0.70));
     } else {
-      h = Math.round(Math.min(availH * 0.96, this.vh * 0.84));
-      w = Math.round(Math.min(this.vw * 0.78, h * 1.18));
+      h = Math.round(Math.min(availH * 0.94, this.vh * 0.82));
+      w = Math.round(Math.min(this.vw * 0.74, h * 1.18));
     }
 
     const x = Math.round((this.vw - w) * 0.5);
@@ -174,10 +177,10 @@ export class WrapStage {
 
     this.sheetRect = { x, y, w, h };
     this.bubbleDiameter = isMobile ? 44 : 52;
-    this.spriteRadius = this.bubbleDiameter * 0.46;
+    this.spriteRadius = this.bubbleDiameter * 0.48;
   }
 
-  // 段ボール箱を開けた真上からの背景をオフスクリーン描画
+  // 段ボール箱を開けた真上からの背景をオフスクリーン描画（箱の内側を見下ろす構図）
   _renderCardboardBg() {
     const dpr = this.dpr;
     const w = Math.round(this.vw * dpr);
@@ -189,26 +192,27 @@ export class WrapStage {
 
     const vw = this.vw;
     const vh = this.vh;
+    const isMobile = vw < 640;
     const rand = mulberry32(4206);
 
-    // 1. ベースクラフト色 (#b98c5a 前後) と箱の奥行きビネット
+    // 1. ベースクラフト色 (#b98c5a 前後) と箱底のやさしい奥行き
     const grad = ctx.createRadialGradient(
       vw * 0.5,
       vh * 0.46,
-      Math.min(vw, vh) * 0.12,
+      Math.min(vw, vh) * 0.14,
       vw * 0.5,
       vh * 0.5,
-      Math.max(vw, vh) * 0.78
+      Math.max(vw, vh) * 0.76
     );
-    grad.addColorStop(0, '#c49866');
-    grad.addColorStop(0.55, '#b88b59');
-    grad.addColorStop(1, '#966d41');
+    grad.addColorStop(0, '#c39765');
+    grad.addColorStop(0.62, '#b98c5a');
+    grad.addColorStop(1, '#9f7446');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, vw, vh);
 
     // 2. 段ボール内部のわずかなフルート（中芯のうっすらした筋）
     ctx.save();
-    ctx.fillStyle = 'rgba(84, 55, 26, 0.045)';
+    ctx.fillStyle = 'rgba(84, 55, 26, 0.04)';
     for (let y = 0; y < vh; y += 7) {
       ctx.fillRect(0, y, vw, 2.2);
     }
@@ -224,8 +228,8 @@ export class WrapStage {
       const ang = (rand() - 0.5) * Math.PI;
       const dark = rand() > 0.38;
       ctx.strokeStyle = dark
-        ? `rgba(92, 61, 31, ${0.07 + rand() * 0.14})`
-        : `rgba(229, 198, 152, ${0.08 + rand() * 0.13})`;
+        ? `rgba(92, 61, 31, ${0.07 + rand() * 0.13})`
+        : `rgba(229, 198, 152, ${0.07 + rand() * 0.12})`;
       ctx.lineWidth = 0.6 + rand() * 0.85;
       ctx.beginPath();
       ctx.moveTo(fx, fy);
@@ -245,48 +249,136 @@ export class WrapStage {
       const sy = rand() * vh;
       ctx.fillStyle =
         rand() > 0.5
-          ? `rgba(72, 46, 20, ${0.05 + rand() * 0.11})`
+          ? `rgba(72, 46, 20, ${0.05 + rand() * 0.1})`
           : `rgba(238, 212, 174, ${0.05 + rand() * 0.09})`;
       ctx.fillRect(sx, sy, 1.4, 1.4);
     }
 
-    // 4. 箱の折り目・内壁の影
-    const marginX = Math.max(12, vw * 0.025);
-    const marginY = Math.max(10, vh * 0.02);
-    ctx.strokeStyle = 'rgba(72, 46, 22, 0.25)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(marginX, marginY, vw - marginX * 2, vh - marginY * 2);
+    // 4. 箱の底のフラップ合わせ目（うっすら中央の折り線）
+    const rimT = isMobile ? 7 : 10;
+    const wallX = isMobile ? 16 : 38;
+    const wallY = isMobile ? 16 : 30;
+    const floorL = rimT + wallX;
+    const floorR = vw - rimT - wallX;
+    const floorT = rimT + wallY;
+    const floorB = vh - rimT - wallY;
 
-    // 内側へのやわらかい落ち影（開いたフラップの影）
-    const topShadow = ctx.createLinearGradient(0, 0, 0, 38);
-    topShadow.addColorStop(0, 'rgba(60, 36, 15, 0.34)');
-    topShadow.addColorStop(1, 'rgba(60, 36, 15, 0)');
-    ctx.fillStyle = topShadow;
-    ctx.fillRect(0, 0, vw, 38);
-
-    // 5. 段ボールのふちの「波状の断面」（上端・左右端の切断面）
-    this._drawCorrugatedEdge(ctx, 0, 0, vw, 9, 'horizontal');
-    this._drawCorrugatedEdge(ctx, 0, vh - 8, vw, 8, 'horizontal');
-
-    // 6. 箱の底にうっすら印刷されたマーク（半透明のプチプチ越しに透けて見える演出！）
     ctx.save();
-    ctx.translate(vw * 0.5, vh * 0.49);
-    ctx.rotate(-0.04);
-    ctx.strokeStyle = 'rgba(78, 50, 24, 0.12)';
-    ctx.fillStyle = 'rgba(78, 50, 24, 0.11)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-72, -26, 144, 52);
-    ctx.font = 'bold 20px "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('ワレモノ注意', 0, 0);
+    ctx.strokeStyle = 'rgba(72, 45, 18, 0.15)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(floorL, vh * 0.5);
+    ctx.lineTo(floorR, vh * 0.5);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(232, 204, 162, 0.12)';
+    ctx.beginPath();
+    ctx.moveTo(floorL, vh * 0.5 + 1.5);
+    ctx.lineTo(floorR, vh * 0.5 + 1.5);
+    ctx.stroke();
     ctx.restore();
 
-    // 右下に小さな天地無用矢印
+    // 5. 段ボール箱の内壁（上下左右の少し暗い帯＋四隅の折り目＋底面への落ち影）
+    // 上壁
+    ctx.fillStyle = 'rgba(70, 44, 18, 0.24)';
+    ctx.beginPath();
+    ctx.moveTo(rimT, rimT);
+    ctx.lineTo(vw - rimT, rimT);
+    ctx.lineTo(floorR, floorT);
+    ctx.lineTo(floorL, floorT);
+    ctx.closePath();
+    ctx.fill();
+
+    // 左壁
+    ctx.fillStyle = 'rgba(70, 44, 18, 0.20)';
+    ctx.beginPath();
+    ctx.moveTo(rimT, rimT);
+    ctx.lineTo(floorL, floorT);
+    ctx.lineTo(floorL, floorB);
+    ctx.lineTo(rimT, vh - rimT);
+    ctx.closePath();
+    ctx.fill();
+
+    // 右壁
+    ctx.fillStyle = 'rgba(58, 36, 14, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(vw - rimT, rimT);
+    ctx.lineTo(vw - rimT, vh - rimT);
+    ctx.lineTo(floorR, floorB);
+    ctx.lineTo(floorR, floorT);
+    ctx.closePath();
+    ctx.fill();
+
+    // 下壁
+    ctx.fillStyle = 'rgba(54, 33, 13, 0.18)';
+    ctx.beginPath();
+    ctx.moveTo(rimT, vh - rimT);
+    ctx.lineTo(floorL, floorB);
+    ctx.lineTo(floorR, floorB);
+    ctx.lineTo(vw - rimT, vh - rimT);
+    ctx.closePath();
+    ctx.fill();
+
+    // 内壁から箱の底へ落ちるやわらかい影（奥行き感）
+    const shDepth = isMobile ? 18 : 28;
+    const gTop = ctx.createLinearGradient(0, floorT, 0, floorT + shDepth);
+    gTop.addColorStop(0, 'rgba(58, 35, 14, 0.22)');
+    gTop.addColorStop(1, 'rgba(58, 35, 14, 0)');
+    ctx.fillStyle = gTop;
+    ctx.fillRect(floorL, floorT, floorR - floorL, shDepth);
+
+    const gLeft = ctx.createLinearGradient(floorL, 0, floorL + shDepth, 0);
+    gLeft.addColorStop(0, 'rgba(58, 35, 14, 0.18)');
+    gLeft.addColorStop(1, 'rgba(58, 35, 14, 0)');
+    ctx.fillStyle = gLeft;
+    ctx.fillRect(floorL, floorT, shDepth, floorB - floorT);
+
+    const gRight = ctx.createLinearGradient(floorR, 0, floorR - shDepth * 0.8, 0);
+    gRight.addColorStop(0, 'rgba(58, 35, 14, 0.12)');
+    gRight.addColorStop(1, 'rgba(58, 35, 14, 0)');
+    ctx.fillStyle = gRight;
+    ctx.fillRect(floorR - shDepth * 0.8, floorT, shDepth * 0.8, floorB - floorT);
+
+    const gBot = ctx.createLinearGradient(0, floorB, 0, floorB - shDepth * 0.8);
+    gBot.addColorStop(0, 'rgba(58, 35, 14, 0.14)');
+    gBot.addColorStop(1, 'rgba(58, 35, 14, 0)');
+    ctx.fillStyle = gBot;
+    ctx.fillRect(floorL, floorB - shDepth * 0.8, floorR - floorL, shDepth * 0.8);
+
+    // 内壁の四隅の継ぎ目線と底面の折り目枠
     ctx.save();
-    ctx.translate(vw - Math.max(46, vw * 0.09), vh - 160);
-    ctx.strokeStyle = 'rgba(78, 50, 24, 0.14)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(66, 40, 16, 0.34)';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(floorL, floorT, floorR - floorL, floorB - floorT);
+    ctx.beginPath();
+    ctx.moveTo(rimT, rimT);
+    ctx.lineTo(floorL, floorT);
+    ctx.moveTo(vw - rimT, rimT);
+    ctx.lineTo(floorR, floorT);
+    ctx.moveTo(rimT, vh - rimT);
+    ctx.lineTo(floorL, floorB);
+    ctx.moveTo(vw - rimT, vh - rimT);
+    ctx.lineTo(floorR, floorB);
+    ctx.stroke();
+    ctx.restore();
+
+    // 6. 段ボールのふちの「波状の断面」（上下左右の4辺すべて）
+    this._drawCorrugatedEdge(ctx, 0, 0, vw, rimT, 'horizontal');
+    this._drawCorrugatedEdge(ctx, 0, vh - rimT, vw, rimT, 'horizontal');
+    this._drawCorrugatedEdge(ctx, 0, rimT, rimT, vh - rimT * 2, 'vertical');
+    this._drawCorrugatedEdge(ctx, vw - rimT, rimT, rimT, vh - rimT * 2, 'vertical');
+
+    // 7. 右下の「↑↑」（天地無用）と「ワレモノ」赤いスタンプ風マーク
+    const markBaseX = isMobile ? vw - 44 : Math.min(vw - 82, this.sheetRect.x + this.sheetRect.w + 76);
+    const markBaseY = isMobile ? vh - 144 : vh - 178;
+
+    // 天地無用 ↑↑
+    ctx.save();
+    ctx.translate(markBaseX, markBaseY);
+    if (isMobile) ctx.scale(0.82, 0.82);
+    ctx.strokeStyle = 'rgba(72, 44, 18, 0.24)';
+    ctx.lineWidth = 2.1;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.beginPath();
     ctx.moveTo(-10, 14);
     ctx.lineTo(-10, -10);
@@ -303,42 +395,148 @@ export class WrapStage {
     ctx.stroke();
     ctx.restore();
 
-    // 7. ガムテープの切れ端（茶色の半透明、少しよれてる）
-    this._drawPackingTape(ctx, vw * 0.14, 18, 96, 34, 0.16, rand);
-    this._drawPackingTape(ctx, vw * 0.87, vh * 0.22, 82, 32, -1.42, rand);
-    this._drawPackingTape(ctx, vw * 0.1, vh * 0.74, 78, 30, 1.38, rand);
+    // ワレモノ赤いスタンプ（天地無用のすぐ上／左）
+    const stampX = isMobile ? markBaseX - 50 : markBaseX;
+    const stampY = isMobile ? markBaseY + 2 : markBaseY - 78;
+    this._drawFragileStamp(ctx, stampX, stampY, isMobile ? 0.68 : 1.0, rand);
+
+    // 8. 平たい半透明のガムテープの切れ端（端がぎざぎざにちぎれている）
+    if (isMobile) {
+      this._drawPackingTape(ctx, vw * 0.22, floorT + 6, 86, 26, 0.08, rand);
+      this._drawPackingTape(ctx, floorL + 10, vh * 0.68, 76, 24, 1.48, rand);
+    } else {
+      this._drawPackingTape(ctx, vw * 0.14, floorT + 14, 118, 34, 0.11, rand);
+      this._drawPackingTape(ctx, vw - floorL - 12, vh * 0.26, 98, 32, -1.48, rand);
+      this._drawPackingTape(ctx, floorL + 20, vh * 0.72, 92, 30, 1.44, rand);
+    }
   }
 
-  _drawCorrugatedEdge(ctx, x, y, w, thickness, orientation) {
-    if (orientation !== 'horizontal') return;
+  _drawFragileStamp(ctx, cx, cy, scale, rand) {
     ctx.save();
-    // 断面ベース
-    ctx.fillStyle = '#8b6238';
-    ctx.fillRect(x, y, w, thickness);
-    // 上下のライナー線
-    ctx.fillStyle = '#c89e6d';
-    ctx.fillRect(x, y, w, 1.6);
-    ctx.fillRect(x, y + thickness - 1.6, w, 1.6);
-    // 波状の中芯（フルート）
-    const waveLen = 11;
-    const midY = y + thickness * 0.5;
-    const amp = thickness * 0.28;
-    // 波の空洞（暗い穴）
-    ctx.fillStyle = 'rgba(42, 24, 10, 0.52)';
-    for (let px = x + 3; px < x + w; px += waveLen) {
-      ctx.beginPath();
-      ctx.ellipse(px, midY + 0.5, 2.6, amp * 0.85, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.strokeStyle = '#b98d5c';
-    ctx.lineWidth = 1.2;
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.07);
+    ctx.scale(scale, scale);
+
+    const w = 54;
+    const h = 66;
+    const hw = w * 0.5;
+    const hh = h * 0.5;
+    const ink = 'rgba(162, 46, 36, 0.54)';
+
+    // 四角い外枠（スタンプの二重っぽい味）
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(-hw, -hh, w, h);
+
+    // 割れたワイングラスの絵（上部）
+    ctx.strokeStyle = ink;
+    ctx.fillStyle = ink;
+    ctx.lineWidth = 1.9;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // グラスのカップ輪郭
     ctx.beginPath();
-    for (let px = x; px <= x + w; px += 2) {
-      const wy = midY + Math.sin((px / waveLen) * Math.PI * 2) * amp;
-      if (px === x) ctx.moveTo(px, wy);
-      else ctx.lineTo(px, wy);
-    }
+    ctx.moveTo(-11, -24);
+    ctx.lineTo(-10, -10);
+    ctx.quadraticCurveTo(-9, -1, 0, -1);
+    ctx.quadraticCurveTo(9, -1, 10, -10);
+    ctx.lineTo(11, -24);
+    ctx.closePath();
     ctx.stroke();
+
+    // 割れ目のギザギザ
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(2, -24);
+    ctx.lineTo(-2, -18);
+    ctx.lineTo(3, -13);
+    ctx.lineTo(-1, -7);
+    ctx.stroke();
+
+    // 脚と台座
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(0, -1);
+    ctx.lineTo(0, 10);
+    ctx.moveTo(-9, 10);
+    ctx.lineTo(9, 10);
+    ctx.stroke();
+
+    // 「ワレモノ」文字のみ
+    ctx.font = '900 10.5px "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ワレモノ', 0, 22);
+
+    // スタンプのかすれ（段ボール色の微細な抜け点をランダムに散らす）
+    ctx.fillStyle = 'rgba(185, 140, 90, 0.58)';
+    for (let i = 0; i < 68; i++) {
+      const rx = (rand() - 0.5) * (w + 4);
+      const ry = (rand() - 0.5) * (h + 4);
+      const rw = 1 + rand() * 2.4;
+      const rh = 0.9 + rand() * 1.8;
+      ctx.fillRect(rx, ry, rw, rh);
+    }
+
+    ctx.restore();
+  }
+
+  _drawCorrugatedEdge(ctx, x, y, w, h, orientation) {
+    ctx.save();
+    if (orientation === 'horizontal') {
+      const thickness = h;
+      ctx.fillStyle = '#8b6238';
+      ctx.fillRect(x, y, w, thickness);
+      ctx.fillStyle = '#c89e6d';
+      ctx.fillRect(x, y, w, 1.5);
+      ctx.fillRect(x, y + thickness - 1.5, w, 1.5);
+
+      const waveLen = 11;
+      const midY = y + thickness * 0.5;
+      const amp = thickness * 0.28;
+      ctx.fillStyle = 'rgba(42, 24, 10, 0.52)';
+      for (let px = x + 3; px < x + w; px += waveLen) {
+        ctx.beginPath();
+        ctx.ellipse(px, midY + 0.4, 2.5, amp * 0.85, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#b98d5c';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let px = x; px <= x + w; px += 2) {
+        const wy = midY + Math.sin((px / waveLen) * Math.PI * 2) * amp;
+        if (px === x) ctx.moveTo(px, wy);
+        else ctx.lineTo(px, wy);
+      }
+      ctx.stroke();
+    } else {
+      const thickness = w;
+      ctx.fillStyle = '#8b6238';
+      ctx.fillRect(x, y, thickness, h);
+      ctx.fillStyle = '#c89e6d';
+      ctx.fillRect(x, y, 1.5, h);
+      ctx.fillRect(x + thickness - 1.5, y, 1.5, h);
+
+      const waveLen = 11;
+      const midX = x + thickness * 0.5;
+      const amp = thickness * 0.28;
+      ctx.fillStyle = 'rgba(42, 24, 10, 0.52)';
+      for (let py = y + 3; py < y + h; py += waveLen) {
+        ctx.beginPath();
+        ctx.ellipse(midX + 0.4, py, amp * 0.85, 2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#b98d5c';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let py = y; py <= y + h; py += 2) {
+        const wx = midX + Math.sin((py / waveLen) * Math.PI * 2) * amp;
+        if (py === y) ctx.moveTo(wx, py);
+        else ctx.lineTo(wx, py);
+      }
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -347,45 +545,52 @@ export class WrapStage {
     ctx.translate(cx, cy);
     ctx.rotate(angle);
 
-    // わずかにちぎれた両端パス
+    // 平たい帯＋両端のぎざぎざちぎれ
     const hw = len * 0.5;
     const hh = width * 0.5;
+    const toothStep = 4.2;
+
     ctx.beginPath();
     ctx.moveTo(-hw, -hh);
-    ctx.lineTo(hw, -hh + (rand() - 0.5) * 2);
+    ctx.lineTo(hw, -hh);
     // 右端のぎざぎざちぎれ
-    for (let y = -hh; y <= hh; y += 5) {
-      ctx.lineTo(hw + (rand() - 0.5) * 6, y);
+    let zig = 1;
+    for (let y = -hh + toothStep; y < hh; y += toothStep) {
+      ctx.lineTo(hw + zig * (2.2 + rand() * 3.4), y);
+      zig *= -1;
     }
-    ctx.lineTo(-hw + (rand() - 0.5) * 3, hh);
+    ctx.lineTo(hw - 1, hh);
+    ctx.lineTo(-hw + 1, hh);
     // 左端のぎざぎざちぎれ
-    for (let y = hh; y >= -hh; y -= 5) {
-      ctx.lineTo(-hw + (rand() - 0.5) * 6, y);
+    zig = 1;
+    for (let y = hh - toothStep; y > -hh; y -= toothStep) {
+      ctx.lineTo(-hw - zig * (2.2 + rand() * 3.4), y);
+      zig *= -1;
     }
     ctx.closePath();
 
-    // 茶色の半透明クラフトテープ
-    const g = ctx.createLinearGradient(0, -hh, 0, hh);
-    g.addColorStop(0, 'rgba(155, 108, 56, 0.52)');
-    g.addColorStop(0.45, 'rgba(176, 126, 68, 0.44)');
-    g.addColorStop(1, 'rgba(136, 91, 44, 0.54)');
-    ctx.fillStyle = g;
+    // 平たい半透明の茶色いクラフトガムテープ（立体丸みを出さない均一な塗り）
+    ctx.fillStyle = 'rgba(148, 98, 46, 0.42)';
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(105, 68, 30, 0.32)';
+    // テープ長手方向のわずかなクラフト紙の筋（ごく薄く）
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(235, 206, 162, 0.10)';
     ctx.lineWidth = 0.8;
-    ctx.stroke();
-
-    // テープのよれ・斜めのしわハイライト
-    ctx.strokeStyle = 'rgba(255, 240, 214, 0.24)';
-    ctx.lineWidth = 1.1;
-    for (let i = 0; i < 4; i++) {
-      const sx = -hw * 0.7 + i * (len * 0.22);
+    for (let y = -hh + 3; y < hh; y += 4.5) {
       ctx.beginPath();
-      ctx.moveTo(sx, -hh + 2);
-      ctx.quadraticCurveTo(sx + 6, 0, sx - 3 + rand() * 8, hh - 2);
+      ctx.moveTo(-hw - 6, y);
+      ctx.lineTo(hw + 6, y + (rand() - 0.5) * 1.2);
       ctx.stroke();
     }
+    ctx.restore();
+
+    // ごく薄い縁の段差
+    ctx.strokeStyle = 'rgba(92, 58, 24, 0.24)';
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
+
     ctx.restore();
   }
 
@@ -430,54 +635,25 @@ export class WrapStage {
     const seed = (variant + 1) * 0.371;
     const style = reserveKey === 'normal' ? null : RESERVE_STYLES[reserveKey];
 
-    // 1. 左下にうすい落ち影（ドームが浮いている感じ）
+    // 1. ドームの下の段ボールに、右下方向へ小さくずれたごく淡い影（不透明度 0.08）
     ctx.save();
     ctx.beginPath();
-    traceOrganicBubblePath(ctx, cx - r * 0.1, cy + r * 0.13, r * 0.99, seed);
-    ctx.fillStyle = 'rgba(72, 46, 20, 0.21)';
+    traceOrganicBubblePath(ctx, cx + r * 0.09, cy + r * 0.1, r * 0.98, seed);
+    ctx.fillStyle = 'rgba(58, 34, 12, 0.08)';
     ctx.fill();
     ctx.restore();
 
-    // 2. 保留色があるときのほのかな縁の光（ぎらぎらさせない）
+    // 2. 保留色があるときのみ、色ガラスのように透ける色づき（通常の粒はほぼ透明）
     if (style) {
       ctx.save();
-      ctx.shadowColor = style.glow;
-      ctx.shadowBlur = 7;
       ctx.beginPath();
-      traceOrganicBubblePath(ctx, cx, cy, r * 0.97, seed);
-      ctx.strokeStyle = style.rim;
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.restore();
-    }
+      traceOrganicBubblePath(ctx, cx, cy, r * 0.98, seed);
+      ctx.clip();
 
-    // 3. 半透明のドーム本体（段ボールがわずかに拡大されて明るく見える感じ）
-    ctx.save();
-    ctx.beginPath();
-    traceOrganicBubblePath(ctx, cx, cy, r, seed);
-    ctx.clip();
-
-    const domeGrad = ctx.createRadialGradient(
-      cx + r * 0.18,
-      cy - r * 0.22,
-      r * 0.08,
-      cx,
-      cy,
-      r * 1.05
-    );
-    domeGrad.addColorStop(0, 'rgba(255, 250, 238, 0.30)');
-    domeGrad.addColorStop(0.58, 'rgba(255, 252, 245, 0.14)');
-    domeGrad.addColorStop(0.86, 'rgba(255, 255, 255, 0.05)');
-    domeGrad.addColorStop(1, 'rgba(85, 58, 28, 0.14)');
-    ctx.fillStyle = domeGrad;
-    ctx.fillRect(cx - r - 2, cy - r - 2, r * 2 + 4, r * 2 + 4);
-
-    // 色ガラスのような保留色の色づき
-    if (style) {
       const tintGrad = ctx.createRadialGradient(
-        cx + r * 0.12,
-        cy - r * 0.16,
-        r * 0.05,
+        cx - r * 0.12,
+        cy - r * 0.14,
+        r * 0.06,
         cx,
         cy,
         r
@@ -487,27 +663,28 @@ export class WrapStage {
       ctx.fillStyle = tintGrad;
       ctx.fillRect(cx - r - 2, cy - r - 2, r * 2 + 4, r * 2 + 4);
 
-      // キリン柄：半透明ドームの中に茶色の斑点模様
+      // キリン柄：黄色地に茶色の不規則なまだら模様
       if (reserveKey === 'kirin') {
-        const kRand = mulberry32(900 + variant * 31);
-        ctx.fillStyle = 'rgba(72, 36, 10, 0.62)';
+        const kRand = mulberry32(900 + variant * 37);
+        ctx.fillStyle = 'rgba(92, 46, 14, 0.54)';
         const spots = [
-          [-0.45, -0.35, 0.3],
-          [0.2, -0.42, 0.26],
-          [-0.12, 0.06, 0.33],
-          [0.46, 0.12, 0.28],
-          [-0.44, 0.42, 0.25],
-          [0.14, 0.5, 0.24],
+          [-0.46, -0.34, 0.28],
+          [0.18, -0.44, 0.26],
+          [-0.08, 0.02, 0.31],
+          [0.48, 0.08, 0.27],
+          [-0.45, 0.38, 0.26],
+          [0.14, 0.52, 0.24],
+          [0.54, -0.42, 0.2],
         ];
         for (const [ox, oy, sr] of spots) {
           ctx.beginPath();
           const sx = cx + ox * r;
           const sy = cy + oy * r;
           const rad = sr * r;
-          // 角の丸い不規則なキリン斑
-          for (let i = 0; i < 6; i++) {
-            const a = (i / 6) * Math.PI * 2 + kRand() * 0.4;
-            const d = rad * (0.72 + kRand() * 0.42);
+          const sides = 5 + Math.floor(kRand() * 3);
+          for (let i = 0; i < sides; i++) {
+            const a = (i / sides) * Math.PI * 2 + kRand() * 0.35;
+            const d = rad * (0.72 + kRand() * 0.38);
             const px = sx + Math.cos(a) * d;
             const py = sy + Math.sin(a) * d;
             if (i === 0) ctx.moveTo(px, py);
@@ -517,66 +694,64 @@ export class WrapStage {
           ctx.fill();
         }
       }
+      ctx.restore();
     }
 
-    // 左下内側のうすい影（ドームの厚み）
-    ctx.beginPath();
-    ctx.arc(cx + r * 0.14, cy - r * 0.14, r * 0.94, Math.PI * 0.55, Math.PI * 1.12);
-    ctx.strokeStyle = 'rgba(84, 56, 26, 0.16)';
-    ctx.lineWidth = r * 0.14;
-    ctx.stroke();
-
-    ctx.restore();
-
-    // 4. ふちの細い明るい線（ポリエチレンの輪郭）
+    // 3. ふちの細い輪郭線（通常はごく薄いポリエチレン輪郭、保留時は同色の細い線）
+    ctx.save();
     ctx.beginPath();
     traceOrganicBubblePath(ctx, cx, cy, r, seed);
-    ctx.strokeStyle = style ? style.rim : 'rgba(255, 255, 255, 0.56)';
-    ctx.lineWidth = style ? 1.55 : 1.2;
+    ctx.strokeStyle = style ? style.rim : 'rgba(255, 255, 255, 0.26)';
+    ctx.lineWidth = style ? 1.4 : 0.9;
     ctx.stroke();
 
-    // 内側のほんのりとした二重のふち
-    ctx.beginPath();
-    traceOrganicBubblePath(ctx, cx, cy, r * 0.88, seed + 0.5);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
-
-    // 5. 右上の小さなハイライト（白、ぼかさない短い弧＋小さな点）
-    const hAngleOffset = ((variant % 3) - 1) * 0.06;
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
-    ctx.lineWidth = Math.max(1.8, r * 0.1);
+    // 4. 右下のふちに沿って、ごく薄い暗い線（段ボールの色を少し暗くしただけ、不透明度 0.15）
     ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.96, Math.PI * 0.06, Math.PI * 0.56);
+    ctx.strokeStyle = 'rgba(76, 48, 20, 0.15)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    // 5. ふちの内側に沿って細い白いハイライトの弧（左上〜上、不透明度 0.5〜0.7、太さ 1.5px前後）
+    const hAngleOffset = ((variant % 3) - 1) * 0.05;
     ctx.beginPath();
     ctx.arc(
       cx,
       cy,
-      r * 0.63,
-      -Math.PI * 0.38 + hAngleOffset,
-      -Math.PI * 0.11 + hAngleOffset
+      r * 0.86,
+      -Math.PI * 0.92 + hAngleOffset,
+      -Math.PI * 0.42 + hAngleOffset
+    );
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // 6. 右上に、短く強い白の反射（短い弧＋小さな点、不透明度 0.85）
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.86)';
+    ctx.lineWidth = Math.max(2.0, r * 0.095);
+    ctx.beginPath();
+    ctx.arc(
+      cx,
+      cy,
+      r * 0.64,
+      -Math.PI * 0.34 + hAngleOffset,
+      -Math.PI * 0.15 + hAngleOffset
     );
     ctx.stroke();
 
-    // すぐ横に小さな点のハイライト
-    const dotA = -Math.PI * 0.03 + hAngleOffset;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    const dotA = -Math.PI * 0.07 + hAngleOffset;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.84)';
     ctx.beginPath();
     ctx.arc(
-      cx + Math.cos(dotA) * r * 0.62,
-      cy + Math.sin(dotA) * r * 0.62,
-      Math.max(1.1, r * 0.055),
+      cx + Math.cos(dotA) * r * 0.64,
+      cy + Math.sin(dotA) * r * 0.64,
+      Math.max(1.2, r * 0.055),
       0,
       Math.PI * 2
     );
     ctx.fill();
 
-    // 左下のほのかな反射光
-    ctx.strokeStyle = 'rgba(255, 252, 242, 0.30)';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.74, Math.PI * 0.66, Math.PI * 0.88);
-    ctx.stroke();
     ctx.restore();
   }
 
@@ -584,60 +759,71 @@ export class WrapStage {
     const rand = mulberry32(7700 + variant * 137);
     const seed = (variant + 1) * 0.371;
 
-    // 1. 周りのフィルムが少し引っぱられた筋（放射状の薄い線）
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+
+    // 1. 周りのフィルムが少し引っぱられた筋（放射状の薄い線）
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
     ctx.lineWidth = 0.8;
     const pullCount = 5 + Math.floor(rand() * 3);
     for (let i = 0; i < pullCount; i++) {
       const a = (i / pullCount) * Math.PI * 2 + (rand() - 0.5) * 0.4;
-      const r1 = r * 0.96;
-      const r2 = r * (1.14 + rand() * 0.16);
+      const r1 = r * 0.95;
+      const r2 = r * (1.1 + rand() * 0.14);
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
       ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
       ctx.stroke();
     }
 
-    // 2. 平たくなった跡のうすい輪郭
+    // 2. ドームがあった円の輪郭がうっすら残る（中身の暗い塗りは無し）
     ctx.beginPath();
     traceOrganicBubblePath(ctx, cx, cy, r * 0.96, seed);
-    ctx.fillStyle = 'rgba(84, 56, 26, 0.09)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.29)';
-    ctx.lineWidth = 0.95;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.lineWidth = 0.9;
     ctx.stroke();
 
-    // 3. くしゃっとした放射状のしわ（短い白い折れ線 4〜7本、ランダム・ハイライトなし）
-    const pinchX = cx + (rand() - 0.5) * r * 0.32;
-    const pinchY = cy + (rand() - 0.5) * r * 0.32;
-    const creaseCount = 4 + Math.floor(rand() * 4); // 4〜7本
+    // 3. しわの中心にごく小さなくぼみの影
+    const pinchX = cx + (rand() - 0.5) * r * 0.26;
+    const pinchY = cy + (rand() - 0.5) * r * 0.26;
+    const dimple = ctx.createRadialGradient(pinchX, pinchY, 0.5, pinchX, pinchY, r * 0.28);
+    dimple.addColorStop(0, 'rgba(66, 40, 16, 0.22)');
+    dimple.addColorStop(0.55, 'rgba(66, 40, 16, 0.08)');
+    dimple.addColorStop(1, 'rgba(66, 40, 16, 0)');
+    ctx.fillStyle = dimple;
+    ctx.beginPath();
+    ctx.arc(pinchX, pinchY, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 4. くしゃっとした放射状の白いしわ（不透明度 0.6 前後でくっきり）
+    const creaseCount = 5 + Math.floor(rand() * 3); // 5〜7本
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
 
     for (let i = 0; i < creaseCount; i++) {
-      const baseA = (i / creaseCount) * Math.PI * 2 + (rand() - 0.5) * 0.48;
-      const len1 = r * (0.28 + rand() * 0.24);
-      const len2 = r * (0.58 + rand() * 0.28);
-      const bend = (rand() - 0.5) * 0.52;
+      const baseA = (i / creaseCount) * Math.PI * 2 + (rand() - 0.5) * 0.45;
+      const len1 = r * (0.28 + rand() * 0.22);
+      const len2 = r * (0.58 + rand() * 0.26);
+      const bend = (rand() - 0.5) * 0.5;
 
-      const x0 = pinchX + Math.cos(baseA) * r * 0.06;
-      const y0 = pinchY + Math.sin(baseA) * r * 0.06;
+      const x0 = pinchX + Math.cos(baseA) * r * 0.05;
+      const y0 = pinchY + Math.sin(baseA) * r * 0.05;
       const x1 = pinchX + Math.cos(baseA + bend * 0.5) * len1;
       const y1 = pinchY + Math.sin(baseA + bend * 0.5) * len1;
       const x2 = pinchX + Math.cos(baseA + bend) * len2;
       const y2 = pinchY + Math.sin(baseA + bend) * len2;
 
-      // しわの影側
-      ctx.strokeStyle = 'rgba(72, 46, 20, 0.22)';
-      ctx.lineWidth = 1.2;
+      // ごく淡い影側
+      ctx.strokeStyle = 'rgba(68, 42, 16, 0.14)';
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.moveTo(x0 + 0.8, y0 + 0.9);
       ctx.lineTo(x1 + 0.8, y1 + 0.9);
       ctx.lineTo(x2 + 0.8, y2 + 0.9);
       ctx.stroke();
 
-      // しわの白い折り目
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.66)';
-      ctx.lineWidth = 1.05;
+      // くしゃっとした白いしわの線（不透明度 0.62）
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
+      ctx.lineWidth = 1.15;
       ctx.beginPath();
       ctx.moveTo(x0, y0);
       ctx.lineTo(x1, y1);
@@ -645,9 +831,9 @@ export class WrapStage {
       ctx.stroke();
     }
 
-    // 中心のくしゃっとした小さなつぶれ跡
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-    ctx.lineWidth = 0.9;
+    // 中心の小さな折り目
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.54)';
+    ctx.lineWidth = 0.95;
     ctx.beginPath();
     ctx.moveTo(pinchX - 3, pinchY - 1);
     ctx.lineTo(pinchX + 1, pinchY + 2);
@@ -694,20 +880,20 @@ export class WrapStage {
     ctx.save();
     ctx.translate(pad, pad);
 
-    // シート全体の柔らかい影（段ボールの上に置かれている感）
+    // シート全体の柔らかい落ち影（白い塗りを二重にしないようごく薄い影のみ）
     ctx.save();
-    ctx.shadowColor = 'rgba(62, 38, 16, 0.28)';
-    ctx.shadowBlur = 14;
-    ctx.shadowOffsetX = -3;
-    ctx.shadowOffsetY = 6;
+    ctx.shadowColor = 'rgba(62, 38, 16, 0.18)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetX = 2;
+    ctx.shadowOffsetY = 5;
     ctx.beginPath();
     pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
     ctx.closePath();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.01)';
     ctx.fill();
     ctx.restore();
 
-    // 半透明フィルム本体
+    // 半透明フィルム本体（白の不透明度 0.10〜0.14）
     ctx.save();
     ctx.beginPath();
     pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
@@ -715,14 +901,14 @@ export class WrapStage {
     ctx.clip();
 
     const filmGrad = ctx.createLinearGradient(0, 0, w, h);
-    filmGrad.addColorStop(0, 'rgba(255, 255, 255, 0.21)');
-    filmGrad.addColorStop(0.35, 'rgba(255, 255, 255, 0.09)');
-    filmGrad.addColorStop(0.68, 'rgba(255, 255, 255, 0.16)');
-    filmGrad.addColorStop(1, 'rgba(255, 255, 255, 0.11)');
+    filmGrad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+    filmGrad.addColorStop(0.38, 'rgba(255, 255, 255, 0.10)');
+    filmGrad.addColorStop(0.72, 'rgba(255, 255, 255, 0.13)');
+    filmGrad.addColorStop(1, 'rgba(255, 255, 255, 0.10)');
     ctx.fillStyle = filmGrad;
     ctx.fillRect(-10, -10, w + 20, h + 20);
 
-    // ところどころしわの光（斜めの薄いビニール光沢帯）
+    // 粒と粒の間の平らな部分の、ゆるいしわの光の筋（斜めの薄いビニール光沢帯）
     for (let i = 0; i < 6; i++) {
       const sx = rand() * w;
       const sy = rand() * h;
@@ -735,10 +921,10 @@ export class WrapStage {
         sy + Math.sin(ang) * len
       );
       g.addColorStop(0, 'rgba(255, 255, 255, 0)');
-      g.addColorStop(0.5, `rgba(255, 255, 255, ${0.11 + rand() * 0.1})`);
+      g.addColorStop(0.5, `rgba(255, 255, 255, ${0.09 + rand() * 0.08})`);
       g.addColorStop(1, 'rgba(255, 255, 255, 0)');
       ctx.strokeStyle = g;
-      ctx.lineWidth = 5 + rand() * 9;
+      ctx.lineWidth = 4 + rand() * 8;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(sx, sy);
@@ -756,8 +942,8 @@ export class WrapStage {
     ctx.beginPath();
     pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
     ctx.closePath();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
-    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.lineWidth = 1.15;
     ctx.stroke();
 
     ctx.restore();
@@ -771,10 +957,10 @@ export class WrapStage {
     const { w, h } = this.sheetRect;
     const d = this.bubbleDiameter;
     const r = this.spriteRadius;
-    const dx = d * 1.02;
-    const dy = d * 0.885;
-    const marginX = r + 14;
-    const marginY = r + 14;
+    const dx = d * 0.99;
+    const dy = d * 0.86;
+    const marginX = r + 10;
+    const marginY = r + 10;
 
     const cols = Math.max(4, Math.floor((w - marginX * 2) / dx) + 1);
     const rows = Math.max(5, Math.floor((h - marginY * 2) / dy) + 1);
@@ -843,10 +1029,10 @@ export class WrapStage {
     const { w, h } = this.sheetRect;
     const d = this.bubbleDiameter;
     const r = this.spriteRadius;
-    const dx = d * 1.02;
-    const dy = d * 0.885;
-    const marginX = r + 13;
-    const marginY = r + 13;
+    const dx = d * 0.99;
+    const dy = d * 0.86;
+    const marginX = r + 10;
+    const marginY = r + 10;
 
     const cols = Math.max(4, Math.floor((w - marginX * 2) / dx) + 1);
     const rows = Math.max(5, Math.floor((h - marginY * 2) / dy) + 1);
@@ -994,7 +1180,7 @@ export class WrapStage {
       b.autoFinish = false;
       b.reboundTime = 0.22;
       this.triggerShake(0.8, 0.06);
-      this.addFloatText(screenPos.x, screenPos.y - b.r * 0.6, 'かたい', '#fff7df', 12);
+      this.addFloatText(screenPos.x, screenPos.y - b.r * 0.55, 'かたい', '#fff7df', 11, 0.52);
       if (this.onHardResist) this.onHardResist(b, screenPos);
       return;
     }
@@ -1052,7 +1238,7 @@ export class WrapStage {
         x: pos.x,
         y: pos.y,
         r: bubble.r,
-        color: st ? st.rim : '#fff',
+        color: st ? st.shiver || st.rim : '#fff',
         age: 0,
         dur: 0.42,
       });
@@ -1070,14 +1256,14 @@ export class WrapStage {
     });
   }
 
-  addFloatText(x, y, text, color = '#ffe57f', size = 14) {
+  addFloatText(x, y, text, color = '#ffe57f', size = 14, dur = 0.72) {
     this.floatTexts.push({
       x,
       y,
       text,
       color,
       age: 0,
-      dur: 0.72,
+      dur,
       size,
     });
   }

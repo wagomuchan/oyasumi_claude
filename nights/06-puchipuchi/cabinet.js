@@ -145,13 +145,13 @@ export class CurioCabinet {
         btn.className = 'cabinet-item-btn';
         btn.setAttribute('aria-label', item.name);
 
-        const visual = createItemVisual(item, 'sm');
+        const visual = createItemVisual(item, 'cabinet');
         btn.appendChild(visual);
 
-        const cap = document.createElement('span');
-        cap.className = 'cabinet-item-caption';
-        cap.textContent = item.name;
-        btn.appendChild(cap);
+        const shadow = document.createElement('span');
+        shadow.className = 'cabinet-item-shadow';
+        shadow.setAttribute('aria-hidden', 'true');
+        btn.appendChild(shadow);
 
         btn.addEventListener('click', () => {
           if (!this.doorsOpen) {
@@ -164,13 +164,20 @@ export class CurioCabinet {
         });
 
         slot.appendChild(btn);
+
+        // 棚板の手前の小さな白い名札（博物館の小さなキャプション：名前だけ、小さく）
+        const tag = document.createElement('span');
+        tag.className = 'cabinet-museum-tag';
+        tag.textContent = item.name;
+        slot.appendChild(tag);
+
         this.itemButtons.push(btn);
       } else {
-        // 未所持：ほこりの跡のようなうすい楕円と小さな「？」
+        // 未所持：ほこりの跡のようなうすい楕円（棚面上）と小さな「？」（その上）
         const empty = document.createElement('div');
         empty.className = 'cabinet-empty-spot';
         empty.setAttribute('aria-hidden', 'true');
-        empty.innerHTML = '<span class="cabinet-dust-oval"></span><span class="cabinet-q">？</span>';
+        empty.innerHTML = '<span class="cabinet-q">？</span><span class="cabinet-dust-oval"></span>';
         slot.appendChild(empty);
       }
 
