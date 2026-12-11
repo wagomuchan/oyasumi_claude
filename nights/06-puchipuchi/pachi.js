@@ -1,6 +1,4 @@
-// 第6夜「プチプチ」パチンコ抽選・保留変化・カットイン・ガセ・RUSH・リーチ・コイン落下
-
-const RESERVE_ORDER = ['blue', 'green', 'red', 'gold', 'kirin'];
+// 第6夜「プチプチ」パチンコ抽選・カットイン・ガセ・コイン落下
 
 const CUTIN_LINES = [
   '激アツ',
@@ -34,108 +32,32 @@ const ANNOUNCE_TEMPLATES = [
   (n) => `${n}番台、梱包材が喜んでおります`,
 ];
 
-const RUSH_DURATION = 30; // 30秒間
-
 export class PachiEngine {
-  constructor({
-    wrap,
-    sound,
-    dom,
-    getGoldHits,
-    setGoldHits,
-    onCoinAwarded,
-    onStateDirty,
-  }) {
+  constructor({ wrap, sound, dom, onCoinAwarded }) {
     this.wrap = wrap;
     this.sound = sound;
     this.dom = dom;
-    this.getGoldHits = getGoldHits;
-    this.setGoldHits = setGoldHits;
     this.onCoinAwarded = onCoinAwarded;
-    this.onStateDirty = onStateDirty;
 
     this.seatNumber = 1 + Math.floor(Math.random() * 18);
 
-    // 保留変化タイマー
-    this.reserveTimer = 3.2;
-
-    // リーチ管理
-    this.reachCooldown = 14 + Math.random() * 8;
-    this.reachState = null; // { bubbles: [b0,b1,b2], lightTimer, litCount }
-
-    // 確変 RUSH 状態
-    this.rushRemaining = 0;
-    this.rushCoins = 0;
-
-    // 新台入替シートの保留色ブースト残り秒数（10秒間）
-    this.newMachineBoost = 0;
-
     // 飛び出しコイン & 下皿コイン & 持玉への吸い込みコイン
     this.flyingCoins = []; // { x, y, startX, startY, ctrlX, ctrlY, targetX, targetY, age, dur, rot, spin, value }
-    this.trayCoins = []; // 最大20枚重なって表示 { relX, relY, rot, age, collectAt, value, layer }
+    this.trayCoins = []; // 最大20枚重なって表示 { relX, relY, rot, age, collectAt, value }
     this.suckingCoins = []; // 下皿から持玉へ吸い込まれる演出 { startX, startY, ctrlX, ctrlY, targetX, targetY, age, dur, rot, value }
-    this.trayBounce = 0;
-    this.nextTrayDrainAt = 0;
 
-    // カットイン / アナウンス / RUSH終了タイマー
+    // カットイン / アナウンスタイマー
     this.cutinTimeout = null;
     this.gaseTimeout = null;
     this.announceTimeout = null;
-    this.rushEndTimeout = null;
 
     this.paused = false;
-  }
-
-  // 新しいシートに初期保留色を配置
-  seedSheet({ isNewMachine = false } = {}) {
-    this.clearReach();
-    const unpopped = this.wrap.getUnpoppedBubbles();
-    if (unpopped.length === 0) return;
-
-    const count = isNewMachine
-      ? Math.min(unpopped.length, 6 + Math.floor(Math.random() * 4))
-      : Math.min(unpopped.length, 3 + Math.floor(Math.random() * 4));
-    const pool = [...unpopped];
-    for (let i = 0; i < count; i++) {
-      const idx = Math.floor(Math.random() * pool.length);
-      const b = pool.splice(idx, 1)[0];
-      const r = Math.random();
-      let color = 'blue';
-      if (isNewMachine) {
-        if (r > 0.96) color = 'kirin';
-        else if (r > 0.84) color = 'gold';
-        else if (r > 0.56) color = 'red';
-        else if (r > 0.24) color = 'green';
-      } else {
-        if (r > 0.985) color = 'kirin';
-        else if (r > 0.93) color = 'gold';
-        else if (r > 0.78) color = 'red';
-        else if (r > 0.48) color = 'green';
-      }
-      this.wrap.setBubbleReserve(b, color, isNewMachine);
-    }
-    this.reserveTimer = isNewMachine ? 0.9 + Math.random() * 0.5 : 3.5 + Math.random() * 2.5;
-  }
-
-  // 新台入替の10秒間保留色出現ブーストを開始
-  activateNewMachine() {
-    this.newMachineBoost = 10;
-    this.reserveTimer = 0.85;
-  }
-
-  clearReach() {
-    this.reachState = null;
-    this.wrap.reachBubbles = [];
-    this.wrap.reachStep = 0;
   }
 
   setPaused(paused) {
     this.paused = paused;
     if (paused) {
       this.flushPendingCoins();
-      this.sound.stopRushLoop();
-    } else if (this.rushRemaining > 0) {
-      this.sound.startRushLoop();
     }
   }
 
@@ -154,128 +76,25 @@ export class PachiEngine {
   }
 
   // 粒が潰れたときの抽選・演出
-  handleBubblePop(bubble, screenPos) {
-    // リーチ判定チェック
-    let isReachFinisher = false;
-    if (this.reachState) {
-      const idx = this.reachState.bubbles.indexOf(bubble);
-      if (idx === 0 || idx === 1) {
-        // 1・2粒目が潰れた：両方潰れたら3粒目が「…」ため状態へ
-        const b0Popped = this.reachState.bubbles[0].state === 'popped';
-        const b1Popped = this.reachState.bubbles[1].state === 'popped';
-        if (b0Popped && b1Popped) {
-          this.wrap.reachStep = 2;
-          this.sound.playReachStep(2);
-          this.wrap.addFloatText(screenPos.x, screenPos.y - 22, 'リーチ！', '#ffe67a', 15);
-        }
-      } else if (idx === 2) {
-        const b0Popped = this.reachState.bubbles[0].state === 'popped';
-        const b1Popped = this.reachState.bubbles[1].state === 'popped';
-        if (this.reachState.litCount >= 3 || (b0Popped && b1Popped)) {
-          isReachFinisher = true;
-        }
-        this.clearReach();
-      }
-    }
-
-    // リーチ最終粒の抽選（当たれば5〜20枚）
-    if (isReachFinisher) {
-      if (Math.random() < 0.68) {
-        const coins = 5 + Math.floor(Math.random() * 16); // 5〜20枚
-        this.showCutin('リーチ的中！！', { gold: true });
-        this._spawnWin(coins, screenPos, { announce: true });
-        return;
-      }
-      // リーチはずれ（ガセ）
-      this.showCutin(pickHotCutinLine(), { gase: true });
-      return;
-    }
-
-    // プチプチ RUSH 中（1/2で 2〜5枚）
-    if (this.rushRemaining > 0) {
-      if (Math.random() < 0.5) {
-        const coins = 2 + Math.floor(Math.random() * 4);
-        this.rushCoins += coins;
-        this._spawnWin(coins, screenPos, { announce: Math.random() < 0.12 });
-      }
-      return;
-    }
-
-    const res = bubble.reserve;
-    let won = false;
-    let coins = 0;
-    let triggerRush = false;
-
-    if (res === 'kirin') {
-      won = true;
-      coins = 30;
-      triggerRush = true;
-    } else if (res === 'gold') {
-      won = true;
-      coins = 10;
-      const nextGold = this.getGoldHits() + 1;
-      if (nextGold >= 3) {
-        this.setGoldHits(0);
-        triggerRush = true;
-      } else {
-        this.setGoldHits(nextGold);
-      }
-      if (this.onStateDirty) this.onStateDirty();
-    } else if (res === 'red') {
-      if (Math.random() < 1 / 2) {
-        won = true;
-        coins = 5;
-      }
-    } else if (res === 'green') {
-      if (Math.random() < 1 / 4) {
-        won = true;
-        coins = 3;
-      }
-    } else if (res === 'blue') {
-      if (Math.random() < 1 / 8) {
-        won = true;
-        coins = 2;
-      }
-    } else {
-      // 通常時 1/28（1〜3枚）
-      if (Math.random() < 1 / 28) {
-        won = true;
-        coins = 1 + Math.floor(Math.random() * 3);
-      }
-    }
-
-    // カットイン & ガセ演出判定
-    if (triggerRush) {
-      this.showCutin(res === 'kirin' ? 'キリン柄 降臨！！' : 'プチプチ RUSH 突入！！', {
-        gold: true,
-        duration: 1450,
-      });
-      this._spawnWin(coins, screenPos, { announce: true });
-      this.startRush();
-      return;
-    }
-
-    if (won) {
-      const cutinChance =
-        res === 'gold' ? 0.72 : res === 'red' ? 0.48 : res === 'green' ? 0.16 : 0.1;
-      if (Math.random() < cutinChance) {
+  handleBubblePop(screenPos) {
+    // 通常の当たり（1粒ごとに 1/28 でコイン1〜3枚）
+    if (Math.random() < 1 / 28) {
+      const coins = 1 + Math.floor(Math.random() * 3);
+      if (Math.random() < 0.15) {
         const line = CUTIN_LINES[Math.floor(Math.random() * CUTIN_LINES.length)];
-        this.showCutin(line, { gold: res === 'gold' || res === 'red' });
+        this.showCutin(line);
       }
       this._spawnWin(coins, screenPos, {
-        announce: coins >= 5 || Math.random() < 0.32,
+        announce: Math.random() < 0.32,
       });
-    } else {
-      // ハズレ時のガセカットイン（赤で高め、緑でたまに）
-      const gaseChance = res === 'red' ? 0.34 : res === 'green' ? 0.1 : 0;
-      if (Math.random() < gaseChance) {
-        this.showCutin(pickHotCutinLine(), { gase: true });
-      }
+    } else if (Math.random() < 0.006) {
+      // ハズレ時のガセカットイン（0.6%）
+      this.showCutin(pickHotCutinLine(), { gase: true });
     }
   }
 
   _spawnWin(count, origin, { announce = false } = {}) {
-    this.wrap.addFloatText(origin.x, origin.y - 16, `+${count}枚`, '#ffe36e', count >= 10 ? 18 : 15);
+    this.wrap.addFloatText(origin.x, origin.y - 16, `+${count}枚`, '#ffe36e', 15);
 
     const trayTarget = this._getTrayCenter();
     const visualCount = Math.min(count, 16);
@@ -369,7 +188,6 @@ export class PachiEngine {
       age: 0,
       collectAt: baseWait,
       value,
-      layer: idx,
     });
   }
 
@@ -380,72 +198,6 @@ export class PachiEngine {
 
   debugTriggerGase() {
     this.showCutin('激アツ', { gase: true });
-  }
-
-  debugTriggerReach() {
-    if (this.rushRemaining > 0) {
-      this._endRush();
-    }
-    this.clearReach();
-    const byRow = new Map();
-    for (const b of this.wrap.bubbles) {
-      if (b.state === 'popped') continue;
-      if (!byRow.has(b.row)) byRow.set(b.row, []);
-      byRow.get(b.row).push(b);
-    }
-
-    const candidates = [];
-    for (const rowList of byRow.values()) {
-      rowList.sort((a, b) => a.col - b.col);
-      for (let i = 0; i <= rowList.length - 3; i++) {
-        if (
-          rowList[i + 1].col === rowList[i].col + 1 &&
-          rowList[i + 2].col === rowList[i].col + 2
-        ) {
-          candidates.push([rowList[i], rowList[i + 1], rowList[i + 2]]);
-        }
-      }
-    }
-    if (candidates.length === 0) return;
-
-    // 中央付近の3粒を選んで即座にリーチ状態に
-    const trio = candidates[Math.floor(candidates.length * 0.5)];
-    this.reachState = {
-      bubbles: trio,
-      lightTimer: 1.0,
-      litCount: 3,
-    };
-    this.wrap.reachBubbles = trio;
-    this.wrap.reachStep = 2;
-    this.sound.playReachStep(2);
-    const pos = this.wrap.sheetToScreen(trio[2].x, trio[2].y);
-    this.wrap.addFloatText(pos.x, pos.y - 24, 'リーチ！', '#ffe67a', 15, 1.4);
-  }
-
-  debugTriggerRush() {
-    this.startRush();
-    // 下皿にもコインがたまった様子がすぐわかるよう数枚追加
-    for (let i = 0; i < 8; i++) {
-      this._addCoinToTray(1);
-    }
-  }
-
-  debugTriggerKirin() {
-    const unpopped = this.wrap.getUnpoppedBubbles();
-    if (unpopped.length === 0) return;
-    const cx = this.wrap.sheetRect.w * 0.5;
-    const cy = this.wrap.sheetRect.h * 0.5;
-    const sorted = [...unpopped].sort((a, b) => {
-      const aKirin = a.reserve === 'kirin' ? 1 : 0;
-      const bKirin = b.reserve === 'kirin' ? 1 : 0;
-      if (aKirin !== bKirin) return aKirin - bKirin;
-      return Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy);
-    });
-    const target = sorted[0];
-    this.wrap.setBubbleReserve(target, 'kirin', true);
-    this.sound.playKyuin(4);
-    const pos = this.wrap.sheetToScreen(target.x, target.y);
-    this.wrap.addFloatText(pos.x, pos.y - 22, 'キリン柄！', '#ffe46a', 14, 1.1);
   }
 
   // カットイン表示（ガセ対応）
@@ -516,175 +268,8 @@ export class PachiEngine {
     }, 2800);
   }
 
-  startRush() {
-    this.clearReach();
-    this.rushRemaining = RUSH_DURATION;
-    this.rushCoins = 0;
-    this.wrap.rushActive = true;
-    if (this.dom.rushBar) {
-      this.dom.rushBar.classList.remove('is-hidden');
-    }
-    if (this.dom.rushEndBanner) {
-      this.dom.rushEndBanner.classList.add('is-hidden');
-    }
-    if (!this.paused) {
-      this.sound.startRushLoop();
-    }
-    this._syncRushBar();
-  }
-
-  _endRush() {
-    this.rushRemaining = 0;
-    this.wrap.rushActive = false;
-    this.sound.stopRushLoop();
-    this.sound.playRushEnd();
-
-    if (this.dom.rushBar) {
-      this.dom.rushBar.classList.add('is-hidden');
-    }
-    if (this.dom.rushEndBanner) {
-      const sub = this.dom.rushEndSub;
-      if (sub) {
-        sub.textContent = `獲得 ${this.rushCoins} 枚`;
-      }
-      this.dom.rushEndBanner.classList.remove('is-hidden');
-      window.clearTimeout(this.rushEndTimeout);
-      this.rushEndTimeout = window.setTimeout(() => {
-        this.dom.rushEndBanner.classList.add('is-hidden');
-      }, 3300);
-    }
-  }
-
-  _syncRushBar() {
-    if (!this.dom.rushFill || !this.dom.rushSec) return;
-    const ratio = Math.max(0, Math.min(1, this.rushRemaining / RUSH_DURATION));
-    this.dom.rushFill.style.transform = `scaleX(${ratio})`;
-    this.dom.rushSec.textContent = `${this.rushRemaining.toFixed(1)}s`;
-  }
-
-  // 保留昇格ロジック
-  _tickReserveEvolution(dt) {
-    if (this.rushRemaining > 0 || this.wrap.swapState !== 'idle') return;
-    this.reserveTimer -= dt;
-    if (this.reserveTimer > 0) return;
-
-    const boosted = this.newMachineBoost > 0;
-    this.reserveTimer = boosted ? 0.95 + Math.random() * 0.65 : 3.6 + Math.random() * 2.8;
-    const unpopped = this.wrap.getUnpoppedBubbles();
-    if (unpopped.length === 0) return;
-
-    const colored = unpopped.filter((b) => b.reserve && b.reserve !== 'kirin');
-    const plain = unpopped.filter((b) => !b.reserve);
-    const maxColored = boosted ? 12 : 7;
-
-    // 既存の色づき粒を1段階上げる（キュイン！）
-    if (colored.length > 0 && (plain.length === 0 || Math.random() < (boosted ? 0.52 : 0.66))) {
-      const target = colored[Math.floor(Math.random() * colored.length)];
-      const curIdx = RESERVE_ORDER.indexOf(target.reserve);
-      // 金→キリン柄はめったにない（約10%、新台入替ブースト時は少しアップ）
-      if (target.reserve === 'gold' && Math.random() > (boosted ? 0.22 : 0.12)) {
-        return;
-      }
-      const nextColor = RESERVE_ORDER[Math.min(RESERVE_ORDER.length - 1, curIdx + 1)];
-      this.wrap.setBubbleReserve(target, nextColor, true);
-      this.sound.playKyuin(curIdx + 1);
-    } else if (plain.length > 0 && colored.length < maxColored) {
-      // 新しく保留色が生える（新台入替の10秒間は緑・赤も直接出やすい）
-      const target = plain[Math.floor(Math.random() * plain.length)];
-      let initColor = 'blue';
-      let tier = 0;
-      if (boosted) {
-        const r = Math.random();
-        if (r > 0.78) {
-          initColor = 'red';
-          tier = 2;
-        } else if (r > 0.42) {
-          initColor = 'green';
-          tier = 1;
-        }
-      }
-      this.wrap.setBubbleReserve(target, initColor, true);
-      this.sound.playKyuin(tier);
-    }
-  }
-
-  // 横一列3粒リーチの発生
-  _tickReach(dt) {
-    if (this.rushRemaining > 0 || this.wrap.swapState !== 'idle') return;
-
-    if (this.reachState) {
-      // 3粒が順番に光る演出
-      if (this.reachState.litCount < 3) {
-        this.reachState.lightTimer += dt;
-        const nextIdx = this.reachState.litCount;
-        if (this.reachState.lightTimer >= nextIdx * 0.34) {
-          this.wrap.reachStep = nextIdx;
-          this.sound.playReachStep(nextIdx);
-          this.reachState.litCount++;
-        }
-      }
-      // 3粒目の前に全部潰れたりシートが変わったら解除
-      if (this.reachState.bubbles[2].state === 'popped') {
-        this.clearReach();
-      }
-      return;
-    }
-
-    this.reachCooldown -= dt;
-    if (this.reachCooldown > 0) return;
-    this.reachCooldown = 18 + Math.random() * 14;
-
-    // 同じ行で連続3つ未潰れの粒を探す
-    const byRow = new Map();
-    for (const b of this.wrap.bubbles) {
-      if (b.state === 'popped') continue;
-      if (!byRow.has(b.row)) byRow.set(b.row, []);
-      byRow.get(b.row).push(b);
-    }
-
-    const candidates = [];
-    for (const rowList of byRow.values()) {
-      rowList.sort((a, b) => a.col - b.col);
-      for (let i = 0; i <= rowList.length - 3; i++) {
-        if (
-          rowList[i + 1].col === rowList[i].col + 1 &&
-          rowList[i + 2].col === rowList[i].col + 2
-        ) {
-          candidates.push([rowList[i], rowList[i + 1], rowList[i + 2]]);
-        }
-      }
-    }
-
-    if (candidates.length === 0) return;
-    const trio = candidates[Math.floor(Math.random() * candidates.length)];
-    this.reachState = {
-      bubbles: trio,
-      lightTimer: 0,
-      litCount: 0,
-    };
-    this.wrap.reachBubbles = trio;
-    this.wrap.reachStep = 0;
-  }
-
   update(dt) {
     if (this.paused) return;
-
-    if (this.newMachineBoost > 0) {
-      this.newMachineBoost = Math.max(0, this.newMachineBoost - dt);
-    }
-
-    // 確変 RUSH カウントダウン
-    if (this.rushRemaining > 0) {
-      this.rushRemaining -= dt;
-      if (this.rushRemaining <= 0) {
-        this._endRush();
-      } else {
-        this._syncRushBar();
-      }
-    }
-
-    this._tickReserveEvolution(dt);
-    this._tickReach(dt);
 
     // 飛び出しコイン更新
     let landedThisFrame = 0;
@@ -702,7 +287,6 @@ export class PachiEngine {
       if (t >= 1) {
         this.flyingCoins.splice(i, 1);
         landedThisFrame++;
-        this.trayBounce = 1;
         this._addCoinToTray(c.value);
       }
     }
@@ -750,10 +334,6 @@ export class PachiEngine {
         this.suckingCoins.splice(i, 1);
         if (this.onCoinAwarded) this.onCoinAwarded(val);
       }
-    }
-
-    if (this.trayBounce > 0) {
-      this.trayBounce = Math.max(0, this.trayBounce - dt * 5);
     }
   }
 

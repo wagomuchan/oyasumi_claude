@@ -6,8 +6,6 @@ export class PuchiSound {
     this.muted = false;
     this.whiteBuffer = null;
     this.pinkBuffer = null;
-    this.rushTimer = null;
-    this.rushStep = 0;
     this.lastPopTime = 0;
   }
 
@@ -26,9 +24,6 @@ export class PuchiSound {
 
   setMuted(muted) {
     this.muted = !!muted;
-    if (this.muted) {
-      this.stopRushLoop();
-    }
   }
 
   _buildNoiseBuffers() {
@@ -279,46 +274,6 @@ export class PuchiSound {
     }
   }
 
-  // 保留の色が上がる「キュイン」
-  playKyuin(tier = 1) {
-    if (this.muted || !this.unlock()) return;
-    const now = this.ctx.currentTime;
-    const base = 780 + tier * 140;
-
-    // 上昇スイープ
-    const osc = this.ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(base, now);
-    osc.frequency.exponentialRampToValueAtTime(base * 2.55, now + 0.13);
-    osc.frequency.exponentialRampToValueAtTime(base * 2.35, now + 0.24);
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.11, now + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
-
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.28);
-
-    // キラッとした倍音
-    const osc2 = this.ctx.createOscillator();
-    osc2.type = 'triangle';
-    osc2.frequency.setValueAtTime(base * 1.5, now + 0.05);
-    osc2.frequency.exponentialRampToValueAtTime(base * 3.1, now + 0.2);
-
-    const g2 = this.ctx.createGain();
-    g2.gain.setValueAtTime(0.0001, now + 0.05);
-    g2.gain.linearRampToValueAtTime(0.055, now + 0.08);
-    g2.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
-
-    osc2.connect(g2);
-    g2.connect(this.ctx.destination);
-    osc2.start(now + 0.05);
-    osc2.stop(now + 0.27);
-  }
-
   // カットイン「ドン！」（低いキック＋ノイズ）
   playCutin() {
     if (this.muted || !this.unlock()) return;
@@ -385,118 +340,6 @@ export class PuchiSound {
       osc.start(now + n.t);
       osc.stop(now + n.t + n.dur + 0.02);
     }
-  }
-
-  // リーチ点灯音
-  playReachStep(step = 0) {
-    if (this.muted || !this.unlock()) return;
-    const now = this.ctx.currentTime;
-    const freqs = [587.3, 659.3, 880];
-    const f = freqs[Math.min(step, 2)];
-
-    const osc = this.ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(f, now);
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.085, now + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
-
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.24);
-  }
-
-  // RUSH 中のテンポの速い小さな電子音ループ（うるさすぎない）
-  startRushLoop() {
-    this.stopRushLoop();
-    if (this.muted || !this.unlock()) return;
-
-    // 軽快なパチンコ確変風アルペジオ（16分音符・150BPM = 100ms刻み）
-    const melody = [
-      523.25, 659.25, 783.99, 1046.5,
-      783.99, 659.25, 880.0, 1046.5,
-      587.33, 739.99, 880.0, 1174.66,
-      987.77, 880.0, 783.99, 659.25,
-    ];
-    this.rushStep = 0;
-
-    const tick = () => {
-      if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
-      const now = this.ctx.currentTime;
-      const idx = this.rushStep % melody.length;
-      const f = melody[idx];
-
-      // 控えめなリード電子音
-      const osc = this.ctx.createOscillator();
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(f, now);
-
-      const lp = this.ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(1800, now);
-
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.024, now + 0.008);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.082);
-
-      osc.connect(lp);
-      lp.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.09);
-
-      // 4拍ごとの軽いベースパルス
-      if (idx % 4 === 0) {
-        const bass = this.ctx.createOscillator();
-        bass.type = 'triangle';
-        bass.frequency.setValueAtTime(idx < 8 ? 130.8 : 146.8, now);
-        const bg = this.ctx.createGain();
-        bg.gain.setValueAtTime(0.0001, now);
-        bg.gain.linearRampToValueAtTime(0.045, now + 0.01);
-        bg.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
-        bass.connect(bg);
-        bg.connect(this.ctx.destination);
-        bass.start(now);
-        bass.stop(now + 0.16);
-      }
-
-      this.rushStep++;
-    };
-
-    tick();
-    this.rushTimer = window.setInterval(tick, 108);
-  }
-
-  stopRushLoop() {
-    if (this.rushTimer !== null) {
-      window.clearInterval(this.rushTimer);
-      this.rushTimer = null;
-    }
-  }
-
-  // RUSH 終了のパチンコ屋風チャイム（ピンポンパンポーン）
-  playRushEnd() {
-    if (this.muted || !this.unlock()) return;
-    const now = this.ctx.currentTime;
-    const notes = [659.25, 523.25, 587.33, 392.0];
-    notes.forEach((f, i) => {
-      const t = now + i * 0.22;
-      const osc = this.ctx.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(f, t);
-      const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.075, t + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
-      osc.connect(g);
-      g.connect(this.ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.36);
-    });
   }
 
   // シートおかわり（くるくる丸まって新しいシートが入る）

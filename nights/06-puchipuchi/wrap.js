@@ -35,42 +35,6 @@ function traceOrganicBubblePath(ctx, cx, cy, r, randSeed) {
   ctx.closePath();
 }
 
-const RESERVE_STYLES = {
-  blue: {
-    fillInner: 'rgba(72, 174, 240, 0.28)',
-    fillOuter: 'rgba(42, 142, 222, 0.36)',
-    rim: 'rgba(92, 190, 252, 0.78)',
-    shiver: 'rgba(110, 205, 255, 0.9)',
-  },
-  green: {
-    fillInner: 'rgba(78, 198, 110, 0.28)',
-    fillOuter: 'rgba(46, 166, 78, 0.36)',
-    rim: 'rgba(98, 214, 128, 0.78)',
-    shiver: 'rgba(120, 232, 148, 0.9)',
-  },
-  // 朱（あたたかい朱色）
-  red: {
-    fillInner: 'rgba(232, 74, 42, 0.30)',
-    fillOuter: 'rgba(212, 52, 26, 0.38)',
-    rim: 'rgba(238, 86, 52, 0.84)',
-    shiver: 'rgba(255, 114, 78, 0.92)',
-  },
-  // 金（からし色）
-  gold: {
-    fillInner: 'rgba(222, 176, 40, 0.30)',
-    fillOuter: 'rgba(196, 146, 22, 0.38)',
-    rim: 'rgba(224, 178, 44, 0.86)',
-    shiver: 'rgba(246, 204, 72, 0.94)',
-  },
-  // キリン柄（黄色地に茶色の不規則なまだら模様）
-  kirin: {
-    fillInner: 'rgba(240, 200, 56, 0.32)',
-    fillOuter: 'rgba(216, 170, 34, 0.38)',
-    rim: 'rgba(218, 170, 38, 0.86)',
-    shiver: 'rgba(248, 208, 66, 0.95)',
-  },
-};
-
 export class WrapStage {
   constructor(canvas, { onPop, onHardResist, onSqueeze, onSheetComplete }) {
     this.canvas = canvas;
@@ -107,17 +71,12 @@ export class WrapStage {
     // 演出エフェクト
     this.airRings = []; // { x, y, r, age, dur, strong }
     this.floatTexts = []; // { x, y, text, color, age, dur, size }
-    this.shiverRings = []; // { x, y, r, color, age, dur }
     this.shakeTime = 0;
     this.shakeAmp = 1;
 
-    // パチンコ連携用の見た目状態
-    this.rushActive = false;
-    this.rushPhase = 0;
+    // 新台入替シートの見た目状態
     this.isNewMachine = false;
     this.newMachinePhase = 0;
-    this.reachBubbles = []; // [b0, b1, b2]
-    this.reachStep = 0; // 0..3
 
     // ポインタ操作
     this.activePointers = new Map(); // pointerId -> { bubble, dragging, startX, startY }
@@ -604,7 +563,7 @@ export class WrapStage {
     const dpr = this.dpr;
     this.spriteBoxSize = size;
 
-    const reserveKeys = ['normal', 'blue', 'green', 'red', 'gold', 'kirin'];
+    const reserveKeys = ['normal'];
     this.intactSprites = {};
 
     for (const key of reserveKeys) {
@@ -615,7 +574,7 @@ export class WrapStage {
         c.height = Math.round(size * dpr);
         const ctx = c.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        this._drawIntactBubbleSprite(ctx, size * 0.5, size * 0.5, r, v, key);
+        this._drawIntactBubbleSprite(ctx, size * 0.5, size * 0.5, r, v);
         this.intactSprites[key].push(c);
       }
     }
@@ -633,9 +592,8 @@ export class WrapStage {
     }
   }
 
-  _drawIntactBubbleSprite(ctx, cx, cy, r, variant, reserveKey) {
+  _drawIntactBubbleSprite(ctx, cx, cy, r, variant) {
     const seed = (variant + 1) * 0.371;
-    const style = reserveKey === 'normal' ? null : RESERVE_STYLES[reserveKey];
     const rand = mulberry32(3100 + variant * 71);
     const tilt = (rand() - 0.5) * 0.18; // 光の向きの小さなゆらぎ
 
@@ -662,32 +620,6 @@ export class WrapStage {
     ctx.beginPath();
     traceOrganicBubblePath(ctx, cx, cy, r, seed);
     ctx.clip();
-
-    if (style) {
-      const tintGrad = ctx.createRadialGradient(cx - r * 0.12, cy - r * 0.14, r * 0.06, cx, cy, r);
-      tintGrad.addColorStop(0, style.fillInner);
-      tintGrad.addColorStop(1, style.fillOuter);
-      ctx.fillStyle = tintGrad;
-      ctx.fillRect(cx - r - 2, cy - r - 2, r * 2 + 4, r * 2 + 4);
-      if (reserveKey === 'kirin') {
-        const kRand = mulberry32(900 + variant * 37);
-        ctx.fillStyle = 'rgba(92, 46, 14, 0.58)';
-        const spots = [[-0.46,-0.34,0.28],[0.18,-0.44,0.26],[-0.08,0.02,0.31],[0.48,0.08,0.27],[-0.45,0.38,0.26],[0.14,0.52,0.24],[0.54,-0.42,0.2]];
-        for (const [ox, oy, sr] of spots) {
-          ctx.beginPath();
-          const sx = cx + ox * r, sy = cy + oy * r, rad = sr * r;
-          const sides = 5 + Math.floor(kRand() * 3);
-          for (let i = 0; i < sides; i++) {
-            const an = (i / sides) * Math.PI * 2 + kRand() * 0.35;
-            const d = rad * (0.72 + kRand() * 0.38);
-            const px = sx + Math.cos(an) * d, py = sy + Math.sin(an) * d;
-            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
-          ctx.closePath();
-          ctx.fill();
-        }
-      }
-    }
 
     // 3a. 壁が光る：ふちに近いほど白っぽい（斜めから見たフィルム）
     const wall = ctx.createRadialGradient(cx - r * 0.08, cy - r * 0.1, r * 0.55, cx, cy, r * 1.02);
@@ -721,8 +653,8 @@ export class WrapStage {
     // 4. 輪郭：上側は明るく、下側はほんの少し暗い
     ctx.beginPath();
     traceOrganicBubblePath(ctx, cx, cy, r, seed);
-    ctx.strokeStyle = style ? style.rim : 'rgba(255, 255, 255, 0.42)';
-    ctx.lineWidth = style ? 1.4 : 1.0;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.lineWidth = 1.0;
     ctx.stroke();
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -956,8 +888,6 @@ export class WrapStage {
     this.rows = rows;
     this.cols = cols;
     this.bubbles = [];
-    this.reachBubbles = [];
-    this.reachStep = 0;
 
     let id = 0;
     for (let row = 0; row < rows; row++) {
@@ -992,9 +922,6 @@ export class WrapStage {
           pressElapsed: 0,
           autoFinish: false,
           reboundTime: 0,
-          popAnim: 0,
-          reserve: null,
-          shiverTime: 0,
         });
       }
     }
@@ -1173,7 +1100,6 @@ export class WrapStage {
     b.state = 'popped';
     b.pressElapsed = 0;
     b.autoFinish = false;
-    b.popAnim = 0.22;
 
     if (b.isDud) {
       this.addAirRing(screenPos.x, screenPos.y, b.r * 0.85, false);
@@ -1203,36 +1129,6 @@ export class WrapStage {
     this.isNewMachine = !!active;
     if (active) {
       this.newMachinePhase = 0;
-    }
-  }
-
-  getUnpoppedBubbles() {
-    return this.bubbles.filter((b) => b.state !== 'popped');
-  }
-
-  getRemainingCount() {
-    let n = 0;
-    for (const b of this.bubbles) {
-      if (b.state !== 'popped') n++;
-    }
-    return n;
-  }
-
-  setBubbleReserve(bubble, color, withShiver = false) {
-    if (!bubble || bubble.state === 'popped') return;
-    bubble.reserve = color;
-    if (withShiver) {
-      bubble.shiverTime = 0.46;
-      const pos = this.sheetToScreen(bubble.x, bubble.y);
-      const st = RESERVE_STYLES[color];
-      this.shiverRings.push({
-        x: pos.x,
-        y: pos.y,
-        r: bubble.r,
-        color: st ? st.shiver || st.rim : '#fff',
-        age: 0,
-        dur: 0.42,
-      });
     }
   }
 
@@ -1267,14 +1163,11 @@ export class WrapStage {
   update(dt) {
     const dtMs = dt * 1000;
 
-    if (this.rushActive) {
-      this.rushPhase += dt * 3.8;
-    }
     if (this.isNewMachine) {
       this.newMachinePhase += dt * 3.2;
     }
 
-    // 粒ごとの押し込み・跳ね返り・ぷるぷる更新
+    // 粒ごとの押し込み・跳ね返り更新
     for (const b of this.bubbles) {
       if (b.state === 'pressing') {
         b.pressElapsed += dtMs;
@@ -1284,12 +1177,6 @@ export class WrapStage {
       }
       if (b.reboundTime > 0) {
         b.reboundTime = Math.max(0, b.reboundTime - dt);
-      }
-      if (b.popAnim > 0) {
-        b.popAnim = Math.max(0, b.popAnim - dt);
-      }
-      if (b.shiverTime > 0) {
-        b.shiverTime = Math.max(0, b.shiverTime - dt);
       }
     }
 
@@ -1316,14 +1203,6 @@ export class WrapStage {
       }
     }
 
-    // 保留変化リング更新
-    for (let i = this.shiverRings.length - 1; i >= 0; i--) {
-      this.shiverRings[i].age += dt;
-      if (this.shiverRings[i].age >= this.shiverRings[i].dur) {
-        this.shiverRings.splice(i, 1);
-      }
-    }
-
     // 浮遊テキスト更新
     for (let i = this.floatTexts.length - 1; i >= 0; i--) {
       this.floatTexts[i].age += dt;
@@ -1338,7 +1217,7 @@ export class WrapStage {
     }
   }
 
-  render(extraDrawFn) {
+  render() {
     const ctx = this.ctx;
     const dpr = this.dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1357,35 +1236,10 @@ export class WrapStage {
     // 1. 段ボール背景
     ctx.drawImage(this.bgCanvas, 0, 0, this.vw, this.vh);
 
-    // 2. プチプチ RUSH 中のパチンコ屋風照明（やりすぎないあたたかい点滅）
-    if (this.rushActive) {
-      const pulse = 0.5 + 0.5 * Math.sin(this.rushPhase * 2.2);
-      const pulse2 = 0.5 + 0.5 * Math.cos(this.rushPhase * 1.5);
-      const gTop = ctx.createRadialGradient(
-        this.vw * (0.25 + 0.5 * pulse2),
-        0,
-        10,
-        this.vw * 0.5,
-        this.vh * 0.25,
-        Math.max(this.vw, this.vh) * 0.72
-      );
-      gTop.addColorStop(0, `rgba(255, 224, 102, ${0.14 + pulse * 0.14})`);
-      gTop.addColorStop(0.55, `rgba(255, 118, 68, ${0.06 + pulse * 0.08})`);
-      gTop.addColorStop(1, 'rgba(255, 190, 60, 0)');
-      ctx.fillStyle = gTop;
-      ctx.fillRect(0, 0, this.vw, this.vh);
-
-      // 左右の縁の照明ランプ
-      const edgeAlpha = 0.1 + pulse * 0.12;
-      ctx.fillStyle = `rgba(255, 210, 82, ${edgeAlpha})`;
-      ctx.fillRect(0, 0, 8, this.vh);
-      ctx.fillRect(this.vw - 8, 0, 8, this.vh);
-    }
-
-    // 3. プチプチシート本体＋粒
+    // 2. プチプチシート本体＋粒
     this._renderSheet(ctx);
 
-    // 4. 空気の輪（0.2秒で広がって消える）
+    // 3. 空気の輪（0.2秒で広がって消える）
     for (const ring of this.airRings) {
       const t = ring.age / ring.dur;
       const ease = 1 - Math.pow(1 - t, 2);
@@ -1399,26 +1253,7 @@ export class WrapStage {
       ctx.restore();
     }
 
-    // 5. 保留昇格リング
-    for (const sr of this.shiverRings) {
-      const t = sr.age / sr.dur;
-      const rad = sr.r * (0.95 + t * 0.95);
-      ctx.save();
-      ctx.strokeStyle = sr.color;
-      ctx.globalAlpha = (1 - t) * 0.85;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(sr.x, sr.y, rad, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 6. パチンコのコイン落下・下皿オーバーレイ描画フック
-    if (extraDrawFn) {
-      extraDrawFn(ctx, this.vw, this.vh);
-    }
-
-    // 7. 浮遊テキスト（ぷしゅ… / バチン！ / +3 など）
+    // 4. 浮遊テキスト（ぷしゅ… / バチン！ / +3 など）
     for (const ft of this.floatTexts) {
       const t = ft.age / ft.dur;
       const y = ft.y - t * 28;
@@ -1497,17 +1332,9 @@ export class WrapStage {
     const halfBox = this.spriteBoxSize * 0.5;
     for (const b of this.bubbles) {
       ctx.save();
-      let dx = 0;
       let dy = 0;
       let bScaleX = 1;
       let bScaleY = 1;
-
-      // 保留昇格時のぷるぷる震え
-      if (b.shiverTime > 0) {
-        const amp = (b.shiverTime / 0.46) * 2.6;
-        dx = Math.sin(b.shiverTime * 85) * amp;
-        dy = Math.cos(b.shiverTime * 72) * amp * 0.6;
-      }
 
       // 押している間のへこみ（つぶれかけ、横に広がる）
       if (b.state === 'pressing') {
@@ -1522,7 +1349,7 @@ export class WrapStage {
         bScaleY = 1 - wob;
       }
 
-      ctx.translate(b.x + dx, b.y + dy);
+      ctx.translate(b.x, b.y + dy);
 
       if (b.state === 'popped') {
         ctx.rotate(b.crinkleAngle);
@@ -1532,37 +1359,8 @@ export class WrapStage {
         const sizeRatio = b.r / this.spriteRadius;
         ctx.scale(bScaleX * sizeRatio, bScaleY * sizeRatio);
 
-        // リーチ対象の光輪
-        const reachIdx = this.reachBubbles.indexOf(b);
-        if (reachIdx !== -1 && reachIdx <= this.reachStep) {
-          const pulse = 0.55 + 0.45 * Math.sin(performance.now() * 0.01);
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(0, 0, this.spriteRadius * 1.13, 0, Math.PI * 2);
-          ctx.strokeStyle =
-            reachIdx === 2 && this.reachStep >= 2
-              ? `rgba(255, 76, 58, ${0.65 + pulse * 0.35})`
-              : `rgba(255, 224, 92, ${0.55 + pulse * 0.4})`;
-          ctx.lineWidth = reachIdx === 2 && this.reachStep >= 2 ? 3 : 2.2;
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        const key = b.reserve && this.intactSprites[b.reserve] ? b.reserve : 'normal';
-        const sprite = this.intactSprites[key][b.variant];
+        const sprite = this.intactSprites.normal[b.variant];
         ctx.drawImage(sprite, -halfBox, -halfBox, this.spriteBoxSize, this.spriteBoxSize);
-
-        // RUSH 中：シート全体の粒がほんのり虹色の保留色に
-        if (this.rushActive) {
-          const hue = (this.rushPhase * 65 + b.row * 26 + b.col * 22) % 360;
-          ctx.beginPath();
-          ctx.arc(0, 0, this.spriteRadius * 0.94, 0, Math.PI * 2);
-          ctx.fillStyle = `hsla(${hue}, 82%, 68%, 0.24)`;
-          ctx.fill();
-          ctx.strokeStyle = `hsla(${hue}, 90%, 78%, 0.55)`;
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
-        }
 
         // 押している間のわずかな緊張ツヤ
         if (b.state === 'pressing') {
@@ -1572,20 +1370,6 @@ export class WrapStage {
           ctx.lineWidth = 1.4;
           ctx.stroke();
         }
-
-        // リーチ最後の1粒の上の「…」ため表示
-        if (reachIdx === 2 && this.reachStep >= 2) {
-          ctx.save();
-          ctx.font = 'bold 13px "Hiragino Mincho ProN", "Yu Mincho", serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.lineWidth = 3;
-          ctx.strokeStyle = 'rgba(30, 14, 6, 0.85)';
-          ctx.strokeText('…', 0, -this.spriteRadius * 1.05);
-          ctx.fillStyle = '#ffe97d';
-          ctx.fillText('…', 0, -this.spriteRadius * 1.05);
-          ctx.restore();
-        }
       }
 
       ctx.restore();
@@ -1593,7 +1377,7 @@ export class WrapStage {
 
     // 新台入替シート：「新台！」の札（粒の手前に貼る）
     if (this.isNewMachine) {
-      this._drawNewMachineTag(ctx, w);
+      this._drawNewMachineTag(ctx);
     }
 
     // 丸まり中のロール光沢（くるくる巻いたビニール筒の質感）
@@ -1639,7 +1423,7 @@ export class WrapStage {
     ctx.restore();
   }
 
-  _drawNewMachineTag(ctx, w) {
+  _drawNewMachineTag(ctx) {
     ctx.save();
     const tagW = this.vw < 640 ? 64 : 78;
     const tagH = this.vw < 640 ? 28 : 34;

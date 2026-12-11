@@ -17,7 +17,6 @@ function defaultState() {
     sheets: 1,
     popped: 0,
     soundOn: true,
-    goldHits: 0,
   };
 }
 
@@ -34,7 +33,6 @@ function loadState() {
       sheets: Number.isFinite(parsed.sheets) && parsed.sheets >= 1 ? Math.floor(parsed.sheets) : 1,
       popped: Number.isFinite(parsed.popped) && parsed.popped >= 0 ? Math.floor(parsed.popped) : 0,
       soundOn: typeof parsed.soundOn === 'boolean' ? parsed.soundOn : true,
-      goldHits: Number.isFinite(parsed.goldHits) && parsed.goldHits >= 0 ? Math.floor(parsed.goldHits) : 0,
     };
   } catch {
     return base;
@@ -89,11 +87,6 @@ const pachiDom = {
   cutinSub: document.getElementById('cutin-sub'),
   announceBubble: document.getElementById('announce-bubble'),
   announceText: document.getElementById('announce-text'),
-  rushBar: document.getElementById('rush-bar'),
-  rushFill: document.getElementById('rush-fill'),
-  rushSec: document.getElementById('rush-sec'),
-  rushEndBanner: document.getElementById('rush-end-banner'),
-  rushEndSub: document.getElementById('rush-end-sub'),
 };
 
 const IS_DEBUG = new URLSearchParams(window.location.search).get('debug') === '1';
@@ -298,7 +291,7 @@ const wrap = new WrapStage(stageCanvas, {
     saveState(state);
 
     if (pachi) {
-      pachi.handleBubblePop(bubble, screenPos);
+      pachi.handleBubblePop(screenPos);
     }
   },
   onSheetComplete() {
@@ -306,25 +299,19 @@ const wrap = new WrapStage(stageCanvas, {
     state.sheets += 1;
     syncHud();
     saveState(state);
-    // たまに（1/8）「新台入替」演出：金色のふち＋「新台！」の札＋最初の10秒は保留色が出やすい
+    // たまに（1/8）「新台入替」演出：金色のふち＋「新台！」の札＋アナウンス
     const isNewMachine = Math.random() < 1 / 8;
     if (isNewMachine) {
       wrap.setNewMachine(true);
-      sound.playKyuin(3);
       showSheetToast(`新台入替！（${state.sheets}枚目）`);
       if (pachi) {
-        pachi.seedSheet({ isNewMachine: true });
-        pachi.activateNewMachine();
         pachi.showAnnouncement('本日は新台入替でございます！');
       }
     } else {
       wrap.setNewMachine(false);
       showSheetToast(`おかわり！（${state.sheets}枚目）`);
-      if (pachi) {
-        pachi.seedSheet();
-        if (Math.random() < 0.35) {
-          pachi.showAnnouncement('本日は新台入替（新しいシート）でございます');
-        }
+      if (pachi && Math.random() < 0.35) {
+        pachi.showAnnouncement('本日は新台入替（新しいシート）でございます');
       }
     }
   },
@@ -334,16 +321,9 @@ pachi = new PachiEngine({
   wrap,
   sound,
   dom: pachiDom,
-  getGoldHits: () => state.goldHits,
-  setGoldHits: (n) => {
-    state.goldHits = n;
-  },
   onCoinAwarded: (delta) => {
     state.coins += delta;
     syncHud({ bumpCoin: true });
-    saveState(state);
-  },
-  onStateDirty: () => {
     saveState(state);
   },
 });
@@ -431,9 +411,6 @@ soundBtn.addEventListener('click', () => {
   saveState(state);
   if (state.soundOn) {
     sound.playUiClick();
-    if (currentView === 'main' && pachi.rushRemaining > 0) {
-      sound.startRushLoop();
-    }
   }
 });
 
@@ -474,10 +451,9 @@ function handleResize() {
   }
 }
 handleResize();
-pachi.seedSheet();
 window.addEventListener('resize', handleResize);
 
-// デバッグ機能（?debug=1 時のみキーボード 1:カットイン 2:リーチ 3:RUSH 4:キリン柄 5:ガセ 6:新台入替）
+// デバッグ機能（?debug=1 時のみキーボード 1:カットイン 5:ガセ 6:新台入替）
 if (IS_DEBUG) {
   window.addEventListener('keydown', (e) => {
     if (currentView !== 'main') return;
@@ -485,23 +461,12 @@ if (IS_DEBUG) {
     if (e.key === '1') {
       sound.unlock();
       pachi.debugTriggerCutin();
-    } else if (e.key === '2') {
-      sound.unlock();
-      pachi.debugTriggerReach();
-    } else if (e.key === '3') {
-      sound.unlock();
-      pachi.debugTriggerRush();
-    } else if (e.key === '4') {
-      sound.unlock();
-      pachi.debugTriggerKirin();
     } else if (e.key === '5') {
       sound.unlock();
       pachi.debugTriggerGase();
     } else if (e.key === '6') {
       sound.unlock();
       wrap.setNewMachine(true);
-      pachi.seedSheet({ isNewMachine: true });
-      pachi.activateNewMachine();
       pachi.showAnnouncement('本日は新台入替でございます！');
     }
   });
