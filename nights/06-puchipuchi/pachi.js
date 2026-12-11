@@ -8,7 +8,23 @@ const CUTIN_LINES = [
   'この粒、ただものではない',
   '空気圧、最高潮',
   '梱包の神、降臨',
+  '緑保留より熱い',
+  '店長おすすめ',
+  'ここで潰さないと後悔する（かもしれない）',
 ];
+
+const HOT_CUTIN_LINES = [
+  '激アツ',
+  '激アツ',
+  '激アツ',
+  '緑保留より熱い',
+  '店長おすすめ',
+  'ここで潰さないと後悔する（かもしれない）',
+];
+
+function pickHotCutinLine() {
+  return HOT_CUTIN_LINES[Math.floor(Math.random() * HOT_CUTIN_LINES.length)];
+}
 
 const ANNOUNCE_TEMPLATES = [
   (n) => `${n}番台、大当たりでございます`,
@@ -51,6 +67,9 @@ export class PachiEngine {
     this.rushRemaining = 0;
     this.rushCoins = 0;
 
+    // 新台入替シートの保留色ブースト残り秒数（10秒間）
+    this.newMachineBoost = 0;
+
     // 飛び出しコイン & 下皿コイン & 持玉への吸い込みコイン
     this.flyingCoins = []; // { x, y, startX, startY, ctrlX, ctrlY, targetX, targetY, age, dur, rot, spin, value }
     this.trayCoins = []; // 最大20枚重なって表示 { relX, relY, rot, age, collectAt, value, layer }
@@ -68,25 +87,40 @@ export class PachiEngine {
   }
 
   // 新しいシートに初期保留色を配置
-  seedSheet() {
+  seedSheet({ isNewMachine = false } = {}) {
     this.clearReach();
     const unpopped = this.wrap.getUnpoppedBubbles();
     if (unpopped.length === 0) return;
 
-    const count = Math.min(unpopped.length, 3 + Math.floor(Math.random() * 4));
+    const count = isNewMachine
+      ? Math.min(unpopped.length, 6 + Math.floor(Math.random() * 4))
+      : Math.min(unpopped.length, 3 + Math.floor(Math.random() * 4));
     const pool = [...unpopped];
     for (let i = 0; i < count; i++) {
       const idx = Math.floor(Math.random() * pool.length);
       const b = pool.splice(idx, 1)[0];
       const r = Math.random();
       let color = 'blue';
-      if (r > 0.985) color = 'kirin';
-      else if (r > 0.93) color = 'gold';
-      else if (r > 0.78) color = 'red';
-      else if (r > 0.48) color = 'green';
-      this.wrap.setBubbleReserve(b, color, false);
+      if (isNewMachine) {
+        if (r > 0.96) color = 'kirin';
+        else if (r > 0.84) color = 'gold';
+        else if (r > 0.56) color = 'red';
+        else if (r > 0.24) color = 'green';
+      } else {
+        if (r > 0.985) color = 'kirin';
+        else if (r > 0.93) color = 'gold';
+        else if (r > 0.78) color = 'red';
+        else if (r > 0.48) color = 'green';
+      }
+      this.wrap.setBubbleReserve(b, color, isNewMachine);
     }
-    this.reserveTimer = 3.5 + Math.random() * 2.5;
+    this.reserveTimer = isNewMachine ? 0.9 + Math.random() * 0.5 : 3.5 + Math.random() * 2.5;
+  }
+
+  // 新台入替の10秒間保留色出現ブーストを開始
+  activateNewMachine() {
+    this.newMachineBoost = 10;
+    this.reserveTimer = 0.85;
   }
 
   clearReach() {
@@ -153,7 +187,7 @@ export class PachiEngine {
         return;
       }
       // リーチはずれ（ガセ）
-      this.showCutin('激アツ', { gase: true });
+      this.showCutin(pickHotCutinLine(), { gase: true });
       return;
     }
 
@@ -235,7 +269,7 @@ export class PachiEngine {
       // ハズレ時のガセカットイン（赤で高め、緑でたまに）
       const gaseChance = res === 'red' ? 0.34 : res === 'green' ? 0.1 : 0;
       if (Math.random() < gaseChance) {
-        this.showCutin('激アツ', { gase: true });
+        this.showCutin(pickHotCutinLine(), { gase: true });
       }
     }
   }
@@ -340,8 +374,12 @@ export class PachiEngine {
   }
 
   // デバッグ用トリガー（?debug=1 時のみ main.js から呼び出し）
-  debugTriggerCutin() {
-    this.showCutin('激アツ', { gold: true, duration: 2200 });
+  debugTriggerCutin(customText = '激アツ') {
+    this.showCutin(customText, { gold: true, duration: 2200 });
+  }
+
+  debugTriggerGase() {
+    this.showCutin('激アツ', { gase: true });
   }
 
   debugTriggerReach() {
@@ -530,29 +568,43 @@ export class PachiEngine {
     this.reserveTimer -= dt;
     if (this.reserveTimer > 0) return;
 
-    this.reserveTimer = 3.6 + Math.random() * 2.8;
+    const boosted = this.newMachineBoost > 0;
+    this.reserveTimer = boosted ? 0.95 + Math.random() * 0.65 : 3.6 + Math.random() * 2.8;
     const unpopped = this.wrap.getUnpoppedBubbles();
     if (unpopped.length === 0) return;
 
     const colored = unpopped.filter((b) => b.reserve && b.reserve !== 'kirin');
     const plain = unpopped.filter((b) => !b.reserve);
+    const maxColored = boosted ? 12 : 7;
 
     // 既存の色づき粒を1段階上げる（キュイン！）
-    if (colored.length > 0 && (plain.length === 0 || Math.random() < 0.66)) {
+    if (colored.length > 0 && (plain.length === 0 || Math.random() < (boosted ? 0.52 : 0.66))) {
       const target = colored[Math.floor(Math.random() * colored.length)];
       const curIdx = RESERVE_ORDER.indexOf(target.reserve);
-      // 金→キリン柄はめったにない（約10%）
-      if (target.reserve === 'gold' && Math.random() > 0.12) {
+      // 金→キリン柄はめったにない（約10%、新台入替ブースト時は少しアップ）
+      if (target.reserve === 'gold' && Math.random() > (boosted ? 0.22 : 0.12)) {
         return;
       }
       const nextColor = RESERVE_ORDER[Math.min(RESERVE_ORDER.length - 1, curIdx + 1)];
       this.wrap.setBubbleReserve(target, nextColor, true);
       this.sound.playKyuin(curIdx + 1);
-    } else if (plain.length > 0 && colored.length < 7) {
-      // 新しく青保留が生える
+    } else if (plain.length > 0 && colored.length < maxColored) {
+      // 新しく保留色が生える（新台入替の10秒間は緑・赤も直接出やすい）
       const target = plain[Math.floor(Math.random() * plain.length)];
-      this.wrap.setBubbleReserve(target, 'blue', true);
-      this.sound.playKyuin(0);
+      let initColor = 'blue';
+      let tier = 0;
+      if (boosted) {
+        const r = Math.random();
+        if (r > 0.78) {
+          initColor = 'red';
+          tier = 2;
+        } else if (r > 0.42) {
+          initColor = 'green';
+          tier = 1;
+        }
+      }
+      this.wrap.setBubbleReserve(target, initColor, true);
+      this.sound.playKyuin(tier);
     }
   }
 
@@ -616,6 +668,10 @@ export class PachiEngine {
 
   update(dt) {
     if (this.paused) return;
+
+    if (this.newMachineBoost > 0) {
+      this.newMachineBoost = Math.max(0, this.newMachineBoost - dt);
+    }
 
     // 確変 RUSH カウントダウン
     if (this.rushRemaining > 0) {

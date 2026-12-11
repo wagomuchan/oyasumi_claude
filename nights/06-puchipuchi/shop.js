@@ -253,6 +253,6 @@ export class CurioShop {
       this.bagOverlayEl.classList.add('is-hidden');
       this.bagOverlayEl.classList.remove('is-animating');
       this.renderShelves();
-    }, 1250);
+    }, 1650);
   }
 }

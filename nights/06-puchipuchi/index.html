@@ -39,6 +39,26 @@
     </div>
   </header>
 
+  <!-- パチンコ台の機種名プレート風タイトル（プチプチ画面上部中央） -->
+  <div class="machine-plate" id="machine-plate" aria-label="P プチプチ物語 〜梱包の章〜">
+    <div class="machine-plate-inner">
+      <span class="machine-plate-ruby">ぷちぷちものがたり</span>
+      <span class="machine-plate-title">P プチプチ物語 <span class="machine-plate-sub">〜梱包の章〜</span></span>
+    </div>
+  </div>
+
+  <!-- 初回訪問時メモ用紙（黄色い付箋・1粒潰すとひらっと落ちる） -->
+  <div class="first-memo is-hidden" id="first-memo" role="note">
+    <div class="first-memo-tape" aria-hidden="true"></div>
+    <p class="first-memo-text">押すと潰れます。<br>なぞっても潰れます。<br>たまにコインが出ます。</p>
+  </div>
+
+  <!-- 連打コンボ表示（1秒に5粒以上で右下に出現） -->
+  <div class="combo-badge is-hidden" id="combo-badge" aria-live="polite">
+    <span class="combo-label">連打中</span>
+    <span class="combo-count" id="combo-count">5プチ</span>
+  </div>
+
   <!-- 確変 プチプチRUSH 残り秒数バー -->
   <div class="rush-bar is-hidden" id="rush-bar" role="status" aria-live="polite">
     <div class="rush-bar-head">
@@ -65,11 +85,15 @@
   <!-- おかわり通知ラベル -->
   <div class="sheet-toast is-hidden" id="sheet-toast" role="status">おかわり！（2枚目）</div>
 
-  <!-- パチンコカットイン演出（ガセ対応） -->
+  <!-- パチンコカットイン演出（ガセ対応・集中線・金黒2本帯） -->
   <div class="cutin-overlay is-hidden" id="cutin-overlay" aria-hidden="true">
-    <div class="cutin-band">
-      <div class="cutin-text" id="cutin-text">激アツ</div>
-      <div class="cutin-sub is-hidden" id="cutin-sub">（気のせいでした）</div>
+    <div class="cutin-rays" aria-hidden="true"></div>
+    <div class="cutin-band-wrap">
+      <div class="cutin-band cutin-band--black" aria-hidden="true"></div>
+      <div class="cutin-band cutin-band--gold">
+        <div class="cutin-text" id="cutin-text">激アツ</div>
+        <div class="cutin-sub is-hidden" id="cutin-sub">（気のせいでした）</div>
+      </div>
     </div>
   </div>
 
@@ -191,13 +215,31 @@
       </div>
     </div>
 
-    <!-- 紙袋に入れるアニメーション -->
+    <!-- 紙袋に入れるアニメーション（クラフト紙袋・ぎざぎざ口・2回折り返し・マチ・右へすべる） -->
     <div class="bag-overlay is-hidden" id="shop-bag-overlay" aria-hidden="true">
       <div class="paper-bag-stage">
+        <div class="paper-bag-back" aria-hidden="true">
+          <div class="paper-bag-zigzag paper-bag-zigzag--back"></div>
+          <div class="paper-bag-inside"></div>
+        </div>
         <div class="paper-bag-item" id="shop-bag-item"></div>
         <div class="paper-bag">
-          <div class="paper-bag-flap"></div>
+          <div class="paper-bag-top-lip">
+            <div class="paper-bag-zigzag paper-bag-zigzag--front"></div>
+            <div class="paper-bag-fold fold-1">
+              <div class="paper-bag-fold-crease"></div>
+            </div>
+            <div class="paper-bag-fold fold-2">
+              <div class="paper-bag-fold-crease"></div>
+            </div>
+          </div>
           <div class="paper-bag-body">
+            <span class="paper-bag-gusset paper-bag-gusset--l"></span>
+            <span class="paper-bag-gusset paper-bag-gusset--r"></span>
+            <span class="paper-bag-wrinkle paper-bag-wrinkle--1"></span>
+            <span class="paper-bag-wrinkle paper-bag-wrinkle--2"></span>
+            <span class="paper-bag-wrinkle paper-bag-wrinkle--3"></span>
+            <span class="paper-bag-bottom-crease"></span>
             <span class="paper-bag-stamp">まいど</span>
           </div>
         </div>
@@ -287,6 +329,7 @@
             </div>
           </dl>
           <p class="plaque-desc" id="plaque-desc"></p>
+          <span class="plaque-seal" aria-hidden="true">蔵</span>
         </div>
       </div>
     </div>

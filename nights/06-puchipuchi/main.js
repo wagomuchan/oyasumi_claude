@@ -72,6 +72,10 @@ const sheetToastEl = document.getElementById('sheet-toast');
 const btnOpenShop = document.getElementById('btn-open-shop');
 const btnOpenCabinet = document.getElementById('btn-open-cabinet');
 const mainBottomDock = document.getElementById('main-bottom-dock');
+const machinePlateEl = document.getElementById('machine-plate');
+const firstMemoEl = document.getElementById('first-memo');
+const comboBadgeEl = document.getElementById('combo-badge');
+const comboCountEl = document.getElementById('combo-count');
 
 const shopScreenEl = document.getElementById('shop-screen');
 const cabinetScreenEl = document.getElementById('cabinet-screen');
@@ -100,6 +104,123 @@ let currentView = 'main'; // 'main' | 'shop' | 'cabinet'
 let toastTimer = null;
 let coinBumpTimer = null;
 
+// 初回メモ用紙（popped が 0 のときに表示、最初の1粒でひらっと落ちる）
+let memoActive = state.popped === 0;
+let memoFallTimer = null;
+if (firstMemoEl && memoActive) {
+  firstMemoEl.classList.remove('is-hidden');
+}
+
+function dismissFirstMemo() {
+  if (!memoActive || !firstMemoEl) return;
+  memoActive = false;
+  firstMemoEl.classList.remove('is-hidden');
+  firstMemoEl.classList.add('is-falling');
+  window.clearTimeout(memoFallTimer);
+  memoFallTimer = window.setTimeout(() => {
+    firstMemoEl.classList.add('is-hidden');
+    firstMemoEl.classList.remove('is-falling');
+  }, 980);
+}
+
+// 連打コンボ管理（1秒に5粒以上で画面右下に「連打中」「○プチ」）
+const recentPopTimes = [];
+let comboActive = false;
+let comboCount = 0;
+let comboStopTimer = null;
+let comboFadeTimer = null;
+
+function registerPopForCombo() {
+  const now = performance.now();
+  recentPopTimes.push(now);
+  while (recentPopTimes.length > 0 && now - recentPopTimes[0] > 1000) {
+    recentPopTimes.shift();
+  }
+
+  if (!comboActive && recentPopTimes.length >= 5) {
+    comboActive = true;
+    comboCount = recentPopTimes.length;
+  } else if (comboActive) {
+    comboCount += 1;
+  }
+
+  if (comboActive && comboBadgeEl && comboCountEl) {
+    window.clearTimeout(comboStopTimer);
+    window.clearTimeout(comboFadeTimer);
+    comboCountEl.textContent = `${comboCount}プチ`;
+    comboBadgeEl.classList.remove('is-hidden', 'is-fading', 'is-pop');
+    void comboBadgeEl.offsetWidth;
+    comboBadgeEl.classList.add('is-pop');
+
+    comboStopTimer = window.setTimeout(() => {
+      comboActive = false;
+      comboCount = 0;
+      recentPopTimes.length = 0;
+      comboBadgeEl.classList.add('is-fading');
+      comboFadeTimer = window.setTimeout(() => {
+        if (!comboActive) {
+          comboBadgeEl.classList.add('is-hidden');
+          comboBadgeEl.classList.remove('is-fading');
+        }
+      }, 240);
+    }, 850);
+  }
+}
+
+function resetComboUI() {
+  window.clearTimeout(comboStopTimer);
+  window.clearTimeout(comboFadeTimer);
+  comboActive = false;
+  comboCount = 0;
+  recentPopTimes.length = 0;
+  if (comboBadgeEl) {
+    comboBadgeEl.classList.add('is-hidden');
+    comboBadgeEl.classList.remove('is-fading', 'is-pop');
+  }
+}
+
+// 7セグ持ち玉のパラパラ回転アニメーション管理
+let displayedCoins = Math.min(99999, Math.max(0, state.coins));
+let coinRoll = null; // { from, to, elapsed, duration }
+
+function renderCoinDigits(val) {
+  const clamped = Math.min(99999, Math.max(0, Math.floor(val)));
+  coinDigitsEl.textContent = String(clamped).padStart(5, '0');
+}
+
+function updateCoinRoll(dt) {
+  if (!coinRoll) return;
+  coinRoll.elapsed += dt;
+  const t = Math.min(1, coinRoll.elapsed / coinRoll.duration);
+
+  if (t >= 1) {
+    displayedCoins = coinRoll.to;
+    renderCoinDigits(displayedCoins);
+    coinRoll = null;
+    return;
+  }
+
+  const ease = 1 - Math.pow(1 - t, 2);
+  const diff = coinRoll.to - coinRoll.from;
+  const interp = Math.floor(coinRoll.from + diff * ease);
+  displayedCoins = interp;
+
+  const step = Math.floor(coinRoll.elapsed / 0.032);
+  let shown = interp;
+  if (t < 0.88) {
+    if (diff <= 4) {
+      // 少額増加でも下1桁がパラパラと回って増える感触を出す
+      const baseTens = Math.floor(coinRoll.to / 10) * 10;
+      const rollingOnes = (coinRoll.from + step * 3 + 1) % 10;
+      shown = baseTens + rollingOnes;
+    } else {
+      const baseTens = Math.floor(interp / 10) * 10;
+      shown = baseTens + ((interp + step * 3) % 10);
+    }
+  }
+  renderCoinDigits(shown);
+}
+
 // サウンド初期化
 const sound = new PuchiSound();
 sound.setMuted(!state.soundOn);
@@ -109,9 +230,22 @@ function syncSoundUI() {
 }
 syncSoundUI();
 
-function syncHud({ bumpCoin = false } = {}) {
+function syncHud({ bumpCoin = false, immediateCoin = false } = {}) {
   const clamped = Math.min(99999, Math.max(0, state.coins));
-  coinDigitsEl.textContent = String(clamped).padStart(5, '0');
+  if (immediateCoin || clamped < displayedCoins) {
+    coinRoll = null;
+    displayedCoins = clamped;
+    renderCoinDigits(displayedCoins);
+  } else if (clamped > displayedCoins) {
+    const startVal = displayedCoins;
+    const diff = clamped - startVal;
+    coinRoll = {
+      from: startVal,
+      to: clamped,
+      elapsed: 0,
+      duration: Math.min(0.75, Math.max(0.24, 0.2 + Math.sqrt(diff) * 0.085)),
+    };
+  }
   statPoppedEl.textContent = `通算 ${state.popped.toLocaleString('ja-JP')} プチ`;
   statSheetsEl.textContent = `${state.sheets.toLocaleString('ja-JP')}枚目`;
 
@@ -123,10 +257,10 @@ function syncHud({ bumpCoin = false } = {}) {
     window.clearTimeout(coinBumpTimer);
     coinBumpTimer = window.setTimeout(() => {
       segCounterEl.classList.remove('is-bump');
-    }, 180);
+    }, 240);
   }
 }
-syncHud();
+syncHud({ immediateCoin: true });
 
 function showSheetToast(text) {
   sheetToastEl.textContent = text;
@@ -158,6 +292,8 @@ const wrap = new WrapStage(stageCanvas, {
     }
 
     state.popped += 1;
+    dismissFirstMemo();
+    registerPopForCombo();
     syncHud();
     saveState(state);
 
@@ -170,11 +306,25 @@ const wrap = new WrapStage(stageCanvas, {
     state.sheets += 1;
     syncHud();
     saveState(state);
-    showSheetToast(`おかわり！（${state.sheets}枚目）`);
-    if (pachi) {
-      pachi.seedSheet();
-      if (Math.random() < 0.45) {
-        pachi.showAnnouncement('本日は新台入替（新しいシート）でございます');
+    // たまに（1/8）「新台入替」演出：金色のふち＋「新台！」の札＋最初の10秒は保留色が出やすい
+    const isNewMachine = Math.random() < 1 / 8;
+    if (isNewMachine) {
+      wrap.setNewMachine(true);
+      sound.playKyuin(3);
+      showSheetToast(`新台入替！（${state.sheets}枚目）`);
+      if (pachi) {
+        pachi.seedSheet({ isNewMachine: true });
+        pachi.activateNewMachine();
+        pachi.showAnnouncement('本日は新台入替でございます！');
+      }
+    } else {
+      wrap.setNewMachine(false);
+      showSheetToast(`おかわり！（${state.sheets}枚目）`);
+      if (pachi) {
+        pachi.seedSheet();
+        if (Math.random() < 0.35) {
+          pachi.showAnnouncement('本日は新台入替（新しいシート）でございます');
+        }
       }
     }
   },
@@ -231,6 +381,15 @@ function setView(view) {
   wrap.inputEnabled = isMain;
   pachi.setPaused(!isMain);
   mainBottomDock.classList.toggle('is-hidden', !isMain);
+  if (machinePlateEl) {
+    machinePlateEl.classList.toggle('is-hidden', !isMain);
+  }
+  if (firstMemoEl) {
+    firstMemoEl.classList.toggle('is-hidden', !isMain || !memoActive);
+  }
+  if (!isMain) {
+    resetComboUI();
+  }
   if (fxCanvas) {
     fxCanvas.classList.toggle('is-hidden', !isMain);
     if (!isMain && fxCtx) {
@@ -318,7 +477,7 @@ handleResize();
 pachi.seedSheet();
 window.addEventListener('resize', handleResize);
 
-// デバッグ機能（?debug=1 時のみキーボード 1:カットイン 2:リーチ 3:RUSH 4:キリン柄）
+// デバッグ機能（?debug=1 時のみキーボード 1:カットイン 2:リーチ 3:RUSH 4:キリン柄 5:ガセ 6:新台入替）
 if (IS_DEBUG) {
   window.addEventListener('keydown', (e) => {
     if (currentView !== 'main') return;
@@ -335,6 +494,15 @@ if (IS_DEBUG) {
     } else if (e.key === '4') {
       sound.unlock();
       pachi.debugTriggerKirin();
+    } else if (e.key === '5') {
+      sound.unlock();
+      pachi.debugTriggerGase();
+    } else if (e.key === '6') {
+      sound.unlock();
+      wrap.setNewMachine(true);
+      pachi.seedSheet({ isNewMachine: true });
+      pachi.activateNewMachine();
+      pachi.showAnnouncement('本日は新台入替でございます！');
     }
   });
 }
@@ -344,6 +512,8 @@ let lastTime = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
   lastTime = now;
+
+  updateCoinRoll(dt);
 
   if (currentView === 'main') {
     wrap.update(dt);

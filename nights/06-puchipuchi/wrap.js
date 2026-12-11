@@ -114,6 +114,8 @@ export class WrapStage {
     // パチンコ連携用の見た目状態
     this.rushActive = false;
     this.rushPhase = 0;
+    this.isNewMachine = false;
+    this.newMachinePhase = 0;
     this.reachBubbles = []; // [b0, b1, b2]
     this.reachStep = 0; // 0..3
 
@@ -158,8 +160,8 @@ export class WrapStage {
 
   _computeSheetRect() {
     const isMobile = this.vw < 640;
-    const topSafe = isMobile ? 62 : 66;
-    const bottomSafe = isMobile ? 168 : 144;
+    const topSafe = isMobile ? 84 : 66;
+    const bottomSafe = isMobile ? 166 : 144;
     const availH = Math.max(240, this.vh - topSafe - bottomSafe);
 
     let w;
@@ -929,8 +931,10 @@ export class WrapStage {
     ctx.restore();
   }
 
-  createNewSheet({ animateIn = true } = {}) {
+  createNewSheet({ animateIn = true, isNewMachine = false } = {}) {
     this.sheetSeed += 1;
+    this.isNewMachine = !!isNewMachine;
+    this.newMachinePhase = 0;
     this.sheetAngle = -0.026 + (Math.random() - 0.5) * 0.012;
     this._buildSheetFilm();
 
@@ -1195,6 +1199,13 @@ export class WrapStage {
     }
   }
 
+  setNewMachine(active) {
+    this.isNewMachine = !!active;
+    if (active) {
+      this.newMachinePhase = 0;
+    }
+  }
+
   getUnpoppedBubbles() {
     return this.bubbles.filter((b) => b.state !== 'popped');
   }
@@ -1258,6 +1269,9 @@ export class WrapStage {
 
     if (this.rushActive) {
       this.rushPhase += dt * 3.8;
+    }
+    if (this.isNewMachine) {
+      this.newMachinePhase += dt * 3.2;
     }
 
     // 粒ごとの押し込み・跳ね返り・ぷるぷる更新
@@ -1474,6 +1488,11 @@ export class WrapStage {
       h + this.sheetFilmPad * 2
     );
 
+    // 新台入替シート：金色のふち
+    if (this.isNewMachine && this.sheetEdgePoints.length > 0) {
+      this._drawNewMachineBorder(ctx, w, h);
+    }
+
     // 粒を描画
     const halfBox = this.spriteBoxSize * 0.5;
     for (const b of this.bubbles) {
@@ -1572,6 +1591,11 @@ export class WrapStage {
       ctx.restore();
     }
 
+    // 新台入替シート：「新台！」の札（粒の手前に貼る）
+    if (this.isNewMachine) {
+      this._drawNewMachineTag(ctx, w);
+    }
+
     // 丸まり中のロール光沢（くるくる巻いたビニール筒の質感）
     if (rollProgress > 0.08) {
       const rollGrad = ctx.createLinearGradient(0, 0, 0, h);
@@ -1582,6 +1606,75 @@ export class WrapStage {
       ctx.fillRect(0, 0, w, h);
     }
 
+    ctx.restore();
+  }
+
+  _drawNewMachineBorder(ctx, w, h) {
+    const pts = this.sheetEdgePoints;
+    const shimmer = 0.5 + 0.5 * Math.sin(this.newMachinePhase * 2.2);
+
+    ctx.save();
+    ctx.beginPath();
+    pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
+
+    ctx.save();
+    ctx.shadowColor = `rgba(255, 206, 62, ${0.45 + shimmer * 0.3})`;
+    ctx.shadowBlur = 14;
+    const borderGrad = ctx.createLinearGradient(0, 0, w, h);
+    borderGrad.addColorStop(0, '#fff2a4');
+    borderGrad.addColorStop(0.28, '#e8ae26');
+    borderGrad.addColorStop(0.54, '#fff7c4');
+    borderGrad.addColorStop(0.8, '#d49218');
+    borderGrad.addColorStop(1, '#ffea86');
+    ctx.strokeStyle = borderGrad;
+    ctx.lineWidth = 5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.strokeStyle = `rgba(255, 250, 218, ${0.72 + shimmer * 0.25})`;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawNewMachineTag(ctx, w) {
+    ctx.save();
+    const tagW = this.vw < 640 ? 64 : 78;
+    const tagH = this.vw < 640 ? 28 : 34;
+    ctx.translate(tagW * 0.46, 8);
+    ctx.rotate(-0.14);
+
+    // 落ち影
+    ctx.fillStyle = 'rgba(38, 18, 4, 0.38)';
+    ctx.fillRect(-tagW * 0.5 + 2, -tagH * 0.5 + 3, tagW, tagH);
+
+    // 金の台紙
+    const tagGrad = ctx.createLinearGradient(-tagW * 0.5, -tagH * 0.5, tagW * 0.5, tagH * 0.5);
+    tagGrad.addColorStop(0, '#fff2a6');
+    tagGrad.addColorStop(0.5, '#e8ae22');
+    tagGrad.addColorStop(1, '#b8760d');
+    ctx.fillStyle = tagGrad;
+    ctx.fillRect(-tagW * 0.5, -tagH * 0.5, tagW, tagH);
+
+    // 赤い中面
+    ctx.fillStyle = '#c42218';
+    ctx.fillRect(-tagW * 0.5 + 2.5, -tagH * 0.5 + 2.5, tagW - 5, tagH - 5);
+
+    ctx.strokeStyle = 'rgba(255, 245, 194, 0.85)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-tagW * 0.5 + 3.5, -tagH * 0.5 + 3.5, tagW - 7, tagH - 7);
+
+    // 白い太い明朝で「新台！」
+    ctx.font = `900 ${this.vw < 640 ? 14 : 17}px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#3d0804';
+    ctx.strokeText('新台！', 1, 1);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('新台！', 1, 1);
     ctx.restore();
   }
 }

@@ -35,7 +35,9 @@ export class CurioCabinet {
 
     this.doorsOpen = false;
     this.wiggleTimer = null;
+    this.pendingPlaqueTimer = null;
     this.itemButtons = []; // 勝手に揺らす対象のボタン一覧
+    this.itemEntries = []; // { btn, item, num, dateLabel }
 
     this._bindEvents();
   }
@@ -47,8 +49,19 @@ export class CurioCabinet {
       if (this.onClose) this.onClose();
     });
 
-    this.doorsEl.addEventListener('click', () => {
-      if (!this.doorsOpen) {
+    this.doorsEl.addEventListener('click', (e) => {
+      if (this.doorsOpen) return;
+      // ガラス戸が閉まっていても品物をタップした場合は、戸を自動で開いてから解説札を出す
+      const hitEntry = this._findItemEntryAtPoint(e.clientX, e.clientY);
+      this.setDoorsOpen(true);
+      if (hitEntry) {
+        this._openPlaqueAfterDoor(hitEntry.item, hitEntry.num, hitEntry.dateLabel);
+      }
+    });
+
+    this.doorsEl.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && !this.doorsOpen) {
+        e.preventDefault();
         this.setDoorsOpen(true);
       }
     });
@@ -82,15 +95,46 @@ export class CurioCabinet {
   close() {
     window.clearTimeout(this.wiggleTimer);
     this.wiggleTimer = null;
+    window.clearTimeout(this.pendingPlaqueTimer);
+    this.pendingPlaqueTimer = null;
     this._closePlaque();
     this.rootEl.classList.add('is-hidden');
   }
 
   setDoorsOpen(open) {
     if (this.doorsOpen === open) return;
+    if (!open) {
+      window.clearTimeout(this.pendingPlaqueTimer);
+      this.pendingPlaqueTimer = null;
+    }
     this.doorsOpen = open;
     this.sound.playCabinetDoor(open);
     this._syncDoorUI();
+  }
+
+  _findItemEntryAtPoint(clientX, clientY) {
+    for (const entry of this.itemEntries) {
+      const rect = entry.btn.getBoundingClientRect();
+      if (
+        clientX >= rect.left &&
+        clientX <= rect.right &&
+        clientY >= rect.top &&
+        clientY <= rect.bottom
+      ) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  _openPlaqueAfterDoor(item, num, dateLabel) {
+    window.clearTimeout(this.pendingPlaqueTimer);
+    this.pendingPlaqueTimer = window.setTimeout(() => {
+      this.pendingPlaqueTimer = null;
+      if (this.rootEl.classList.contains('is-hidden') || !this.doorsOpen) return;
+      this.sound.playUiClick();
+      this._openPlaque(item, num, dateLabel);
+    }, 380);
   }
 
   _syncDoorUI() {
@@ -132,6 +176,7 @@ export class CurioCabinet {
     // 棚を描画
     this.shelvesEl.innerHTML = '';
     this.itemButtons = [];
+    this.itemEntries = [];
     const frag = document.createDocumentFragment();
 
     ITEMS.forEach((item, idx) => {
@@ -153,14 +198,17 @@ export class CurioCabinet {
         shadow.setAttribute('aria-hidden', 'true');
         btn.appendChild(shadow);
 
+        const num = `所蔵品 No.${String(idx + 1).padStart(2, '0')}`;
+        const dateLabel = formatJapaneseDate(acquiredDate);
+
         btn.addEventListener('click', () => {
           if (!this.doorsOpen) {
             this.setDoorsOpen(true);
+            this._openPlaqueAfterDoor(item, num, dateLabel);
             return;
           }
           this.sound.playUiClick();
-          const num = `所蔵品 No.${String(idx + 1).padStart(2, '0')}`;
-          this._openPlaque(item, num, formatJapaneseDate(acquiredDate));
+          this._openPlaque(item, num, dateLabel);
         });
 
         slot.appendChild(btn);
@@ -172,6 +220,7 @@ export class CurioCabinet {
         slot.appendChild(tag);
 
         this.itemButtons.push(btn);
+        this.itemEntries.push({ btn, item, num, dateLabel });
       } else {
         // 未所持：ほこりの跡のようなうすい楕円（棚面上）と小さな「？」（その上）
         const empty = document.createElement('div');
