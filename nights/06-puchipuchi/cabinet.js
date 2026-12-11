@@ -95,7 +95,7 @@ export class CurioCabinet {
 
   _syncDoorUI() {
     this.doorsEl.classList.toggle('is-open', this.doorsOpen);
-    this.doorToggleBtn.textContent = this.doorsOpen ? 'ガラス戸を閉める' : 'ガラス戸をあける';
+    this.doorToggleBtn.textContent = this.doorsOpen ? '戸を閉める' : '戸をあける';
   }
 
   render() {

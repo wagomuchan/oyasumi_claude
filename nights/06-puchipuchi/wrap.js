@@ -773,12 +773,12 @@ export class WrapStage {
     const r = this.spriteRadius;
     const dx = d * 1.02;
     const dy = d * 0.885;
-    const marginX = r + 13;
-    const marginY = r + 13;
+    const marginX = r + 14;
+    const marginY = r + 14;
 
     const cols = Math.max(4, Math.floor((w - marginX * 2) / dx) + 1);
     const rows = Math.max(5, Math.floor((h - marginY * 2) / dy) + 1);
-    const gridW = (cols - 1) * dx + dx * 0.5;
+    const gridW = (cols - 1) * dx;
     const gridH = (rows - 1) * dy;
     const startX = (w - gridW) * 0.5;
     const startY = (h - gridH) * 0.5;
@@ -794,9 +794,8 @@ export class WrapStage {
       const offsetX = row % 2 === 1 ? dx * 0.5 : 0;
       const rowCols = row % 2 === 1 ? cols - 1 : cols;
       for (let col = 0; col < rowCols; col++) {
-        const bx = startX + col * dx + offsetX + (Math.random() - 0.5) * 1.6;
-        const by = startY + row * dy + (Math.random() - 0.5) * 1.6;
-        if (bx < r + 6 || bx > w - r - 6 || by < r + 6 || by > h - r - 6) continue;
+        const bx = startX + col * dx + offsetX + (Math.random() - 0.5) * 1.4;
+        const by = startY + row * dy + (Math.random() - 0.5) * 1.4;
 
         const roll = Math.random();
         const isHard = roll < 0.05; // 5% 固い粒
@@ -858,7 +857,7 @@ export class WrapStage {
       return;
     }
 
-    const gridW = (this.cols - 1) * dx + dx * 0.5;
+    const gridW = (this.cols - 1) * dx;
     const gridH = (this.rows - 1) * dy;
     const startX = (w - gridW) * 0.5;
     const startY = (h - gridH) * 0.5;

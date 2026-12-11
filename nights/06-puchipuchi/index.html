@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>プチプチ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 画面1：段ボールとプチプチシートを描くメインキャンバス -->
+  <canvas id="stage" aria-label="段ボール箱の中のプチプチシート"></canvas>
+
+  <!-- 上部HUD（枕元にもどる・持ちコイン7セグ・音のオンオフ） -->
+  <header class="hud-top">
+    <a class="back-link" href="../../" aria-label="枕元にもどる">← 枕元にもどる</a>
+
+    <div class="hud-right">
+      <div class="seg-counter" aria-label="持ちコイン">
+        <span class="seg-label">持玉</span>
+        <span class="seg-screen">
+          <span class="seg-ghost" aria-hidden="true">88888</span>
+          <span class="seg-digits" id="coin-digits">00000</span>
+        </span>
+        <span class="seg-unit">枚</span>
+      </div>
+
+      <button class="sound-btn" id="sound-btn" type="button" aria-label="音のオンオフ" aria-pressed="true">
+        <svg class="icon-sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11 5L6 9H3v6h3l5 4V5z"/>
+          <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+          <path d="M18.5 5.8a9 9 0 0 1 0 12.4"/>
+        </svg>
+        <svg class="icon-sound-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11 5L6 9H3v6h3l5 4V5z"/>
+          <path d="M22 9l-6 6"/>
+          <path d="M16 9l6 6"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 確変 プチプチRUSH 残り秒数バー -->
+  <div class="rush-bar is-hidden" id="rush-bar" role="status" aria-live="polite">
+    <div class="rush-bar-head">
+      <span class="rush-title">プチプチ RUSH</span>
+      <span class="rush-sec" id="rush-sec">30.0s</span>
+    </div>
+    <div class="rush-track">
+      <div class="rush-fill" id="rush-fill"></div>
+    </div>
+  </div>
+
+  <!-- RUSH終了バナー -->
+  <div class="rush-end-banner is-hidden" id="rush-end-banner" role="status">
+    <p class="rush-end-title">RUSH 終了　お疲れさまでした</p>
+    <p class="rush-end-sub" id="rush-end-sub">獲得 0 枚</p>
+  </div>
+
+  <!-- 店内アナウンス風の吹き出し -->
+  <aside class="announce-bubble is-hidden" id="announce-bubble" role="status" aria-live="polite">
+    <span class="announce-icon" aria-hidden="true">📢</span>
+    <span class="announce-text" id="announce-text">7番台、大当たりでございます</span>
+  </aside>
+
+  <!-- おかわり通知ラベル -->
+  <div class="sheet-toast is-hidden" id="sheet-toast" role="status">おかわり！（2枚目）</div>
+
+  <!-- パチンコカットイン演出（ガセ対応） -->
+  <div class="cutin-overlay is-hidden" id="cutin-overlay" aria-hidden="true">
+    <div class="cutin-band">
+      <div class="cutin-text" id="cutin-text">激アツ</div>
+      <div class="cutin-sub is-hidden" id="cutin-sub">（気のせいでした）</div>
+    </div>
+  </div>
+
+  <!-- 画面下部ドック：通算表示・ラベルボタン・銀の下皿・テロップ -->
+  <div class="main-bottom-dock" id="main-bottom-dock">
+    <div class="stats-strip">
+      <span class="stat-tape" id="stat-popped">通算 0 プチ</span>
+      <span class="stat-tape stat-tape--sheet" id="stat-sheets">1枚目</span>
+    </div>
+
+    <div class="dock-row">
+      <button class="label-btn label-btn--shop" id="btn-open-shop" type="button">
+        <span class="label-btn-hole" aria-hidden="true"></span>
+        <span class="label-btn-main">変なもの屋へ</span>
+        <span class="label-btn-sub">商店街のすみ</span>
+      </button>
+
+      <!-- パチンコ台の受け皿風「下皿」 -->
+      <div class="lower-tray" id="lower-tray" aria-label="コイン受け皿">
+        <div class="lower-tray-rim">
+          <div class="lower-tray-dish">
+            <span class="lower-tray-grooves" aria-hidden="true"></span>
+            <span class="lower-tray-stamp">下皿</span>
+          </div>
+        </div>
+      </div>
+
+      <button class="label-btn label-btn--cabinet" id="btn-open-cabinet" type="button">
+        <span class="label-btn-hole" aria-hidden="true"></span>
+        <span class="label-btn-main">戸棚を見る</span>
+        <span class="label-btn-sub" id="cabinet-btn-badge">0 / 24 点</span>
+      </button>
+    </div>
+
+    <!-- パチンコ屋風テロップ -->
+    <div class="pachi-ticker" aria-hidden="true">
+      <div class="pachi-ticker-track" id="pachi-ticker-track">
+        <span>プチプチは適度に楽しむ遊びです</span>
+        <span>◆</span>
+        <span>のめり込みに注意しましょう</span>
+        <span>◆</span>
+        <span>梱包材は資源です</span>
+        <span>◆</span>
+        <span>本日は新台入替（新しいシート）</span>
+        <span>◆</span>
+        <span>粒のお取り忘れにご注意ください</span>
+        <span>◆</span>
+        <span>プチプチは適度に楽しむ遊びです</span>
+        <span>◆</span>
+        <span>のめり込みに注意しましょう</span>
+        <span>◆</span>
+        <span>梱包材は資源です</span>
+        <span>◆</span>
+        <span>本日は新台入替（新しいシート）</span>
+        <span>◆</span>
+        <span>粒のお取り忘れにご注意ください</span>
+        <span>◆</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 画面2：変なもの屋 -->
+  <section class="overlay-screen shop-screen is-hidden" id="shop-screen" aria-label="変なもの屋">
+    <!-- 裸電球（あたたかい黄色） -->
+    <div class="shop-bulb-wrap" aria-hidden="true">
+      <div class="shop-bulb-cord"></div>
+      <div class="shop-bulb-socket"></div>
+      <div class="shop-bulb-glass"></div>
+      <div class="shop-bulb-glow"></div>
+    </div>
+
+    <div class="shop-frame">
+      <div class="screen-header shop-header">
+        <div class="shop-sign">
+          <span class="shop-sign-sub">商店街のすみ</span>
+          <h1 class="shop-sign-title">変なもの屋</h1>
+        </div>
+        <button class="label-btn label-btn--back" id="shop-back-btn" type="button">
+          <span class="label-btn-main">プチプチへ戻る</span>
+        </button>
+      </div>
+
+      <!-- 後ろの壁の木棚 -->
+      <div class="shop-wall-scroll">
+        <div class="shop-shelves" id="shop-shelves"></div>
+      </div>
+
+      <!-- 木のカウンターと奥の暗がり（店主の姿は出さず吹き出しのみ） -->
+      <div class="shop-counter-area">
+        <div class="shop-darkness">
+          <div class="shop-keeper-speech" id="shop-keeper-speech" role="status" aria-live="polite">いらっしゃい。</div>
+        </div>
+        <div class="shop-wood-counter" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <!-- 商品詳細モーダル -->
+    <div class="modal-backdrop is-hidden" id="shop-detail-modal" role="dialog" aria-modal="true" aria-label="商品の詳細">
+      <div class="shop-detail-card">
+        <button class="modal-close-tag" id="shop-detail-close" type="button" aria-label="閉じる">× 閉じる</button>
+        <div class="shop-detail-visual" id="shop-detail-visual"></div>
+        <h2 class="shop-detail-name" id="shop-detail-name"></h2>
+        <div class="shop-detail-price-wrap">
+          <span class="shop-detail-price-tag" id="shop-detail-price"></span>
+        </div>
+        <p class="shop-detail-desc" id="shop-detail-desc"></p>
+        <div class="shop-detail-keeper-box">
+          <span class="shop-detail-keeper-label">店主のひとこと</span>
+          <p class="shop-detail-keeper" id="shop-detail-keeper"></p>
+        </div>
+        <div class="shop-detail-actions">
+          <button class="label-btn label-btn--buy" id="shop-buy-btn" type="button">買う</button>
+          <p class="shop-detail-note" id="shop-detail-note"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 紙袋に入れるアニメーション -->
+    <div class="bag-overlay is-hidden" id="shop-bag-overlay" aria-hidden="true">
+      <div class="paper-bag-stage">
+        <div class="paper-bag-item" id="shop-bag-item"></div>
+        <div class="paper-bag">
+          <div class="paper-bag-flap"></div>
+          <div class="paper-bag-body">
+            <span class="paper-bag-stamp">まいど</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 画面3：古い木の戸棚（茶だんす） -->
+  <section class="overlay-screen cabinet-screen is-hidden" id="cabinet-screen" aria-label="自分の戸棚">
+    <div class="cabinet-frame">
+      <div class="screen-header cabinet-header">
+        <div class="cabinet-title-wrap">
+          <h1 class="cabinet-title">自分の戸棚</h1>
+          <span class="cabinet-count-plate" id="cabinet-count">0 / 24 点</span>
+        </div>
+        <div class="cabinet-header-btns">
+          <button class="label-btn label-btn--small" id="cabinet-door-toggle" type="button">戸をあける</button>
+          <button class="label-btn label-btn--back" id="cabinet-back-btn" type="button">
+            <span class="label-btn-main">プチプチへ戻る</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 戸棚の上（全24点そろうと金のプチプチが現れる） -->
+      <div class="cabinet-roof">
+        <div class="cabinet-final-slot is-hidden" id="cabinet-final-slot"></div>
+      </div>
+
+      <!-- 茶だんす本体 -->
+      <div class="cabinet-body">
+        <div class="cabinet-inner-scroll">
+          <div class="cabinet-shelves" id="cabinet-shelves"></div>
+        </div>
+
+        <!-- ガラス戸（タップで開く・外光の斜め映りこみ） -->
+        <div class="cabinet-doors" id="cabinet-doors" role="button" tabindex="0" aria-label="ガラス戸をあける">
+          <div class="glass-door glass-door--left">
+            <span class="glass-sheen" aria-hidden="true"></span>
+            <span class="glass-mullion" aria-hidden="true"></span>
+            <span class="glass-handle" aria-hidden="true"></span>
+          </div>
+          <div class="glass-door glass-door--right">
+            <span class="glass-sheen" aria-hidden="true"></span>
+            <span class="glass-mullion" aria-hidden="true"></span>
+            <span class="glass-handle" aria-hidden="true"></span>
+          </div>
+          <span class="cabinet-door-hint">ふれて戸をあける</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 博物館の解説札モーダル -->
+    <div class="modal-backdrop is-hidden" id="cabinet-plaque-modal" role="dialog" aria-modal="true" aria-label="所蔵品の解説札">
+      <div class="museum-plaque">
+        <div class="museum-plaque-inner">
+          <div class="plaque-top-row">
+            <span class="plaque-number" id="plaque-number">所蔵品 No.01</span>
+            <button class="modal-close-tag modal-close-tag--light" id="plaque-close-btn" type="button" aria-label="閉じる">× 閉じる</button>
+          </div>
+          <div class="plaque-visual" id="plaque-visual"></div>
+          <h2 class="plaque-name" id="plaque-name"></h2>
+          <dl class="plaque-meta">
+            <div class="plaque-meta-row">
+              <dt>入手日</dt>
+              <dd id="plaque-date"></dd>
+            </div>
+            <div class="plaque-meta-row">
+              <dt>来歴</dt>
+              <dd id="plaque-origin"></dd>
+            </div>
+          </dl>
+          <p class="plaque-desc" id="plaque-desc"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>

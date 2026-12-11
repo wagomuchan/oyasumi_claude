@@ -187,7 +187,8 @@ export class CurioShop {
       this.onBuyItem(item);
     }
 
-    // 紙袋に入れるアニメーション
+    // 詳細カードを閉じて紙袋に入れるアニメーションを見やすくする
+    this._closeDetail();
     this._setSpeech('まいど。');
     this.bagItemSlotEl.innerHTML = '';
     this.bagItemSlotEl.appendChild(createItemVisual(item, 'md'));
@@ -199,7 +200,6 @@ export class CurioShop {
       this.isWrapping = false;
       this.bagOverlayEl.classList.add('is-hidden');
       this.bagOverlayEl.classList.remove('is-animating');
-      this._closeDetail();
       this.renderShelves();
     }, 1250);
   }
