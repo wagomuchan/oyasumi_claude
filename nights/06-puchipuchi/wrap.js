@@ -634,212 +634,192 @@ export class WrapStage {
   _drawIntactBubbleSprite(ctx, cx, cy, r, variant, reserveKey) {
     const seed = (variant + 1) * 0.371;
     const style = reserveKey === 'normal' ? null : RESERVE_STYLES[reserveKey];
+    const rand = mulberry32(3100 + variant * 71);
+    const tilt = (rand() - 0.5) * 0.18; // 光の向きの小さなゆらぎ
 
-    // 1. ドームの下の段ボールに、右下方向へ小さくずれたごく淡い影（不透明度 0.08）
+    ctx.save();
+    // 1. 段ボールに落ちる、ごく淡い影（右下）
+    ctx.beginPath();
+    traceOrganicBubblePath(ctx, cx + r * 0.12, cy + r * 0.14, r * 0.96, seed);
+    ctx.fillStyle = 'rgba(58, 34, 12, 0.10)';
+    ctx.fill();
+
+    // 2. 集光：影の中に、粒がレンズになって集めた明るい三日月（右下の段ボールの上）
     ctx.save();
     ctx.beginPath();
-    traceOrganicBubblePath(ctx, cx + r * 0.09, cy + r * 0.1, r * 0.98, seed);
-    ctx.fillStyle = 'rgba(58, 34, 12, 0.08)';
+    traceOrganicBubblePath(ctx, cx + r * 0.1, cy + r * 0.12, r * 0.9, seed);
+    ctx.clip();
+    ctx.beginPath();
+    ctx.ellipse(cx + r * 0.36, cy + r * 0.42, r * 0.42, r * 0.2, -0.75 + tilt, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 236, 196, 0.22)';
     ctx.fill();
     ctx.restore();
 
-    // 2. 保留色があるときのみ、色ガラスのように透ける色づき（通常の粒はほぼ透明）
-    if (style) {
-      ctx.save();
-      ctx.beginPath();
-      traceOrganicBubblePath(ctx, cx, cy, r * 0.98, seed);
-      ctx.clip();
+    // 3. ドームの中（クリップ）
+    ctx.save();
+    ctx.beginPath();
+    traceOrganicBubblePath(ctx, cx, cy, r, seed);
+    ctx.clip();
 
-      const tintGrad = ctx.createRadialGradient(
-        cx - r * 0.12,
-        cy - r * 0.14,
-        r * 0.06,
-        cx,
-        cy,
-        r
-      );
+    if (style) {
+      const tintGrad = ctx.createRadialGradient(cx - r * 0.12, cy - r * 0.14, r * 0.06, cx, cy, r);
       tintGrad.addColorStop(0, style.fillInner);
       tintGrad.addColorStop(1, style.fillOuter);
       ctx.fillStyle = tintGrad;
       ctx.fillRect(cx - r - 2, cy - r - 2, r * 2 + 4, r * 2 + 4);
-
-      // キリン柄：黄色地に茶色の不規則なまだら模様
       if (reserveKey === 'kirin') {
         const kRand = mulberry32(900 + variant * 37);
-        ctx.fillStyle = 'rgba(92, 46, 14, 0.54)';
-        const spots = [
-          [-0.46, -0.34, 0.28],
-          [0.18, -0.44, 0.26],
-          [-0.08, 0.02, 0.31],
-          [0.48, 0.08, 0.27],
-          [-0.45, 0.38, 0.26],
-          [0.14, 0.52, 0.24],
-          [0.54, -0.42, 0.2],
-        ];
+        ctx.fillStyle = 'rgba(92, 46, 14, 0.58)';
+        const spots = [[-0.46,-0.34,0.28],[0.18,-0.44,0.26],[-0.08,0.02,0.31],[0.48,0.08,0.27],[-0.45,0.38,0.26],[0.14,0.52,0.24],[0.54,-0.42,0.2]];
         for (const [ox, oy, sr] of spots) {
           ctx.beginPath();
-          const sx = cx + ox * r;
-          const sy = cy + oy * r;
-          const rad = sr * r;
+          const sx = cx + ox * r, sy = cy + oy * r, rad = sr * r;
           const sides = 5 + Math.floor(kRand() * 3);
           for (let i = 0; i < sides; i++) {
-            const a = (i / sides) * Math.PI * 2 + kRand() * 0.35;
+            const an = (i / sides) * Math.PI * 2 + kRand() * 0.35;
             const d = rad * (0.72 + kRand() * 0.38);
-            const px = sx + Math.cos(a) * d;
-            const py = sy + Math.sin(a) * d;
-            if (i === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
+            const px = sx + Math.cos(an) * d, py = sy + Math.sin(an) * d;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
           }
           ctx.closePath();
           ctx.fill();
         }
       }
-      ctx.restore();
     }
 
-    // 3. ふちの細い輪郭線（通常はごく薄いポリエチレン輪郭、保留時は同色の細い線）
+    // 3a. 壁が光る：ふちに近いほど白っぽい（斜めから見たフィルム）
+    const wall = ctx.createRadialGradient(cx - r * 0.08, cy - r * 0.1, r * 0.55, cx, cy, r * 1.02);
+    wall.addColorStop(0, 'rgba(255,255,255,0)');
+    wall.addColorStop(0.7, 'rgba(255,255,255,0.07)');
+    wall.addColorStop(1, 'rgba(255,255,255,0.30)');
+    ctx.fillStyle = wall;
+    ctx.fillRect(cx - r - 2, cy - r - 2, r * 2 + 4, r * 2 + 4);
+
+    // 3b. 右下の内側に、屈折で暗くなる帯
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.12, cy - r * 0.14, r * 1.0, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r * 1.2, 0, Math.PI * 2, true);
+    ctx.fillStyle = 'rgba(70, 42, 16, 0.16)';
+    ctx.fill('evenodd');
+
+    // 3c. 窓の映りこみ：左上のやわらかい四角い光（2枚のガラスの窓）
     ctx.save();
+    ctx.translate(cx - r * 0.34, cy - r * 0.36);
+    ctx.rotate(-0.6 + tilt);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    const ww = r * 0.34, wh = r * 0.16;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, ww, wh, 0, Math.PI * 1.02, Math.PI * 1.98);
+    ctx.ellipse(0, wh * 0.35, ww * 0.82, wh * 0.45, 0, Math.PI * 1.98, Math.PI * 1.02, true);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    ctx.restore(); // clip
+
+    // 4. 輪郭：上側は明るく、下側はほんの少し暗い
     ctx.beginPath();
     traceOrganicBubblePath(ctx, cx, cy, r, seed);
-    ctx.strokeStyle = style ? style.rim : 'rgba(255, 255, 255, 0.26)';
-    ctx.lineWidth = style ? 1.4 : 0.9;
+    ctx.strokeStyle = style ? style.rim : 'rgba(255, 255, 255, 0.42)';
+    ctx.lineWidth = style ? 1.4 : 1.0;
     ctx.stroke();
-
-    // 4. 右下のふちに沿って、ごく薄い暗い線（段ボールの色を少し暗くしただけ、不透明度 0.15）
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.96, Math.PI * 0.06, Math.PI * 0.56);
-    ctx.strokeStyle = 'rgba(76, 48, 20, 0.15)';
-    ctx.lineWidth = 1.3;
+    ctx.arc(cx, cy, r * 0.97, Math.PI * 0.05, Math.PI * 0.6);
+    ctx.strokeStyle = 'rgba(70, 42, 16, 0.22)';
+    ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    // 5. ふちの内側に沿って細い白いハイライトの弧（左上〜上、不透明度 0.5〜0.7、太さ 1.5px前後）
-    const hAngleOffset = ((variant % 3) - 1) * 0.05;
+    // 5. 小さく鋭い白い点（いちばん強い反射）
+    const dotA = -Math.PI * 0.72 + tilt;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.beginPath();
-    ctx.arc(
-      cx,
-      cy,
-      r * 0.86,
-      -Math.PI * 0.92 + hAngleOffset,
-      -Math.PI * 0.42 + hAngleOffset
-    );
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // 6. 右上に、短く強い白の反射（短い弧＋小さな点、不透明度 0.85）
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.86)';
-    ctx.lineWidth = Math.max(2.0, r * 0.095);
-    ctx.beginPath();
-    ctx.arc(
-      cx,
-      cy,
-      r * 0.64,
-      -Math.PI * 0.34 + hAngleOffset,
-      -Math.PI * 0.15 + hAngleOffset
-    );
-    ctx.stroke();
-
-    const dotA = -Math.PI * 0.07 + hAngleOffset;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.84)';
-    ctx.beginPath();
-    ctx.arc(
-      cx + Math.cos(dotA) * r * 0.64,
-      cy + Math.sin(dotA) * r * 0.64,
-      Math.max(1.2, r * 0.055),
-      0,
-      Math.PI * 2
-    );
+    ctx.arc(cx + Math.cos(dotA) * r * 0.55, cy + Math.sin(dotA) * r * 0.55, Math.max(1.3, r * 0.07), 0, Math.PI * 2);
     ctx.fill();
 
+    // 6. 右下の内側の、細い照り返し
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.78, Math.PI * 0.12 + tilt, Math.PI * 0.34 + tilt);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.lineWidth = Math.max(1.2, r * 0.05);
+    ctx.stroke();
     ctx.restore();
   }
 
   _drawPoppedBubbleSprite(ctx, cx, cy, r, variant) {
     const rand = mulberry32(7700 + variant * 137);
     const seed = (variant + 1) * 0.371;
-
     ctx.save();
-
-    // 1. 周りのフィルムが少し引っぱられた筋（放射状の薄い線）
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.lineWidth = 0.8;
-    const pullCount = 5 + Math.floor(rand() * 3);
-    for (let i = 0; i < pullCount; i++) {
-      const a = (i / pullCount) * Math.PI * 2 + (rand() - 0.5) * 0.4;
-      const r1 = r * 0.95;
-      const r2 = r * (1.1 + rand() * 0.14);
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-      ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
-      ctx.stroke();
-    }
-
-    // 2. ドームがあった円の輪郭がうっすら残る（中身の暗い塗りは無し）
-    ctx.beginPath();
-    traceOrganicBubblePath(ctx, cx, cy, r * 0.96, seed);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
-    ctx.lineWidth = 0.9;
-    ctx.stroke();
-
-    // 3. しわの中心にごく小さなくぼみの影
-    const pinchX = cx + (rand() - 0.5) * r * 0.26;
-    const pinchY = cy + (rand() - 0.5) * r * 0.26;
-    const dimple = ctx.createRadialGradient(pinchX, pinchY, 0.5, pinchX, pinchY, r * 0.28);
-    dimple.addColorStop(0, 'rgba(66, 40, 16, 0.22)');
-    dimple.addColorStop(0.55, 'rgba(66, 40, 16, 0.08)');
-    dimple.addColorStop(1, 'rgba(66, 40, 16, 0)');
-    ctx.fillStyle = dimple;
-    ctx.beginPath();
-    ctx.arc(pinchX, pinchY, r * 0.28, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 4. くしゃっとした放射状の白いしわ（不透明度 0.6 前後でくっきり）
-    const creaseCount = 5 + Math.floor(rand() * 3); // 5〜7本
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    for (let i = 0; i < creaseCount; i++) {
-      const baseA = (i / creaseCount) * Math.PI * 2 + (rand() - 0.5) * 0.45;
-      const len1 = r * (0.28 + rand() * 0.22);
-      const len2 = r * (0.58 + rand() * 0.26);
-      const bend = (rand() - 0.5) * 0.5;
-
-      const x0 = pinchX + Math.cos(baseA) * r * 0.05;
-      const y0 = pinchY + Math.sin(baseA) * r * 0.05;
-      const x1 = pinchX + Math.cos(baseA + bend * 0.5) * len1;
-      const y1 = pinchY + Math.sin(baseA + bend * 0.5) * len1;
-      const x2 = pinchX + Math.cos(baseA + bend) * len2;
-      const y2 = pinchY + Math.sin(baseA + bend) * len2;
-
-      // ごく淡い影側
-      ctx.strokeStyle = 'rgba(68, 42, 16, 0.14)';
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(x0 + 0.8, y0 + 0.9);
-      ctx.lineTo(x1 + 0.8, y1 + 0.9);
-      ctx.lineTo(x2 + 0.8, y2 + 0.9);
-      ctx.stroke();
-
-      // くしゃっとした白いしわの線（不透明度 0.62）
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
-      ctx.lineWidth = 1.15;
-      ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.lineTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-    }
-
-    // 中心の小さな折り目
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.54)';
-    ctx.lineWidth = 0.95;
+    // 1. もとのドームの跡（うすい輪郭）
     ctx.beginPath();
-    ctx.moveTo(pinchX - 3, pinchY - 1);
-    ctx.lineTo(pinchX + 1, pinchY + 2);
-    ctx.lineTo(pinchX + 4, pinchY - 2);
+    traceOrganicBubblePath(ctx, cx, cy, r * 0.97, seed);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 0.9;
     ctx.stroke();
 
+    // 2. くしゃっとつぶれたフィルム：ふぞろいな多角形。のびたビニールは少し白く濁る
+    const n = 9 + Math.floor(rand() * 4);
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const an = (i / n) * Math.PI * 2 + (rand() - 0.5) * 0.4;
+      const d = r * (0.55 + rand() * 0.38);
+      pts.push([cx + Math.cos(an) * d, cy + Math.sin(an) * d]);
+    }
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255, 252, 244, 0.08)';
+    ctx.fill();
+
+    // 3. 折れ目の面：多角形を中心から三角形に分けて、面ごとに明暗をつける
+    const px0 = cx + (rand() - 0.5) * r * 0.35;
+    const py0 = cy + (rand() - 0.5) * r * 0.35;
+    for (let i = 0; i < n; i++) {
+      const p = pts[i], q = pts[(i + 1) % n];
+      const k = rand();
+      ctx.beginPath();
+      ctx.moveTo(px0, py0);
+      ctx.lineTo(p[0], p[1]);
+      ctx.lineTo(q[0], q[1]);
+      ctx.closePath();
+      ctx.fillStyle = k < 0.35 ? 'rgba(255,255,255,0.10)' : k < 0.6 ? 'rgba(70,42,16,0.09)' : 'rgba(255,255,255,0.04)';
+      ctx.fill();
+    }
+
+    // 4. 折れ目の線：中心から外へ。まっすぐではなく、途中で曲がる。明るい線と影の線を並べる
+    for (let i = 0; i < n; i++) {
+      if (rand() < 0.3) continue;
+      const p = pts[i];
+      const mx = (px0 + p[0]) / 2 + (rand() - 0.5) * r * 0.22;
+      const my = (py0 + p[1]) / 2 + (rand() - 0.5) * r * 0.22;
+      ctx.strokeStyle = 'rgba(70, 42, 16, 0.18)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.moveTo(px0 + 0.9, py0 + 0.9); ctx.lineTo(mx + 0.9, my + 0.9); ctx.lineTo(p[0] + 0.9, p[1] + 0.9); ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.3 + rand() * 0.25})`;
+      ctx.lineWidth = 0.9 + rand() * 0.6;
+      ctx.beginPath(); ctx.moveTo(px0, py0); ctx.lineTo(mx, my); ctx.lineTo(p[0], p[1]); ctx.stroke();
+    }
+
+    // 5. ふぞろいな縁（ところどころ光る）
+    for (let i = 0; i < n; i++) {
+      if (rand() < 0.45) continue;
+      const p = pts[i], q = pts[(i + 1) % n];
+      ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+    }
+
+    // 6. 小さな短いしわ（ランダムな向き）
+    for (let i = 0; i < 4; i++) {
+      const an = rand() * Math.PI * 2, d = r * (0.2 + rand() * 0.5);
+      const x = cx + Math.cos(an) * d, y = cy + Math.sin(an) * d;
+      const b = rand() * Math.PI, l = r * (0.1 + rand() * 0.14);
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(x - Math.cos(b) * l, y - Math.sin(b) * l); ctx.lineTo(x + Math.cos(b) * l * 0.3, y + Math.sin(b) * l * 0.6); ctx.lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l); ctx.stroke();
+    }
     ctx.restore();
   }
 
