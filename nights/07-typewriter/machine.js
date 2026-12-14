@@ -1,5 +1,5 @@
 // タイプライターの上半分を描く（紙・プラテン・活字・レバー）
-import { CELL, LH, BASE, ML, MT, PW, PH, COLS, RES } from './paper.js?v=5';
+import { CELL, LH, BASE, ML, MT, PW, PH, COLS, RES } from './paper.js?v=6';
 
 const GOLD='#c9a457';
 

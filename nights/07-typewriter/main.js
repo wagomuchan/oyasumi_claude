@@ -1,8 +1,8 @@
 // 第7夜 タイプライター
-import { COLS, ROWS, BELL_COL, PW, PH, RES, createPaper, drawPaperBase, makeStrike, drawStrike, makeRand, isWide } from './paper.js?v=5';
-import { drawMachine, leverPos } from './machine.js?v=5';
-import { TypeSound } from './sound.js?v=5';
-import { ABC_ROWS, KANA_ROWS, ABC_BOTTOM, KANA_BOTTOM, DAKU, HANDAKU, JIS_KANA, JIS_KANA_SHIFT } from './keys.js?v=5';
+import { COLS, ROWS, BELL_COL, PW, PH, RES, createPaper, drawPaperBase, makeStrike, drawStrike, makeRand, isWide } from './paper.js?v=6';
+import { drawMachine, leverPos } from './machine.js?v=6';
+import { TypeSound } from './sound.js?v=6';
+import { ABC_ROWS, KANA_ROWS, ABC_BOTTOM, KANA_BOTTOM, DAKU, HANDAKU, JIS_KANA, JIS_KANA_SHIFT } from './keys.js?v=6';
 
 const SAVE_KEY='oyasumi07-typewriter';
 const HINT_KEY='oyasumi07-lever-done';
@@ -684,8 +684,10 @@ window.addEventListener('resize', ()=>{
 
 // ---------- ループ ----------
 
-function tick(now)
+function tick(rafnow)
 {
+    //rAFの時刻だと遅れて止まる時があった
+    const now=performance.now();
     st.time=now;
     const names=Object.keys(anims);
     for(let i=0;i<names.length;i++){
