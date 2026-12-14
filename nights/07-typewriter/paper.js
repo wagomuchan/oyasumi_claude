@@ -77,7 +77,9 @@ export function drawPaperBase(paper, seed)
         const g=ctx.createRadialGradient(x,y,0,x,y,rad);
         const warm=r()<0.5;
         g.addColorStop(0, warm ? 'rgba(214,196,160,0.10)' : 'rgba(255,255,250,0.16)');
-        g.addColorStop(1, 'rgba(0,0,0,0)');
+        //g.addColorStop(1, 'rgba(0,0,0,0)');
+        //↑黒に向かって輪っかが出た
+        g.addColorStop(1, warm ? 'rgba(214,196,160,0)' : 'rgba(255,255,250,0)');
         ctx.fillStyle=g;
         ctx.fillRect(x-rad,y-rad,rad*2,rad*2);
     }

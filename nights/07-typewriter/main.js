@@ -1,8 +1,8 @@
 // 第7夜 タイプライター
-import { COLS, ROWS, BELL_COL, PW, PH, RES, createPaper, drawPaperBase, makeStrike, drawStrike, makeRand, isWide } from './paper.js?v=3';
-import { drawMachine, leverPos } from './machine.js?v=3';
-import { TypeSound } from './sound.js?v=3';
-import { ABC_ROWS, KANA_ROWS, ABC_BOTTOM, KANA_BOTTOM, DAKU, HANDAKU, JIS_KANA, JIS_KANA_SHIFT } from './keys.js?v=3';
+import { COLS, ROWS, BELL_COL, PW, PH, RES, createPaper, drawPaperBase, makeStrike, drawStrike, makeRand, isWide } from './paper.js?v=5';
+import { drawMachine, leverPos } from './machine.js?v=5';
+import { TypeSound } from './sound.js?v=5';
+import { ABC_ROWS, KANA_ROWS, ABC_BOTTOM, KANA_BOTTOM, DAKU, HANDAKU, JIS_KANA, JIS_KANA_SHIFT } from './keys.js?v=5';
 
 const SAVE_KEY='oyasumi07-typewriter';
 const HINT_KEY='oyasumi07-lever-done';

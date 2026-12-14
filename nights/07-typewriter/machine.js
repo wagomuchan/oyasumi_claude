@@ -1,5 +1,5 @@
 // タイプライターの上半分を描く（紙・プラテン・活字・レバー）
-import { CELL, LH, BASE, ML, MT, PW, PH, COLS, RES } from './paper.js?v=3';
+import { CELL, LH, BASE, ML, MT, PW, PH, COLS, RES } from './paper.js?v=5';
 
 const GOLD='#c9a457';
 
@@ -29,7 +29,7 @@ export function drawMachine(ctx, v, st, paper)
     const lamp=ctx.createRadialGradient(W*0.22,-H*0.15,0,W*0.22,-H*0.15,H*1.25);
     lamp.addColorStop(0,'rgba(255,205,140,0.22)');
     lamp.addColorStop(0.5,'rgba(255,190,120,0.07)');
-    lamp.addColorStop(1,'rgba(0,0,0,0)');
+    lamp.addColorStop(1,'rgba(255,190,120,0)');
     ctx.fillStyle=lamp;
     ctx.fillRect(0,0,W,H);
 
