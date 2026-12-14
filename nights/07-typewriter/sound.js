@@ -101,19 +101,32 @@ export class TypeSound
     }
 
     // 活字が紙をたたく「タッ」
-    strike(){
+    // k: たたく強さ（だいたい0.3〜1.5）
+    strike(k){
         if(!this.ok()){ return; }
-        const t=this.ctx.currentTime+0.005;
-        const v=0.85+Math.random()*0.3;
-        //キーが沈む
-        this.hiss(t, {type:'bandpass', freq:3200, q:2, gain:0.10, decay:0.012});
-        //活字がプラテンをたたく
-        this.hiss(t+0.018, {type:'bandpass', freq:1500+Math.random()*500, q:0.9, gain:0.55*v, decay:0.04});
-        this.hiss(t+0.018, {type:'highpass', freq:5200, gain:0.22*v, decay:0.009});
-        this.tone(t+0.018, {freq:150, freq2:70, gain:0.42*v, decay:0.06});
-        this.hiss(t+0.022, {type:'bandpass', freq:850, q:1.2, gain:0.12, decay:0.025});
+        const t=this.ctx.currentTime+0.004;
+        let v=k || 1;
+        if(v<0.4){ v=0.4; }
+        if(v>1.4){ v=1.4; }
+        v=v*(0.9+Math.random()*0.2);
+        //キーが底まで沈む（コトッ）
+        this.hiss(t, {type:'bandpass', freq:2600, q:2, gain:0.12, decay:0.012});
+        this.tone(t+0.004, {freq:210, freq2:120, gain:0.16, decay:0.025});
+        //活字がプラテンをたたく（ガツッ）
+        const h=t+0.022;
+        this.hiss(h, {type:'bandpass', freq:1300+Math.random()*600, q:0.8, gain:0.62*v, decay:0.045});
+        this.hiss(h, {type:'bandpass', freq:3400, q:1.5, gain:0.28*v, decay:0.018});
+        this.hiss(h, {type:'highpass', freq:5500, gain:0.2*v, decay:0.008});
+        //本体ごと響く
+        this.tone(h, {freq:140, freq2:62, gain:0.55*v, decay:0.08});
+        this.hiss(h+0.003, {type:'lowpass', freq:420, gain:0.25*v, decay:0.06});
+        //活字棒の金属
+        this.tone(h, {type:'triangle', freq:1900+Math.random()*300, gain:0.025*v, decay:0.05});
         //エスケープメントのカチ
-        this.escape(t+0.06);
+        this.escape(h+0.05);
+        //活字棒がかごのフェルトに戻る（トッ）
+        this.hiss(h+0.12, {type:'lowpass', freq:700, gain:0.1, decay:0.025});
+        this.tone(h+0.12, {freq:120, freq2:90, gain:0.08, decay:0.02});
     }
 
     escape(t){
@@ -157,23 +170,60 @@ export class TypeSound
         this.hiss(t, {type:'highpass', freq:6500, gain:0.08, decay:0.005});
     }
 
-    // レバー：カチカチ → ザーッ → ガシャン
+    // レバー：ガチッ（一行まわる）→ ジジジッ（走る）→ ガッチャン
+    // 走る時間（秒）を返す。音を消してても絵を合わせるため
     lever(dist){
-        if(!this.ok()){ return; }
+        let d=0.12+dist*0.006;
+        if(d>0.36){ d=0.36; }
+        if(!this.ok()){ return d; }
         let t=this.ctx.currentTime+0.005;
-        this.ratchet(t);
-        this.ratchet(t+0.045);
-        t+=0.08;
+        //行送りのつめ
+        this.linefeed(t);
+        t+=0.09;
         if(dist>0){
-            const d=0.10+dist*0.006;
-            this.hiss(t, {type:'bandpass', freq:650, freq2:1700, sweep:d, q:1.1, gain:0.16, attack:0.02, hold:d-0.02, decay:0.03});
-            this.hiss(t, {type:'lowpass', freq:300, gain:0.12, attack:0.02, hold:d-0.02, decay:0.03});
-            t+=d;
-            this.tone(t, {freq:95, freq2:50, gain:0.65, decay:0.12});
-            this.hiss(t, {type:'bandpass', freq:1100, q:0.8, gain:0.5, decay:0.09});
-            this.hiss(t, {type:'highpass', freq:4000, gain:0.15, decay:0.02});
-            this.tone(t, {type:'triangle', freq:1340, gain:0.035, decay:0.18});
+            //ラックの歯をつめがはじいていく
+            const n=Math.floor(d*90);
+            for(let i=0;i<n;i++){
+                const x=d*Math.sqrt(i/n);   //だんだん速く
+                this.hiss(t+x, {type:'bandpass', freq:2800+Math.random()*1800, q:5, gain:0.05+0.07*(i/n), decay:0.006});
+            }
+            this.hiss(t, {type:'lowpass', freq:260, gain:0.14, attack:0.04, hold:d-0.05, decay:0.02});
+            this.hiss(t, {type:'bandpass', freq:900, freq2:1500, sweep:d, q:2, gain:0.05, attack:0.05, hold:d-0.06, decay:0.02});
+            this.slam(t+d, 0.75+Math.min(0.25, dist/80));
         }
+        return d;
+    }
+
+    linefeed(t){
+        this.hiss(t, {type:'bandpass', freq:2200, q:2, gain:0.42, decay:0.018});
+        this.tone(t, {freq:320, freq2:170, gain:0.32, decay:0.04});
+        this.hiss(t+0.004, {type:'lowpass', freq:600, gain:0.22, decay:0.04});
+        //つめが落ちる
+        this.hiss(t+0.038, {type:'bandpass', freq:3600, q:3, gain:0.22, decay:0.01});
+        this.tone(t+0.038, {freq:240, freq2:160, gain:0.14, decay:0.025});
+    }
+
+    // 止め金にぶつかる
+    slam(t, v){
+        //本体の低いドン
+        this.tone(t, {freq:120, freq2:46, gain:1.0*v, decay:0.24});
+        this.tone(t, {freq:63, gain:0.5*v, decay:0.3});
+        this.hiss(t, {type:'lowpass', freq:500, gain:0.7*v, decay:0.12});
+        //鉄と鉄のガシャ
+        this.hiss(t, {type:'bandpass', freq:950, q:0.7, gain:0.85*v, decay:0.14});
+        this.hiss(t, {type:'bandpass', freq:2500, q:1.1, gain:0.5*v, decay:0.08});
+        this.hiss(t, {type:'highpass', freq:5200, gain:0.3*v, decay:0.035});
+        //鉄の鳴り
+        const parts=[[523,0.06,0.3],[1247,0.045,0.25],[1987,0.03,0.2],[3121,0.02,0.15]];
+        for(let i=0;i<parts.length;i++){
+            this.tone(t, {type:'triangle', freq:parts[i][0]*(0.98+Math.random()*0.04), gain:parts[i][1]*v, decay:parts[i][2]});
+        }
+        //はね返ってもう一回（チャン）
+        const b=t+0.06;
+        this.hiss(b, {type:'bandpass', freq:1600, q:1, gain:0.35*v, decay:0.05});
+        this.tone(b, {freq:150, freq2:80, gain:0.32*v, decay:0.06});
+        //ベルがちょっと共鳴
+        this.tone(t+0.01, {freq:2380, gain:0.018, decay:0.6});
     }
 
     ratchet(t){

@@ -1,16 +1,61 @@
 // タイプライターの上半分を描く（紙・プラテン・活字・レバー）
-import { CELL, LH, BASE, ML, MT, PW, PH, COLS, RES } from './paper.js?v=6';
+import { CELL, LH, BASE, ML, MT, PW, PH, COLS, RES } from './paper.js?v=8';
 
-const GOLD='#c9a457';
+//const GOLD='#c9a457';
+//↑高級すぎ。使いこんだ事務機の灰緑にした
+const PAINT='#5d675a';
+const CREAM='#ddd5bd';
 
+// くすんだ鉄（ぴかぴかのクロームはやめた）
 function chromeGrad(ctx, y0, y1)
 {
     const g=ctx.createLinearGradient(0,y0,0,y1);
-    g.addColorStop(0,'#f4f4f2');
-    g.addColorStop(0.35,'#9c9c9a');
-    g.addColorStop(0.55,'#e6e6e3');
-    g.addColorStop(1,'#5c5c5a');
+    g.addColorStop(0,'#b9b9b2');
+    g.addColorStop(0.35,'#7d7d77');
+    g.addColorStop(0.55,'#a3a39c');
+    g.addColorStop(1,'#4f4f4b');
     return g;
+}
+
+// 焼きつけ塗装のちりめん模様
+let grain=null;
+function grainPattern(ctx)
+{
+    if(!grain){
+        const c=document.createElement('canvas');
+        c.width=96;
+        c.height=96;
+        const g=c.getContext('2d');
+        for(let i=0;i<1400;i++){
+            const v=Math.random();
+            g.fillStyle= v<0.5 ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.07)';
+            g.fillRect(Math.random()*96, Math.random()*96, 1+Math.random()*1.5, 1+Math.random()*1.5);
+        }
+        grain=c;
+    }
+    return ctx.createPattern(grain, 'repeat');
+}
+
+// 塗装のはげ（いつも同じ所）
+function chips(ctx, x0, y0, w, h, s, seed, n)
+{
+    let a=seed;
+    const r=function(){
+        a=(a*1103515245+12345)&0x7fffffff;
+        return a/0x7fffffff;
+    };
+    for(let i=0;i<n;i++){
+        const x=x0+r()*w, y=y0+r()*h;
+        const rx=(1.5+r()*4)*s, ry=(0.8+r()*2)*s;
+        ctx.fillStyle='rgba(20,22,18,0.55)';
+        ctx.beginPath();
+        ctx.ellipse(x+0.6*s, y+0.6*s, rx, ry, r()*3, 0, Math.PI*2);
+        ctx.fill();
+        ctx.fillStyle='#8f8f88';
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, r()*3, 0, Math.PI*2);
+        ctx.fill();
+    }
 }
 
 // v: 画面の寸法, st: 動いている値
@@ -33,27 +78,30 @@ export function drawMachine(ctx, v, st, paper)
     ctx.fillStyle=lamp;
     ctx.fillRect(0,0,W,H);
 
-    ctx.translate(st.shake,0);
+    ctx.translate(st.shake, st.jolt*1.3*s);
     const pl=cx-(ML+st.carCol*CELL+CELL/2)*s;  //紙の左はし
     const pt=py-(MT+st.carLine*LH+BASE)*s;      //紙の上はし
     const pw=PW*s;
     const cl=pl-70*s, cr=pl+pw+70*s;            //キャリッジ
 
     //紙受け（うしろの板）
-    ctx.fillStyle='#0d0c0c';
+    ctx.fillStyle='#454d43';
     roundTop(ctx, pl-26*s, py-210*s, pw+52*s, 190*s, 16*s);
     ctx.fill();
-    ctx.strokeStyle='rgba(201,164,87,0.35)';
+    ctx.fillStyle=grainPattern(ctx);
+    ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,0.08)';
     ctx.lineWidth=1*s;
-    roundTop(ctx, pl-20*s, py-204*s, pw+40*s, 184*s, 12*s);
+    roundTop(ctx, pl-25*s, py-209*s, pw+50*s, 188*s, 15*s);
     ctx.stroke();
+    chips(ctx, pl-24*s, py-208*s, pw+48*s, 10*s, s, 7, 5);
 
     //プラテン
     const pg=ctx.createLinearGradient(0,py-24*s,0,py+24*s);
-    pg.addColorStop(0,'#090909');
-    pg.addColorStop(0.25,'#3a3a3a');
-    pg.addColorStop(0.42,'#1c1c1c');
-    pg.addColorStop(1,'#050505');
+    pg.addColorStop(0,'#0c0c0b');
+    pg.addColorStop(0.25,'#353532');
+    pg.addColorStop(0.42,'#1d1d1b');
+    pg.addColorStop(1,'#070707');
     ctx.fillStyle=pg;
     ctx.fillRect(cl, py-24*s, cr-cl, 48*s);
     drawKnob(ctx, cl-26*s, py, s);
@@ -143,13 +191,13 @@ export function drawMachine(ctx, v, st, paper)
         const a=-1.45+i*(2.9/43);
         const x1=cx+Math.sin(a)*46*s, y1=segY-Math.cos(a)*46*s*0.42;
         const x2=cx+Math.sin(a)*170*s, y2=segY-Math.cos(a)*170*s*0.42;
-        ctx.strokeStyle= i%2==0 ? '#3c3c3a' : '#2a2a29';
+        ctx.strokeStyle= i%2==0 ? '#4a4a45' : '#35352f';
         ctx.lineWidth=2*s;
         ctx.beginPath();
         ctx.moveTo(x1,y1);
         ctx.lineTo(x2,y2);
         ctx.stroke();
-        ctx.fillStyle='#6d6d6a';
+        ctx.fillStyle='#7a7a72';
         ctx.fillRect(x2-1.5*s, y2-1.5*s, 3*s, 3*s);
     }
     ctx.restore();
@@ -160,7 +208,7 @@ export function drawMachine(ctx, v, st, paper)
         const ry=py+10*s-st.ribbon*22*s;
         ctx.fillStyle='#121014';
         ctx.fillRect(cx-26*s, ry, 52*s, 6*s);
-        ctx.fillStyle='#8f1d24';
+        ctx.fillStyle='#7a2b2b';
         ctx.fillRect(cx-26*s, ry+6*s, 52*s, 6*s);
         ctx.fillStyle='rgba(255,255,255,0.05)';
         for(let i=0;i<6;i++){
@@ -183,54 +231,108 @@ export function drawMachine(ctx, v, st, paper)
     ctx.fillRect(cx-0.5*s, py+3*s, 1*s, 5*s);
 
     //活字棒
-    if(st.bar>0){
+    if(st.bar>0.01){
         const a0=st.barAngle;
+        const bx=cx+Math.sin(a0)*46*s, by=segY-Math.cos(a0)*46*s*0.42;
         const rx=cx+Math.sin(a0)*170*s, ry=segY-Math.cos(a0)*170*s*0.42;
         const hx=tx, hy=py-6*s;
         const k=st.bar;
         const ex=rx+(hx-rx)*k, ey=ry+(hy-ry)*k;
-        ctx.strokeStyle='#4a4a48';
-        ctx.lineWidth=2.6*s;
+        ctx.lineCap='butt';
+        ctx.strokeStyle='#2b2b28';
+        ctx.lineWidth=5*s;
         ctx.beginPath();
-        ctx.moveTo(cx+Math.sin(a0)*46*s, segY-Math.cos(a0)*46*s*0.42);
+        ctx.moveTo(bx, by);
         ctx.lineTo(ex, ey);
         ctx.stroke();
-        ctx.fillStyle='#8a8a86';
-        ctx.fillRect(ex-3.5*s, ey-5*s, 7*s, 10*s);
+        ctx.strokeStyle='#8c8c84';
+        ctx.lineWidth=3*s;
+        ctx.stroke();
+        ctx.strokeStyle='rgba(255,255,255,0.3)';
+        ctx.lineWidth=1*s;
+        ctx.beginPath();
+        ctx.moveTo(bx-1*s, by-1*s);
+        ctx.lineTo(ex-1*s, ey-1*s);
+        ctx.stroke();
+        //活字（先っぽの金具）
+        const sw=(st.barW==2 ? 15 : 9)*s;
+        ctx.fillStyle='#3a3a36';
+        ctx.fillRect(ex-sw/2-1*s, ey-7*s, sw+2*s, 14*s);
+        ctx.fillStyle='#9a9a92';
+        ctx.fillRect(ex-sw/2, ey-6*s, sw, 12*s);
         ctx.fillStyle='rgba(255,255,255,0.35)';
-        ctx.fillRect(ex-3.5*s, ey-5*s, 7*s, 1.4*s);
+        ctx.fillRect(ex-sw/2, ey-6*s, sw, 1.6*s);
+        //インクで黒い面
+        ctx.fillStyle='rgba(20,18,22,0.75)';
+        ctx.fillRect(ex-sw/2, ey-6*s, sw, 3*s);
     }
 
-    //本体の前
-    ctx.fillStyle=bodyGrad(ctx, bodyY, H);
+    //本体の前（灰緑の焼きつけ塗装）
     ctx.beginPath();
     ctx.moveTo(0, bodyY+22*s);
     ctx.quadraticCurveTo(cx, bodyY-22*s, W, bodyY+22*s);
     ctx.lineTo(W, H+2);
     ctx.lineTo(0, H+2);
     ctx.closePath();
+    ctx.fillStyle=bodyGrad(ctx, bodyY, H);
     ctx.fill();
-    ctx.strokeStyle='rgba(255,255,255,0.12)';
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle=grainPattern(ctx);
+    ctx.fillRect(0, bodyY-30*s, W, H-bodyY+40*s);
+    //よく手が当たる所がすれて明るい
+    const rub=ctx.createRadialGradient(cx, bodyY+60*s, 0, cx, bodyY+60*s, 160*s);
+    rub.addColorStop(0,'rgba(200,205,190,0.10)');
+    rub.addColorStop(1,'rgba(200,205,190,0)');
+    ctx.fillStyle=rub;
+    ctx.fillRect(0, bodyY-30*s, W, H-bodyY+40*s);
+    //すり傷
+    ctx.strokeStyle='rgba(225,225,210,0.16)';
+    ctx.lineWidth=0.6*s;
+    const scr=[[0.18,30,26,-2],[0.7,46,34,3],[0.62,20,18,1],[0.3,60,40,-4],[0.84,28,22,2]];
+    for(let i=0;i<scr.length;i++){
+        const x=W*scr[i][0], y=bodyY+scr[i][1]*s;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x+scr[i][2]*s, y+scr[i][3]*s);
+        ctx.stroke();
+    }
+    ctx.restore();
+    //ふちの塗装がはげて鉄が見える
+    ctx.strokeStyle='rgba(255,255,255,0.14)';
     ctx.lineWidth=1.2*s;
     ctx.beginPath();
     ctx.moveTo(0, bodyY+22*s);
     ctx.quadraticCurveTo(cx, bodyY-22*s, W, bodyY+22*s);
     ctx.stroke();
-    ctx.strokeStyle=GOLD;
-    ctx.lineWidth=1*s;
-    ctx.beginPath();
-    ctx.moveTo(0, bodyY+31*s);
-    ctx.quadraticCurveTo(cx, bodyY-13*s, W, bodyY+31*s);
-    ctx.stroke();
-    //名前
-    const ny=bodyY+38*s;
+    for(let i=0;i<9;i++){
+        const u=(i*0.117+0.05)%1;
+        const x=W*u;
+        const y=bodyY+22*s-(1-Math.pow(2*u-1,2))*22*s;
+        ctx.fillStyle='#8f8f88';
+        ctx.beginPath();
+        ctx.ellipse(x, y+1*s, (2+(i%3)*2)*s, 1.4*s, 0, 0, Math.PI*2);
+        ctx.fill();
+    }
+    //名前（クリーム色のペンキ、ちょっとかすれ）
+    const ny=bodyY+36*s;
     if(ny+8*s<H){
-        ctx.fillStyle=GOLD;
+        ctx.fillStyle='rgba(221,213,189,0.78)';
         ctx.textAlign='center';
-        ctx.font='italic '+(19*s)+'px "Didot", "Bodoni 72", "Times New Roman", serif';
-        ctx.fillText('Oyasumi', cx, ny);
-        ctx.font=(7.5*s)+'px "Courier New", Courier, monospace';
-        ctx.fillText('N o . 7', cx, ny+12*s);
+        ctx.font='bold '+(13*s)+'px "Helvetica Neue", Arial, sans-serif';
+        if('letterSpacing' in ctx){
+            ctx.letterSpacing=(4*s)+'px';
+        }
+        ctx.fillText('OYASUMI', cx+2*s, ny);
+        ctx.font=(7.5*s)+'px "Helvetica Neue", Arial, sans-serif';
+        ctx.fillText('No.7', cx+1*s, ny+11*s);
+        if('letterSpacing' in ctx){
+            ctx.letterSpacing='0px';
+        }
+        //ペンキのはげ
+        ctx.fillStyle=PAINT;
+        ctx.fillRect(cx-22*s, ny-6*s, 3*s, 2*s);
+        ctx.fillRect(cx+15*s, ny-3*s, 4*s, 1.5*s);
     }
 
     //レバー
@@ -241,9 +343,9 @@ export function drawMachine(ctx, v, st, paper)
 function bodyGrad(ctx, y0, y1)
 {
     const g=ctx.createLinearGradient(0,y0-20,0,y1);
-    g.addColorStop(0,'#2b2a29');
-    g.addColorStop(0.18,'#121111');
-    g.addColorStop(1,'#0a0909');
+    g.addColorStop(0,'#6f796b');
+    g.addColorStop(0.16,PAINT);
+    g.addColorStop(1,'#3c443a');
     return g;
 }
 
@@ -261,10 +363,16 @@ function roundTop(ctx, x, y, w, h, r)
 
 function drawKnob(ctx, x, py, s)
 {
+    //黒いベークライトのつまみ
     const w=26*s, h=58*s;
-    ctx.fillStyle=chromeGrad(ctx, py-h/2, py+h/2);
+    const g=ctx.createLinearGradient(0,py-h/2,0,py+h/2);
+    g.addColorStop(0,'#3a3835');
+    g.addColorStop(0.3,'#1b1a18');
+    g.addColorStop(0.5,'#2c2a27');
+    g.addColorStop(1,'#080808');
+    ctx.fillStyle=g;
     ctx.fillRect(x, py-h/2, w, h);
-    ctx.fillStyle='rgba(0,0,0,0.25)';
+    ctx.fillStyle='rgba(0,0,0,0.4)';
     for(let i=0;i<9;i++){
         ctx.fillRect(x+1.5*s+i*2.7*s, py-h/2, 1*s, h);
     }
@@ -285,34 +393,34 @@ function drawLever(ctx, v, st)
     const ang=-1.15+st.lever*0.95;
     const ex=p.x+Math.cos(ang)*p.len, ey=p.y+Math.sin(ang)*p.len;
     //台
-    ctx.fillStyle='#1c1b1a';
+    ctx.fillStyle='#3f473d';
     ctx.fillRect(p.x-12*s, p.y-8*s, 24*s, 26*s);
     ctx.fillStyle=chromeGrad(ctx, p.y-8*s, p.y+18*s);
     ctx.fillRect(p.x-12*s, p.y-8*s, 24*s, 3*s);
     //棒
-    ctx.strokeStyle='#5a5a58';
+    ctx.strokeStyle='#4e4e49';
     ctx.lineWidth=6*s;
     ctx.lineCap='round';
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
     ctx.lineTo(ex, ey);
     ctx.stroke();
-    ctx.strokeStyle='#dcdcd8';
-    ctx.lineWidth=2.4*s;
+    ctx.strokeStyle='#a9a9a1';
+    ctx.lineWidth=2.2*s;
     ctx.beginPath();
     ctx.moveTo(p.x-1*s, p.y-1*s);
     ctx.lineTo(ex-1*s, ey-1*s);
     ctx.stroke();
     //にぎり
     const g=ctx.createRadialGradient(ex-4*s, ey-4*s, 1*s, ex, ey, 12*s);
-    g.addColorStop(0,'#555');
-    g.addColorStop(0.5,'#151515');
-    g.addColorStop(1,'#000');
+    g.addColorStop(0,'#4a4845');
+    g.addColorStop(0.5,'#1a1918');
+    g.addColorStop(1,'#050505');
     ctx.fillStyle=g;
     ctx.beginPath();
     ctx.ellipse(ex, ey, 13*s, 9*s, ang, 0, Math.PI*2);
     ctx.fill();
-    ctx.strokeStyle='rgba(255,255,255,0.25)';
+    ctx.strokeStyle='rgba(255,255,255,0.12)';
     ctx.lineWidth=1*s;
     ctx.stroke();
     //ねじ
@@ -323,7 +431,7 @@ function drawLever(ctx, v, st)
 
     if(st.hint){
         const a=0.55+0.35*Math.sin(st.time*0.004);
-        ctx.fillStyle='rgba(201,164,87,'+a+')';
+        ctx.fillStyle='rgba(221,213,189,'+a+')';
         ctx.font=(11*s)+'px "Hiragino Mincho ProN", "Yu Mincho", serif';
         ctx.textAlign='left';
         ctx.fillText('← 引くと改行', p.x+42*s, p.y-100*s);

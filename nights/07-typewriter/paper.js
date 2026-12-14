@@ -16,7 +16,6 @@ export const PH=MT+ROWS*LH+MB;
 
 const FONT_HALF='"Courier New", Courier, "Nimbus Mono PS", "Liberation Mono", monospace';
 const FONT_KANA='"Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", "Noto Serif CJK JP", serif';
-const INK='#1b1a1f';
 
 export function makeRand(seed)
 {
@@ -123,19 +122,46 @@ export function drawPaperBase(paper, seed)
 }//finished
 
 // 1打ぶんのずれと濃さを決める
-export function makeStrike(ch, line, col, rand)
+let ribbon=0.9;   //リボンのインクの残り（ゆっくり変わる）
+
+export function makeStrike(ch, line, col, rand, force)
 {
     const w= isWide(ch) ? 2 : 1;
     const hr=makeRand(hashChar(ch));
     //活字ごとのくせ（いつも同じ）
-    const kuseY=(hr()-0.5)*1.0;
-    const kuseR=(hr()-0.5)*0.018;
+    const kuseY=(hr()-0.5)*1.4;
+    const kuseR=(hr()-0.5)*0.03;
+    const kuseP=0.85+hr()*0.3;   //強く当たる字、弱い字
+    //リボンはふらふら
+    ribbon+=(rand()-0.5)*0.12;
+    ribbon+=(0.9-ribbon)*0.08;
+    if(rand()<0.04){
+        ribbon=0.55+rand()*0.2;   //かすれた所に当たった
+    }
+    if(ribbon<0.45){ ribbon=0.45; }
+    if(ribbon>1.15){ ribbon=1.15; }
+    //たたく強さ
+    let p;
+    const r0=rand();
+    if(r0<0.16){
+        p=0.35+rand()*0.25;       //弱い
+    }else if(r0<0.8){
+        p=0.7+rand()*0.3;
+    }else{
+        p=1.05+rand()*0.35;       //強すぎ
+    }
+    p=p*kuseP*(force || 1);
+    if(ch=='.' || ch==',' || ch=='、' || ch=='。' || ch=="'"){
+        p*=1.25;   //小さい字は食いこむ
+    }
     return {
         ch, line, col, w,
-        dx:(rand()-0.5)*0.5,
-        dy:kuseY+(rand()-0.5)*0.5,
-        rot:kuseR+(rand()-0.5)*0.012,
-        a:0.74+rand()*0.26,
+        dx:(rand()-0.5)*0.7,
+        dy:kuseY+(rand()-0.5)*0.7,
+        rot:kuseR+(rand()-0.5)*0.02,
+        a:0.9,
+        p:+p.toFixed(3),
+        ink:+ribbon.toFixed(3),
         seed:Math.floor(rand()*4294967296)
     };
 }
@@ -143,9 +169,19 @@ export function makeStrike(ch, line, col, rand)
 const glyph=document.createElement('canvas');
 const gctx=glyph.getContext('2d');
 
+const INKS=['#17161c','#1d1a1a','#141722','#211c1f'];
+
 export function drawStrike(paper, s)
 {
     const r=makeRand(s.seed);
+    //古い保存データは a から
+    let p=s.p;
+    let ink=s.ink;
+    if(!(p>0)){ p=0.55+(s.a || 0.9)*0.45; }
+    if(!(ink>0)){ ink=0.9; }
+    let k=p*ink;   //実際の濃さ
+    if(k<0.3){ k=0.3; }
+    if(k>1.5){ k=1.5; }   //これ以上は真っ黒なだけ
     const gw=(s.w*CELL+10)*RES;
     const gh=(LH+10)*RES;
     if(glyph.width<gw || glyph.height<gh){
@@ -155,56 +191,105 @@ export function drawStrike(paper, s)
     gctx.setTransform(1,0,0,1,0,0);
     gctx.globalCompositeOperation='source-over';
     gctx.globalAlpha=1;
+    gctx.shadowBlur=0;
+    gctx.shadowColor='rgba(0,0,0,0)';
     gctx.clearRect(0,0,glyph.width,glyph.height);
     gctx.setTransform(RES,0,0,RES,0,0);
     gctx.translate(5,5);
 
     const cx=s.w*CELL/2;
-    gctx.fillStyle=INK;
-    gctx.strokeStyle=INK;
+    const color=INKS[Math.floor(r()*INKS.length)];
+    gctx.fillStyle=color;
+    gctx.strokeStyle=color;
     gctx.textAlign='center';
     gctx.textBaseline='alphabetic';
+    //強いとインクが太る・にじむ
+    const fat= k>0.9 ? (k-0.9)*1.6 : 0;
     if(s.w==2){
         gctx.font='19px '+FONT_KANA;
-        gctx.lineWidth=0.35;
+        gctx.lineWidth=0.35+fat*0.9;
     }else{
         gctx.font='18.5px '+FONT_HALF;
-        gctx.lineWidth=0.75;
+        gctx.lineWidth=0.75+fat*1.1;
+    }
+    gctx.lineJoin='round';
+    if(fat>0){
+        gctx.shadowColor=color;
+        gctx.shadowBlur=(0.6+fat*1.8)*RES;
     }
     gctx.fillText(s.ch, cx, BASE);
     gctx.strokeText(s.ch, cx, BASE);
+    gctx.shadowBlur=0;
+    //ふちのけば
+    gctx.globalAlpha=0.3;
+    gctx.fillText(s.ch, cx+0.22, BASE+0.12);
+    gctx.fillText(s.ch, cx-0.18, BASE-0.16);
 
-    //リボンの布目とかすれ
+    //ここから削る
     gctx.globalCompositeOperation='destination-out';
-    const n=Math.floor(46*s.w);
+    const thin= k<1 ? 1-k : 0;
+    //布目（たてよこ）
+    gctx.globalAlpha=0.08+thin*0.35;
+    const ox=r()*1.1, oy=r()*0.9;
+    for(let y=oy;y<LH;y+=0.9){
+        gctx.fillRect(0,y,s.w*CELL,0.26);
+    }
+    gctx.globalAlpha=0.05+thin*0.25;
+    for(let x=ox;x<s.w*CELL;x+=1.1){
+        gctx.fillRect(x,0,0.28,LH);
+    }
+    //ぽつぽつ抜け
+    const n=Math.floor((40+thin*220)*s.w);
     for(let i=0;i<n;i++){
-        gctx.globalAlpha=0.25+r()*0.7;
+        gctx.globalAlpha=0.3+r()*0.7;
         gctx.beginPath();
-        gctx.arc(r()*s.w*CELL, 2+r()*(LH-2), 0.12+r()*0.38, 0, Math.PI*2);
+        gctx.arc(r()*s.w*CELL, 2+r()*(LH-2), 0.12+r()*(0.35+thin*0.6), 0, Math.PI*2);
         gctx.fill();
     }
-    gctx.globalAlpha=0.10;
-    for(let y=0;y<LH;y+=0.9){
-        gctx.fillRect(0,y,s.w*CELL,0.28);
+    //弱いときはごっそり抜ける
+    if(k<0.75){
+        const m=1+Math.floor(r()*3);
+        for(let i=0;i<m;i++){
+            const bx=r()*s.w*CELL, by=BASE-14+r()*16, br=2+r()*4;
+            const g=gctx.createRadialGradient(bx,by,0,bx,by,br);
+            g.addColorStop(0,'rgba(0,0,0,'+(0.5+thin*0.5)+')');
+            g.addColorStop(1,'rgba(0,0,0,0)');
+            gctx.globalAlpha=1;
+            gctx.fillStyle=g;
+            gctx.fillRect(bx-br,by-br,br*2,br*2);
+        }
     }
     //片当たり（上か下か、左か右が薄い）
     const side=r();
     let g;
-    if(side<0.25){
+    if(side<0.3){
         g=gctx.createLinearGradient(0,BASE-15,0,BASE+3);
-    }else if(side<0.5){
+    }else if(side<0.55){
         g=gctx.createLinearGradient(0,BASE+3,0,BASE-15);
-    }else if(side<0.75){
+    }else if(side<0.78){
         g=gctx.createLinearGradient(0,0,s.w*CELL,0);
     }else{
         g=gctx.createLinearGradient(s.w*CELL,0,0,0);
     }
-    const weak=0.15+r()*0.4;
+    let weak=0.1+thin*0.9+r()*0.35;
+    if(weak>0.95){ weak=0.95; }
     g.addColorStop(0,'rgba(0,0,0,'+weak+')');
-    g.addColorStop(0.55,'rgba(0,0,0,0)');
+    g.addColorStop(0.6,'rgba(0,0,0,0)');
     gctx.globalAlpha=1;
     gctx.fillStyle=g;
     gctx.fillRect(-2,-2,s.w*CELL+4,LH+4);
+
+    //強すぎるとリボンの毛羽がくっつく
+    gctx.globalCompositeOperation='source-atop';
+    gctx.fillStyle=color;
+    if(k>1.05){
+        for(let i=0;i<6;i++){
+            gctx.globalAlpha=0.5;
+            gctx.beginPath();
+            gctx.arc(r()*s.w*CELL, BASE-13+r()*15, 0.6+r()*1.2, 0, Math.PI*2);
+            gctx.fill();
+        }
+    }
 
     //紙にのせる
     const ctx=paper.ctx;
@@ -216,11 +301,18 @@ export function drawStrike(paper, s)
     ctx.rotate(s.rot);
     ctx.translate(-cx, -(BASE-6));
     ctx.globalCompositeOperation='multiply';
+    let a=0.25+k*0.75;
+    if(a>1){ a=1; }
     //にじみ
-    ctx.globalAlpha=s.a*0.16;
-    ctx.drawImage(glyph, 0,0,gw,gh, -5-0.3,-5, gw/RES, gh/RES);
-    ctx.drawImage(glyph, 0,0,gw,gh, -5+0.3,-5+0.2, gw/RES, gh/RES);
-    ctx.globalAlpha=s.a;
+    ctx.globalAlpha=a*(0.12+fat*0.25);
+    ctx.drawImage(glyph, 0,0,gw,gh, -5-0.35,-5, gw/RES, gh/RES);
+    ctx.drawImage(glyph, 0,0,gw,gh, -5+0.35,-5+0.25, gw/RES, gh/RES);
+    ctx.globalAlpha=a;
     ctx.drawImage(glyph, 0,0,gw,gh, -5,-5, gw/RES, gh/RES);
+    if(k>1.1){
+        //もう一回のせてまっ黒に
+        ctx.globalAlpha=Math.min(1,(k-1.1)*2.2);
+        ctx.drawImage(glyph, 0,0,gw,gh, -5,-5, gw/RES, gh/RES);
+    }
     ctx.restore();
 }//!!

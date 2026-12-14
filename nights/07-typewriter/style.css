@@ -2,8 +2,10 @@
 
 :root {
   --pitch: 36px;
-  --enamel: #0f0e0e;
-  --gold: #c9a457;
+  --paint: #5d675a;
+  --paint-dark: #3c443a;
+  --cream: #ddd5bd;
+  /* --gold: #c9a457; 高級すぎ */
   --paper: #f3eee2;
   --ink: #1b1a1f;
   --font-type: "Courier New", Courier, "Nimbus Mono PS", monospace;
@@ -82,7 +84,7 @@ body {
   font-size: 12px;
   letter-spacing: 0.08em;
   background: rgba(10, 10, 10, 0.55);
-  border: 1px solid rgba(201, 164, 87, 0.35);
+  border: 1px solid rgba(221, 213, 189, 0.3);
   border-radius: 0;
   cursor: pointer;
 }
@@ -130,7 +132,7 @@ body {
   transform: translate(-50%, 0);
 }
 
-/* キーボード（黒いエナメルの本体） */
+/* キーボード（灰緑の焼きつけ塗装の本体） */
 .deck {
   position: fixed;
   left: 0;
@@ -143,8 +145,11 @@ body {
   flex-direction: column;
   justify-content: space-evenly;
   background:
-    linear-gradient(180deg, #0a0909 0%, #141313 30%, #0c0b0b 100%);
-  border-top: 1px solid rgba(201, 164, 87, 0.45);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 50% 35%, rgba(205, 210, 195, 0.10), rgba(0, 0, 0, 0) 60%),
+    linear-gradient(180deg, #4a5348 0%, var(--paint) 12%, var(--paint-dark) 100%);
+  border-top: 2px solid #2a2f28;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   perspective: 600px;
 }
 
@@ -171,33 +176,53 @@ body {
   outline: none;
 }
 
-/* 丸いキー：昔のタイプライターのガラスのキートップ */
+/* キーの下の棒（押すと本体に沈んでいく） */
+.key::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--pitch) * 0.09);
+  height: 55%;
+  margin-left: calc(var(--pitch) * -0.045);
+  background: linear-gradient(90deg, #3d3d39 0%, #8a8a83 45%, #2f2f2c 100%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  z-index: 0;
+}
+
+.key-space::after {
+  display: none;
+}
+
+/* 丸いキー：昔のタイプライターの、使いこんだ黒いキー */
 .cap {
   position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   width: calc(var(--pitch) * 0.8);
   height: calc(var(--pitch) * 0.8);
   border-radius: 50%;
-  color: #f1ebdc;
-  background: radial-gradient(circle at 50% 40%, #2e2c2b 0%, #131212 58%, #040404 100%);
+  color: var(--cream);
+  background: radial-gradient(circle at 50% 42%, #2a2927 0%, #1a1918 60%, #0d0d0c 100%);
   box-shadow:
-    0 0 0 1px #000,
-    0 0 0 2.5px #d8d6cf,
-    0 0 0 3.5px #5d5c58,
-    0 4px 0 1.5px #000,
-    0 7px 8px rgba(0, 0, 0, 0.55);
+    0 0 0 1px #0b0b0a,
+    0 0 0 2.5px #85867e,
+    0 0 0 3.5px #3a3b36,
+    0 5px 0 1.5px #1b1d19,
+    0 8px 7px rgba(0, 0, 0, 0.45);
   transform: translateY(0);
-  transition: transform 0.05s ease-out, box-shadow 0.05s ease-out;
+  /* はなすと、ばねで戻ってちょっと行きすぎる */
+  transition: transform 0.16s cubic-bezier(0.3, 1.7, 0.5, 1), box-shadow 0.12s ease-out;
 }
 
 .cap::before {
   content: "";
   position: absolute;
-  inset: 8%;
+  inset: 10%;
   border-radius: 50%;
-  background: radial-gradient(ellipse at 38% 22%, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0) 42%);
+  background: radial-gradient(ellipse at 40% 25%, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0) 45%);
   pointer-events: none;
 }
 
@@ -209,21 +234,27 @@ body {
   line-height: 1;
 }
 
+/* よく打つキーは字がすりへっている */
+.key.is-worn .label {
+  opacity: 0.62;
+}
+
 .deck[data-mode="kana"] .key-char .label {
   font-family: var(--font-kana);
   font-weight: normal;
   font-size: calc(var(--pitch) * 0.38);
 }
 
+/* 深く押しこむ */
 .key.is-down .cap {
-  transform: translateY(3px);
+  transform: translateY(calc(var(--pitch) * 0.2)) scale(0.95);
   box-shadow:
-    0 0 0 1px #000,
-    0 0 0 2.5px #bdbbb4,
-    0 0 0 3.5px #4a4946,
-    0 1px 0 1.5px #000,
-    0 2px 3px rgba(0, 0, 0, 0.6);
-  transition: none;
+    0 0 0 1px #0b0b0a,
+    0 0 0 2.5px #75766e,
+    0 0 0 3.5px #2f302c,
+    0 1px 0 1px #1b1d19,
+    0 2px 2px rgba(0, 0, 0, 0.6);
+  transition: transform 0.035s ease-in, box-shadow 0.035s ease-in;
 }
 
 /* 横長のキー（シフト・切りかえ・もどる） */
@@ -238,7 +269,7 @@ body {
 .key-shift .label,
 .key-back .label {
   font-size: calc(var(--pitch) * 0.32);
-  color: var(--gold);
+  color: var(--cream);
 }
 
 .key-mode .label {
@@ -247,35 +278,44 @@ body {
 }
 
 .key.is-on .cap {
+  background: radial-gradient(circle at 50% 42%, #3a3832 0%, #24231f 60%, #131210 100%);
   box-shadow:
-    0 0 0 1px #000,
-    0 0 0 2.5px var(--gold),
-    0 0 0 3.5px #5d4a20,
-    0 4px 0 1.5px #000,
-    0 7px 8px rgba(0, 0, 0, 0.55);
+    0 0 0 1px #0b0b0a,
+    0 0 0 2.5px #c9c3a9,
+    0 0 0 3.5px #3a3b36,
+    0 5px 0 1.5px #1b1d19,
+    0 8px 7px rgba(0, 0, 0, 0.45);
 }
 
 .key.is-on.is-down .cap {
   box-shadow:
-    0 0 0 1px #000,
-    0 0 0 2.5px var(--gold),
-    0 1px 0 1.5px #000;
+    0 0 0 1px #0b0b0a,
+    0 0 0 2.5px #c9c3a9,
+    0 1px 0 1px #1b1d19;
+}
+
+/* シフトロックは本当に沈んだまま */
+.key.is-lock .cap {
+  transform: translateY(calc(var(--pitch) * 0.12));
 }
 
 .key.is-lock .label {
-  color: #f6d68a;
+  color: #f1e6c0;
 }
 
-/* スペースバー：クロームの丸棒 */
+/* スペースバー：塗装のはげた鉄の棒 */
 .key-space .cap {
   width: calc(var(--w) * var(--pitch) - var(--pitch) * 0.2);
   height: calc(var(--pitch) * 0.42);
   border-radius: calc(var(--pitch) * 0.21);
-  background: linear-gradient(180deg, #f6f6f3 0%, #a3a3a0 40%, #e9e9e6 58%, #6a6a67 100%);
+  background:
+    radial-gradient(ellipse at 22% 40%, rgba(150, 150, 142, 0.8) 0%, rgba(150, 150, 142, 0) 9%),
+    radial-gradient(ellipse at 71% 55%, rgba(150, 150, 142, 0.7) 0%, rgba(150, 150, 142, 0) 6%),
+    linear-gradient(180deg, #4a4a46 0%, #2a2a27 45%, #34342f 60%, #161614 100%);
   box-shadow:
-    0 0 0 1px #2a2a28,
-    0 4px 0 1px #000,
-    0 7px 8px rgba(0, 0, 0, 0.55);
+    0 0 0 1px #0d0d0c,
+    0 5px 0 1px #1b1d19,
+    0 8px 7px rgba(0, 0, 0, 0.45);
 }
 
 .key-space .cap::before {
@@ -283,9 +323,10 @@ body {
 }
 
 .key-space.is-down .cap {
+  transform: translateY(calc(var(--pitch) * 0.16));
   box-shadow:
-    0 0 0 1px #2a2a28,
-    0 1px 0 1px #000;
+    0 0 0 1px #0d0d0c,
+    0 1px 0 1px #1b1d19;
 }
 
 /* 活字かごの入れかえ */
@@ -400,4 +441,8 @@ body {
 
 .confirm-card p {
   margin: 0 0 14px;
+}
+
+.key.is-lock.is-down .cap {
+  transform: translateY(calc(var(--pitch) * 0.2)) scale(0.95);
 }

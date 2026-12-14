@@ -1,8 +1,8 @@
 // 第7夜 タイプライター
-import { COLS, ROWS, BELL_COL, PW, PH, RES, createPaper, drawPaperBase, makeStrike, drawStrike, makeRand, isWide } from './paper.js?v=6';
-import { drawMachine, leverPos } from './machine.js?v=6';
-import { TypeSound } from './sound.js?v=6';
-import { ABC_ROWS, KANA_ROWS, ABC_BOTTOM, KANA_BOTTOM, DAKU, HANDAKU, JIS_KANA, JIS_KANA_SHIFT } from './keys.js?v=6';
+import { COLS, ROWS, BELL_COL, PW, PH, RES, createPaper, drawPaperBase, makeStrike, drawStrike, makeRand, isWide } from './paper.js?v=8';
+import { drawMachine, leverPos } from './machine.js?v=8';
+import { TypeSound } from './sound.js?v=8';
+import { ABC_ROWS, KANA_ROWS, ABC_BOTTOM, KANA_BOTTOM, DAKU, HANDAKU, JIS_KANA, JIS_KANA_SHIFT } from './keys.js?v=8';
 
 const SAVE_KEY='oyasumi07-typewriter';
 const HINT_KEY='oyasumi07-lever-done';
@@ -42,6 +42,7 @@ const st={
     ribbon:0,
     lever:0,
     shake:0,
+    jolt:0,
     hint:true,
     time:0
 };
@@ -56,7 +57,7 @@ function saveDoc()
         const list=[];
         for(let i=0;i<doc.strikes.length;i++){
             const s=doc.strikes[i];
-            list.push([s.ch, s.line, s.col, s.w, +s.dx.toFixed(3), +s.dy.toFixed(3), +s.rot.toFixed(4), +s.a.toFixed(3), s.seed]);
+            list.push([s.ch, s.line, s.col, s.w, +s.dx.toFixed(3), +s.dy.toFixed(3), +s.rot.toFixed(4), +s.a.toFixed(3), s.seed, s.p || 0, s.ink || 0]);
         }
         localStorage.setItem(SAVE_KEY, JSON.stringify({v:1, seed:doc.seed, line:doc.line, col:doc.col, mode:doc.mode, strikes:list}));
     }catch(e){
@@ -92,7 +93,7 @@ function loadDoc()
     const list=data.strikes || [];
     for(let i=0;i<list.length;i++){
         const a=list[i];
-        const s={ch:String(a[0]), line:a[1]|0, col:a[2]|0, w:a[3]==2 ? 2 : 1, dx:+a[4]||0, dy:+a[5]||0, rot:+a[6]||0, a:+a[7]||0.9, seed:a[8]>>>0};
+        const s={ch:String(a[0]), line:a[1]|0, col:a[2]|0, w:a[3]==2 ? 2 : 1, dx:+a[4]||0, dy:+a[5]||0, rot:+a[6]||0, a:+a[7]||0.9, seed:a[8]>>>0, p:+a[9]||0, ink:+a[10]||0};
         doc.strikes.push(s);
         drawStrike(paper, s);
     }
@@ -120,25 +121,81 @@ function animate(name, to, dur, ease)
     dirty=true;
 }
 function easeOut(t){ return 1-Math.pow(1-t,3); }
+function easeIn(t){ return t*t; }
 function easeInOut(t){ return t<0.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2; }
 
 // 活字棒がはね上がって戻る
-let barTimer=0;
-function swingBar(w)
+const HIT=26;   //キーを押してから活字が紙に届くまで(ms)
+
+function barAngle(ch)
 {
-    st.barW=w;
-    st.barAngle=-1.4+rand()*2.8;
-    st.bar=1;
-    st.ribbon=1;
-    clearTimeout(barTimer);
-    animate('bar', 0, 110, easeOut);
-    animate('ribbon', 0, 90, easeOut);
+    //同じ字はいつも同じ活字棒
+    let h=0;
+    for(let i=0;i<ch.length;i++){
+        h=(h*31+ch.charCodeAt(i))>>>0;
+    }
+    return -1.4+(h%44)*(2.8/43);
 }
 
-function shakeCarriage()
+function swingBar(w, ch, onHit)
 {
-    st.shake=3;
-    animate('shake', 0, 160, function(t){ return t+Math.sin(t*28)*(1-t)*0.6; });
+    st.barW=w;
+    st.barAngle=barAngle(ch);
+    //かごから飛び出す
+    animate('bar', 1, HIT, easeIn);
+    animate('ribbon', 1, HIT-8, easeOut);
+    setTimeout(()=>{
+        if(onHit){
+            onHit();
+        }
+        //ガツンと当たって本体がゆれる
+        st.jolt=1;
+        animate('jolt', 0, 110, function(t){ return t+Math.sin(t*20)*(1-t)*0.5; });
+        animate('bar', 0, 140, easeOut);
+        setTimeout(()=>animate('ribbon', 0, 90, easeOut), 40);
+        dirty=true;
+    }, HIT);
+}
+
+function shakeCarriage(n)
+{
+    st.shake=n || 3;
+    animate('shake', 0, 160+(n || 3)*25, function(t){ return t+Math.sin(t*28)*(1-t)*0.6; });
+}
+
+// 押した感じ（iPhone はスイッチの仕掛けでコツッとさせる）
+let hapLabel=null;
+function buzz(ms)
+{
+    if(navigator.vibrate){
+        try{ navigator.vibrate(ms); }catch(e){}
+        return;
+    }
+    if(!hapLabel){
+        hapLabel=document.createElement('label');
+        hapLabel.setAttribute('aria-hidden','true');
+        hapLabel.style.display='none';
+        const inp=document.createElement('input');
+        inp.type='checkbox';
+        inp.setAttribute('switch','');
+        hapLabel.appendChild(inp);
+        document.head.appendChild(hapLabel);
+    }
+    try{ hapLabel.click(); }catch(e){}
+}
+
+let lastTypeAt=0;
+function typeForce()
+{
+    //速く連打するとちょっと弱くなる
+    const now=performance.now();
+    const dt=now-lastTypeAt;
+    lastTypeAt=now;
+    if(dt<110){
+        return 0.85;
+    }else{
+        return 1;
+    }
 }
 
 // ---------- 打つ ----------
@@ -160,15 +217,19 @@ function typeChar(ch)
         shakeCarriage();
         return;
     }
-    const s=makeStrike(ch, doc.line, doc.col, rand);
+    const s=makeStrike(ch, doc.line, doc.col, rand, typeForce());
     doc.strikes.push(s);
-    drawStrike(paper, s);
-    sound.strike();
-    swingBar(w);
+    sound.strike(s.p*s.ink);
+    swingBar(w, ch, ()=>{
+        drawStrike(paper, s);
+    });
     const before=doc.col;
     doc.col+=w;
     ringBell(before);
-    animate('carCol', doc.col, 55, easeOut);
+    //当たってからキャリッジが進む
+    setTimeout(()=>{
+        animate('carCol', doc.col, 60, easeOut);
+    }, HIT+28);
     saveLater();
 }//finished
 
@@ -185,7 +246,7 @@ function typeMark(mark)
     const table= mark=='゛' ? DAKU : HANDAKU;
     const last=doc.strikes[doc.strikes.length-1];
     if(last && last.line==doc.line && last.w==2 && last.col==doc.col-2 && table[last.ch]){
-        const s=makeStrike(table[last.ch], doc.line, last.col, rand);
+        const s=makeStrike(table[last.ch], doc.line, last.col, rand, typeForce());
         s.dx=last.dx+(rand()-0.5)*0.12;
         s.dy=last.dy+(rand()-0.5)*0.12;
         s.rot=last.rot;
@@ -193,10 +254,13 @@ function typeMark(mark)
         animate('carCol', last.col, 40, easeOut);
         setTimeout(()=>{
             doc.strikes.push(s);
-            drawStrike(paper, s);
-            sound.strike();
-            swingBar(2);
-            animate('carCol', doc.col, 70, easeOut);
+            sound.strike(s.p*s.ink);
+            swingBar(2, mark, ()=>{
+                drawStrike(paper, s);
+            });
+            setTimeout(()=>{
+                animate('carCol', doc.col, 70, easeOut);
+            }, HIT+30);
             saveLater();
         }, 45);
         return;
@@ -245,13 +309,26 @@ function pullLever()
         return;
     }
     const dist=doc.col;
-    sound.lever(dist);
+    const slide=sound.lever(dist);
+    buzz(12);
     doc.line+=1;
     doc.col=0;
-    animate('carLine', doc.line, 130, easeOut);
-    setTimeout(()=>{
-        animate('carCol', 0, 110+dist*7, easeInOut);
-    }, 70);
+    //まずガチッと一行まわる
+    st.jolt=0.6;
+    animate('jolt', 0, 90, easeOut);
+    animate('carLine', doc.line, 110, easeOut);
+    if(dist>0){
+        setTimeout(()=>{
+            //だんだん速くなって、止め金にぶつかる
+            animate('carCol', 0, slide*1000, easeIn);
+        }, 90);
+        setTimeout(()=>{
+            shakeCarriage(5+Math.min(4, dist/8));
+            st.jolt=1.6;
+            animate('jolt', 0, 200, function(t){ return t+Math.sin(t*24)*(1-t)*0.6; });
+            buzz(25);
+        }, 90+slide*1000);
+    }
     saveLater();
 }//finished
 
@@ -330,6 +407,9 @@ function buildKeys()
     refreshLabels();
 }
 
+//前の持ち主がよく打ったキー
+const WORN='eatonisrあいうのしたなて';
+
 function makeKey(kind, wide, ch, sch)
 {
     const el=document.createElement('button');
@@ -346,6 +426,9 @@ function makeKey(kind, wide, ch, sch)
     if(kind=='char'){
         el.dataset.ch=ch;
         el.dataset.sch=sch;
+        if(WORN.indexOf(ch)>=0){
+            el.classList.add('is-worn');
+        }
     }
     if(kind=='space'){
         label.textContent='';
@@ -373,9 +456,7 @@ function makeKey(kind, wide, ch, sch)
 function pressKey(el)
 {
     const kind=el.dataset.kind;
-    if(navigator.vibrate){
-        try{ navigator.vibrate(6); }catch(e){}
-    }
+    buzz(8);
     if(kind=='char'){
         const ch= shift ? el.dataset.sch : el.dataset.ch;
         if(ch=='゛' || ch=='゜'){
