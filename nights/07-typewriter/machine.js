@@ -326,6 +326,6 @@ function drawLever(ctx, v, st)
         ctx.fillStyle='rgba(201,164,87,'+a+')';
         ctx.font=(11*s)+'px "Hiragino Mincho ProN", "Yu Mincho", serif';
         ctx.textAlign='left';
-        ctx.fillText('引くと改行 →', p.x-6*s, p.y+34*s);
+        ctx.fillText('← 引くと改行', p.x+42*s, p.y-100*s);
     }
 }

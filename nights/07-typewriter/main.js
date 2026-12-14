@@ -674,7 +674,7 @@ function layout()
     view.dpr=dpr;
     view.s=Math.max(0.7, Math.min(1.8, W/410, sh/420));
     view.cx=W/2;
-    view.printY=Math.round(sh*0.6);
+    view.printY=Math.round(sh*0.64);
     dirty=true;
 }
 
@@ -691,6 +691,9 @@ function tick(now)
     for(let i=0;i<names.length;i++){
         const a=anims[names[i]];
         let t=(now-a.t0)/a.dur;
+        if(t<0){
+            t=0; //rAFの時刻はちょっと前のことがある
+        }
         if(t>=1){
             t=1;
             delete anims[names[i]];
