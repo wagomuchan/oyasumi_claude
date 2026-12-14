@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0e0d">
+  <title>タイプライター</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="stage" aria-label="タイプライターと紙"></canvas>
+
+  <header class="hud-top">
+    <a class="hud-btn" href="../../">← 枕元にもどる</a>
+    <div class="hud-right">
+      <button class="hud-btn" id="pull-btn" type="button">紙を抜く</button>
+      <button class="hud-btn sound-btn" id="sound-btn" type="button" aria-label="音のオンオフ" aria-pressed="true">
+        <svg class="icon-sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11 5L6 9H3v6h3l5 4V5z"/>
+          <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+          <path d="M18.5 5.8a9 9 0 0 1 0 12.4"/>
+        </svg>
+        <svg class="icon-sound-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11 5L6 9H3v6h3l5 4V5z"/>
+          <path d="M22 9l-6 6"/>
+          <path d="M16 9l6 6"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <!-- キーボード -->
+  <div class="deck" id="deck" aria-label="キーボード"></div>
+
+  <!-- 抜いた紙 -->
+  <section class="sheet-view is-hidden" id="sheet-view" aria-label="抜いた紙">
+    <div class="sheet-wrap">
+      <img id="sheet-img" alt="打った紙">
+    </div>
+    <div class="sheet-actions">
+      <button class="tag-btn tag-main" id="btn-save" type="button">画像で保存</button>
+      <button class="tag-btn" id="btn-back" type="button">はさみ直して続ける</button>
+      <button class="tag-btn" id="btn-new" type="button">新しい紙にする</button>
+    </div>
+  </section>
+
+  <div class="confirm is-hidden" id="confirm" role="dialog" aria-modal="true">
+    <div class="confirm-card">
+      <p>この紙はくずかごに入れて、<br>新しい紙をはさみます。</p>
+      <div class="confirm-actions">
+        <button class="tag-btn tag-main" id="btn-yes" type="button">はさむ</button>
+        <button class="tag-btn" id="btn-no" type="button">やめる</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
