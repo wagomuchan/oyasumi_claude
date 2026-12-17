@@ -87,6 +87,13 @@
         pencil(ctx, arc(rx, ey - 2, 15, 7, 0.15 * Math.PI, 0.85 * Math.PI), 6);
         mouth(ctx, "w");
         break;
+      case "sneeze": // はっ…くしゅ
+        pencil(ctx, [[lx - 16, ey - 10], [lx + 10, ey + 2], [lx - 16, ey + 10]], 6);
+        pencil(ctx, [[rx + 16, ey - 10], [rx - 10, ey + 2], [rx + 16, ey + 10]], 6);
+        ctx.fillStyle = "#b5605a";
+        ctx.beginPath(); ctx.ellipse(cx, my + 16, 11, 13, 0, 0, 7); ctx.fill();
+        pencil(ctx, arc(cx, my + 16, 11, 13, 0, Math.PI * 2, 16), 4.5);
+        break;
       case "squish": // > <
         pencil(ctx, [[lx - 16, ey - 13], [lx + 10, ey], [lx - 16, ey + 13]], 7);
         pencil(ctx, [[rx + 16, ey - 13], [rx - 10, ey], [rx + 16, ey + 13]], 7);
@@ -124,7 +131,23 @@
         dot(ctx, lx, ey, 9, 11); dot(ctx, rx, ey, 9, 11);
         mouth(ctx, "w");
     }
+    if (opt && opt.kinako) kinako(ctx, opt.kinako);
     ctx.restore();
+  }
+
+  // きなこ。頭のてっぺんにいちばん多くつもる
+  function kinako(ctx, level) {
+    let ks = 99;
+    const r2 = () => { ks = (ks * 16807) % 2147483647; return ks / 2147483647; };
+    const n = Math.round(level * 1600);
+    for (let i = 0; i < n; i++) {
+      const x = 90 + r2() * 620;
+      const y = 40 + Math.pow(r2(), 1.8) * 560;
+      const c = r2();
+      ctx.fillStyle = c < 0.6 ? `rgba(217,176,113,${0.55 + r2() * 0.4})` : c < 0.9 ? `rgba(196,150,86,${0.5 + r2() * 0.4})` : "rgba(240,214,160,.8)";
+      const s = 2.5 + r2() * 4.5;
+      ctx.fillRect(x, y, s, s * (0.6 + r2() * 0.6));
+    }
   }
 
   function mouth(ctx, kind) {

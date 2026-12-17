@@ -3,12 +3,14 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const glCanvas = $("gl"), fx = $("fx"), fxc = fx.getContext("2d");
-  const plateEl = $("plate"), bubble = $("bubble");
+  const plateEl = $("plate"), teaEl = $("tea"), bubble = $("bubble");
   const IMG_W = 800, IMG_H = 718;
   const NX = 27, NY = 25; // 頂点の数
 
   // ---------- 状態 ----------
-  let W = 0, H = 0, DPR = 1;
+  let W = 0, H = 0, DPR = 1, teaPos = null;
+  let kinakoLv = 0, sneezeAt = 0, sneezePre = 0;
+  const kfall = [];
   let Bw = 300, Bh = 270, bx = 0, by = 0, x0 = 0, y0 = 0; // くまの大きさと置き場所（bx,by＝底のまんなか）
   const N = NX * NY;
   const restX = new Float32Array(N), restY = new Float32Array(N);
@@ -57,14 +59,14 @@
       float j = vJ;
       if (j < 1.0) col *= 1.0 - (1.0 - j) * 0.28;
       else col = mix(col, vec3(1.0, 0.985, 0.95), clamp((j - 1.0) * 0.12, 0.0, 0.12));
-      float a = b.a * (1.0 - clamp((j - 1.5) * 0.12, 0.0, 0.1));
+      float a = b.a;
       // 指で押したへこみの影
       for (int i = 0; i < 4; i++) {
         vec4 p = uPress[i];
         if (p.z > 0.0) {
           float d = distance(vPos, p.xy) / p.w;
           float sh = p.z * exp(-d * d * 2.2);
-          col = mix(col, col * vec3(0.9, 0.84, 0.78), sh * 0.75);
+          col = mix(col, col * vec3(0.92, 0.87, 0.82), sh * 0.6);
           col += p.z * 0.03 * exp(-pow((d - 1.1) * 3.0, 2.0));
         }
       }
@@ -131,19 +133,27 @@
     W = innerWidth; H = innerHeight;
     for (const c of [glCanvas, fx]) { c.width = W * DPR; c.height = H * DPR; }
     gl.viewport(0, 0, W * DPR, H * DPR);
-    Bw = Math.min(W * 0.6, H * 0.44 * IMG_W / IMG_H, 460);
+    Bw = Math.min(W * 0.68, H * 0.44 * IMG_W / IMG_H, 460);
     Bh = Bw * IMG_H / IMG_W;
     bx = W / 2;
-    by = Math.min(H * 0.7, H - 160);
+    const titleBottom = W > 900 ? 120 : 140, floor = H - 118;
+    by = Math.min((titleBottom + floor) / 2 + 0.26 * Bw, floor - 0.42 * Bw);
     x0 = bx - Bw / 2; y0 = by - Bh;
     for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
       const k = j * NX + i;
       restX[k] = x0 + i / (NX - 1) * Bw; restY[k] = y0 + j / (NY - 1) * Bh;
     }
-    const pw = Bw * 1.5, ph = pw * 476 / 900;
+    const pw = Bw * 1.42, ph = pw * 476 / 900;
     plateEl.style.width = pw + "px";
     plateEl.style.left = bx + "px";
     plateEl.style.top = (by - Bh * 0.06 + ph * 0.02) + "px";
+    // 湯のみは広い画面だけ、お皿の右奥に
+    const wide = W > 720;
+    teaEl.style.display = wide ? "" : "none";
+    teaEl.style.width = Bw * 0.4 + "px";
+    teaEl.style.left = (bx + pw * 0.62 + Bw * 0.12) + "px";
+    teaEl.style.top = (by - Bh * 0.02) + "px";
+    teaPos = wide ? { x: bx + pw * 0.62 + Bw * 0.12, y: by - Bh * 0.02 - Bw * 0.4 * 351 / 320 * 0.78 } : null;
   }
   addEventListener("resize", layout);
   layout();
@@ -151,7 +161,7 @@
   // ---------- 顔 ----------
   function setMood(m) { if (m !== mood) { mood = m; faceDirty = true; } }
   function uploadFace() {
-    Face.draw(faceCtx, IMG_W, IMG_H, mood);
+    Face.draw(faceCtx, IMG_W, IMG_H, mood, { kinako: kinakoLv });
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, faceTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, faceCanvas);
     faceDirty = false;
@@ -213,8 +223,33 @@
       p.vx *= 1 - dt * 2.5; p.vy = p.vy * (1 - dt * 2.5) + 14 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
       p.life -= dt * p.d;
       if (p.life <= 0) { dust.splice(i, 1); continue; }
-      fxc.fillStyle = `rgba(255,252,244,${p.life * 0.85})`;
+      fxc.fillStyle = p.kinako ? `rgba(217,176,113,${p.life * 0.9})` : `rgba(255,252,244,${p.life * 0.85})`;
       fxc.beginPath(); fxc.arc(p.x, p.y, p.r, 0, 7); fxc.fill();
+    }
+    // 湯気
+    if (teaPos) {
+      const t = performance.now() / 1000;
+      fxc.strokeStyle = "rgba(255,252,244,.55)"; fxc.lineWidth = 2.2; fxc.lineCap = "round";
+      for (let s = 0; s < 2; s++) {
+        fxc.beginPath();
+        for (let i = 0; i <= 20; i++) {
+          const k = i / 20, ph = t * 1.3 + s * 2.1;
+          const x = teaPos.x + (s - 0.5) * Bw * 0.08 + Math.sin(k * 6 + ph) * Bw * 0.025 * (0.4 + k);
+          const y = teaPos.y - k * Bw * 0.32 - ((t * 12 + s * 9) % 6);
+          i ? fxc.lineTo(x, y) : fxc.moveTo(x, y);
+        }
+        fxc.globalAlpha = 0.5 + 0.3 * Math.sin(t * 0.9 + s);
+        fxc.stroke();
+      }
+      fxc.globalAlpha = 1;
+    }
+    // ふってくるきなこ
+    for (let i = kfall.length - 1; i >= 0; i--) {
+      const p = kfall[i];
+      p.vy += 420 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.y > p.land) { kfall.splice(i, 1); continue; }
+      fxc.fillStyle = p.c;
+      fxc.fillRect(p.x, p.y, p.s, p.s);
     }
     // 寝てるときの z
     for (let i = zs.length - 1; i >= 0; i--) {
@@ -376,8 +411,13 @@
   function positions() {
     // 底のまんなかを中心に、つぶれ（sq）とふくらみ（puff）をかける
     const sx = 1 + 0.62 * sq + puff, syk = 1 - sq + puff * 0.8;
+    const cheek = puff * Bw * 0.9;
     for (let k = 0; k < N; k++) {
       let x = bx + (restX[k] - bx) * sx + dx[k];
+      if (cheek > 0.2) { // ほっぺをぷくー
+        const u = (restX[k] - x0) / Bw - 0.5, v = (restY[k] - y0) / Bh - 0.56;
+        x += Math.sign(u) * cheek * Math.exp(-((Math.abs(u) - 0.42) ** 2) / 0.02 - v * v / 0.03);
+      }
       let y = by + (restY[k] - by) * syk + dy[k];
       if (y > by + 2) { y = by + 2; if (vy[k] > 0) vy[k] *= 0.3; }
       px[k] = x; py[k] = y;
@@ -426,10 +466,12 @@
     }
     if (idleState === "sleep" && Math.random() < dt * 0.7 && zs.length < 3) zs.push({ x: bx + Bw * 0.28, y: by - Bh * 0.78, t: 0 });
 
+    sneezeTick(now);
     // 表情
     let m = "normal";
     const anyPress = [...pointers.values()].some((p) => !p.dead);
-    if (now < surpriseUntil || (grabbing && stretchMax > 0.5)) m = "stretch";
+    if (sneezePre && now > sneezePre) m = "sneeze";
+    else if (now < surpriseUntil || (grabbing && stretchMax > 0.5)) m = "stretch";
     else if (anyPress) m = "squish";
     else if (now < happyUntil) m = "happy";
     else if (idleState === "puff") m = "puff";
@@ -474,6 +516,46 @@
   positions();
   requestAnimationFrame(frame);
 
+  // ---------- きなこ ----------
+  const kb = $("kinako-btn");
+  kb.addEventListener("click", () => {
+    Snd.unlock();
+    const now = performance.now();
+    wake(now); lastTouch = now;
+    $("hint").classList.add("off");
+    kb.classList.remove("shake"); void kb.offsetWidth; kb.classList.add("shake");
+    Snd.shake && Snd.shake();
+    const top = by - Bh * (1 - sq);
+    for (let i = 0; i < 260; i++) {
+      const delay = Math.random() * 0.9;
+      const x = bx + (Math.random() - 0.5) * Bw * 0.9;
+      const c = Math.random() < 0.7 ? "rgba(217,176,113,.95)" : "rgba(196,150,86,.9)";
+      kfall.push({ x, y: -20 - delay * 420, vx: (Math.random() - 0.5) * 18, vy: 60, s: 1.5 + Math.random() * 2.5, c,
+        land: top + Bh * 0.08 + Math.abs(x - bx) / Bw * Bh * 0.4 + Math.random() * Bh * 0.25 });
+    }
+    setTimeout(() => {
+      kinakoLv = Math.min(3, kinakoLv + 1); faceDirty = true;
+      if (kinakoLv === 1) say("きなこもち", 1300);
+      else if (kinakoLv === 2) say(pick(["…むずむず", "はなが…"]), 1300);
+      else say("かけすぎ", 1300);
+      if (kinakoLv >= 2 || Math.random() < 0.35) { sneezePre = performance.now() + 900; sneezeAt = sneezePre + 450; }
+    }, 1100);
+  });
+  function sneezeTick(now) {
+    if (sneezeAt && now > sneezeAt) {
+      sneezeAt = 0; sneezePre = 0;
+      sqv -= 6.5; // ぴょんとのびる
+      Snd.sneeze && Snd.sneeze(); Snd.buzz(25);
+      say(pick(["へっくち！", "くしゅん！", "ぶぇっくしょい"]), 1400);
+      for (let i = 0; i < 60; i++) {
+        const a = Math.random() * Math.PI * 2, s = 80 + Math.random() * 200;
+        dust.push({ x: bx + Math.cos(a) * Bw * 0.3, y: by - Bh * 0.55 + Math.sin(a) * Bh * 0.3, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, life: 1, r: 1 + Math.random() * 2, d: 0.7 + Math.random() * 0.6, kinako: true });
+      }
+      kinakoLv = Math.max(0, kinakoLv - 2); faceDirty = true;
+      happyUntil = 0; surpriseUntil = now + 500;
+    }
+  }
+
   // ---------- 音ボタン ----------
   const sb = $("sound-btn");
   sb.addEventListener("click", () => {
@@ -483,5 +565,5 @@
   });
 
   // テスト用（スクリーンショット）
-  window.__mochi = { setMood: (m) => { mood = m; faceDirty = true; }, get state() { return { sq, mood, idleState }; } };
+  window.__mochi = { setMood: (m) => { mood = m; faceDirty = true; }, get state() { return { sq, mood, idleState, bx, by, Bw }; }, idle: (ms) => { lastTouch = performance.now() - ms; } };
 })();

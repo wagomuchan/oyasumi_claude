@@ -126,10 +126,39 @@
     });
   }
 
+  // しゃかしゃか（きなこの缶）
+  function shake() {
+    if (!on || !ensure()) return;
+    for (let i = 0; i < 6; i++) {
+      const t = ac.currentTime + i * 0.16;
+      const n = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
+      n.buffer = noiseBuf(0.08);
+      f.type = "bandpass"; f.frequency.value = 5000 + Math.random() * 2000; f.Q.value = 1.5;
+      g.gain.setValueAtTime(0.09, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+      n.connect(f).connect(g).connect(master); n.start(t);
+    }
+  }
+  // へっくち
+  function sneeze() {
+    if (!on || !ensure()) return;
+    const t = ac.currentTime;
+    const n = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
+    n.buffer = noiseBuf(0.3);
+    f.type = "bandpass"; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(900, t + 0.2); f.Q.value = 1.2;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    n.connect(f).connect(g).connect(master); n.start(t);
+    const o = ac.createOscillator(), og = ac.createGain();
+    o.type = "triangle"; o.frequency.setValueAtTime(700, t); o.frequency.exponentialRampToValueAtTime(380, t + 0.12);
+    og.gain.setValueAtTime(0.08, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+    o.connect(og).connect(master); o.start(t); o.stop(t + 0.16);
+    setTimeout(() => boing(0.8), 120);
+  }
+
   function buzz(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
 
   window.Snd = {
-    unlock: ensure, squish, boing, stretch, stretchStop, pshh, snap, chime, buzz,
+    unlock: ensure, shake, sneeze, squish, boing, stretch, stretchStop, pshh, snap, chime, buzz,
     get on() { return on; },
     set on(v) { on = v; if (!v) stretchStop(); }
   };

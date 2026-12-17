@@ -119,3 +119,30 @@ html, body {
 @media (min-width: 900px) {
   .title { top: 34px; }
 }
+
+.tea {
+  position: absolute; pointer-events: none; -webkit-user-drag: none;
+  transform: translate(-50%, -100%) rotate(3deg);
+  filter: drop-shadow(0 8px 5px rgba(90,64,48,.12));
+}
+.kinako-btn {
+  position: fixed; z-index: 6; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 18px);
+  font: inherit; font-size: 12px; line-height: 1.25; color: var(--ink); font-weight: 700;
+  display: flex; align-items: center; gap: 7px; text-align: left;
+  padding: 8px 13px 8px 9px; cursor: pointer;
+  background: rgba(255,250,240,.6);
+  border: 1.5px solid rgba(90,64,48,.55);
+  border-radius: 20px 22px 19px 23px / 22px 19px 23px 20px;
+  transition: transform .12s;
+}
+.kinako-btn:active { transform: scale(.92) rotate(-4deg); }
+.kinako-btn.shake .kinako-can { animation: shake .16s 6 alternate; }
+@keyframes shake { from { transform: rotate(-28deg) translateY(-2px); } to { transform: rotate(-52deg) translateY(2px); } }
+.kinako-can {
+  width: 20px; height: 26px; border-radius: 5px 5px 4px 4px;
+  background: linear-gradient(#d9b071 0 30%, #f4ebdc 30% 38%, #d9b071 38%);
+  border: 1.5px solid var(--ink); transform: rotate(-12deg); transform-origin: 50% 80%;
+}
+@media (max-width: 520px) {
+  .kinako-btn { right: 10px; bottom: calc(env(safe-area-inset-bottom) + 14px); padding: 7px 10px 7px 8px; font-size: 11px; }
+}

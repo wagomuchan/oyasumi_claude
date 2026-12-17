@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#efe4cf">
   <title>もちくま</title>
-  <link rel="stylesheet" href="style.css?v=1">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
   <div class="paper" aria-hidden="true"></div>
@@ -21,6 +21,7 @@
   </div>
 
   <main class="stage" id="stage">
+    <img class="tea" id="tea" src="img/tea.webp" alt="" draggable="false">
     <img class="plate" id="plate" src="img/plate.webp" alt="" draggable="false">
     <canvas id="gl" aria-label="もちもちのくまさん。押したり引っぱったりできる"></canvas>
     <canvas id="fx" aria-hidden="true"></canvas>
@@ -32,9 +33,10 @@
     <div class="count"><span class="count-label">もちもち</span><span class="count-num" id="count">0</span><span class="count-unit">回</span></div>
     <div class="rank" id="rank">もちもち 見習い</div>
   </footer>
+  <button class="kinako-btn" id="kinako-btn" type="button"><span class="kinako-can" aria-hidden="true"></span>きなこ を<br>かける</button>
 
-  <script src="sound.js?v=1"></script>
-  <script src="face.js?v=1"></script>
-  <script src="main.js?v=1"></script>
+  <script src="sound.js?v=2"></script>
+  <script src="face.js?v=2"></script>
+  <script src="main.js?v=2"></script>
 </body>
 </html>
